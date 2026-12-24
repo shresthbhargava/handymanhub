@@ -40,3 +40,10 @@ management:
   endpoint:
     health:
       show-details: always
+
+# Optional bootstrap admin, created only on an empty database and only when
+# both variables are set. There is deliberately no default.
+app:
+  seed:
+    admin-email: ${ADMIN_EMAIL:}
+    admin-password: ${ADMIN_PASSWORD:}
