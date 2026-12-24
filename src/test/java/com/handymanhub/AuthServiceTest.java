@@ -3,8 +3,11 @@ package com.handymanhub;
 import com.handymanhub.dto.request.LoginRequestDto;
 import com.handymanhub.dto.request.RegisterRequestDto;
 import com.handymanhub.dto.response.AuthResponseDto;
+import com.handymanhub.model.Customer;
 import com.handymanhub.model.User;
+import com.handymanhub.repository.CustomerRepository;
 import com.handymanhub.repository.UserRepository;
+import com.handymanhub.service.RefreshTokenService;
 import com.handymanhub.security.JwtUtil;
 import com.handymanhub.service.AuthService;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +36,8 @@ class AuthServiceTest {
     @Mock PasswordEncoder passwordEncoder;
     @Mock JwtService jwtUtil;
     @Mock AuthenticationManager authenticationManager;
+    @Mock CustomerRepository customerRepository;
+    @Mock RefreshTokenService refreshTokenService;
 
     @InjectMocks
     AuthService authService;
@@ -58,6 +63,16 @@ class AuthServiceTest {
                 .password("$2a$10$hashedpassword")
                 .role(User.Role.CUSTOMER)
                 .build();
+
+        // Every successful register/login links the user to a Customer row by email.
+        // lenient(): the failure-path tests never reach this lookup.
+        Customer existingCustomer = Customer.builder()
+                .name("Shresth Bhargava")
+                .email("shresth@gmail.com")
+                .build();
+        existingCustomer.setId(42L);
+        lenient().when(customerRepository.findByEmail("shresth@gmail.com"))
+                .thenReturn(Optional.of(existingCustomer));
     }
 
     // ── Register tests ────────────────────────────────────────────
@@ -180,5 +195,38 @@ class AuthServiceTest {
                                 auth.getCredentials().equals("shresth123")
                 )
         );
+    }
+
+    // ── Customer linking ──────────────────────────────────────────
+
+    @Test
+    @DisplayName("Should create a Customer profile on register when none exists for the email")
+    void register_createsCustomerWhenMissing() {
+        when(userRepository.existsByEmail(any())).thenReturn(false);
+        when(passwordEncoder.encode(any())).thenReturn("hashed");
+        when(userRepository.save(any(User.class))).thenReturn(user);
+        when(customerRepository.findByEmail("shresth@gmail.com")).thenReturn(Optional.empty());
+        when(customerRepository.save(any(Customer.class))).thenAnswer(inv -> {
+            Customer c = inv.getArgument(0);
+            c.setId(7L);
+            return c;
+        });
+
+        AuthResponseDto result = authService.register(registerDto);
+
+        assertEquals(7L, result.getCustomerId());
+        verify(customerRepository).save(argThat(c -> "shresth@gmail.com".equals(c.getEmail())));
+    }
+
+    @Test
+    @DisplayName("Should reuse the existing Customer profile on login")
+    void login_reusesExistingCustomer() {
+        when(authenticationManager.authenticate(any())).thenReturn(null);
+        when(userRepository.findByEmail("shresth@gmail.com")).thenReturn(Optional.of(user));
+
+        AuthResponseDto result = authService.login(loginDto);
+
+        assertEquals(42L, result.getCustomerId());
+        verify(customerRepository, never()).save(any());
     }
 }
