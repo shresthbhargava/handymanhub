@@ -43,20 +43,13 @@ public class DataInitializer {
                 userRepo.save(admin);
             }
 
-            User customerUser = new User();
-            customerUser.setName("Shresth");
-            customerUser.setEmail("shresthb@gmail.com");
-            customerUser.setPassword(passwordEncoder.encode("shresth123"));
-            customerUser.setRole(User.Role.CUSTOMER);
-            userRepo.save(customerUser);
-
             // Each table is seeded only if it is empty. With Flyway enabled, V7 has
             // already inserted skills, workers and customers (but no users), and
             // re-inserting them used to crash startup on the unique skill name.
             if (customerRepo.count() == 0) {
                 Customer customer = new Customer();
-                customer.setName("Shresth");
-                customer.setEmail("shresthb@gmail.com");
+                customer.setName("Demo Customer");
+                customer.setEmail("demo.customer@example.com");
                 customer.setPhone("9876501234");
                 customer.setPincode("462001");
                 customer.setAddress("123 Main Street, Bhopal");

@@ -1,5 +1,6 @@
 package com.handymanhub.config;
 
+import com.handymanhub.model.Customer;
 import com.handymanhub.model.User;
 import com.handymanhub.repository.CustomerRepository;
 import com.handymanhub.repository.SkillRepository;
@@ -84,5 +85,32 @@ class DataInitializerTest {
         verify(skillRepo, never()).save(any());
         verify(workerRepo, never()).save(any());
         verify(customerRepo, never()).save(any());
+    }
+
+    // The repository is public: a seeded customer with a known password is a
+    // login anyone can use on every fresh deployment.
+    @Test
+    void seedsNoUserWhenNoAdminIsConfigured() throws Exception {
+        assertTrue(savedUsers("", "").isEmpty());
+    }
+
+    @Test
+    void seedsOnlyTheConfiguredAdmin() throws Exception {
+        List<User> saved = savedUsers("admin@example.com", "S3cure-Admin!");
+        assertEquals(List.of("admin@example.com"), saved.stream().map(User::getEmail).toList());
+    }
+
+    @Test
+    void neverSeedsTheOldHardcodedCustomerPassword() throws Exception {
+        savedUsers("admin@example.com", "S3cure-Admin!");
+        verify(encoder, never()).encode("shresth123");
+    }
+
+    @Test
+    void demoCustomerDoesNotUseARealEmail() throws Exception {
+        savedUsers("", "");   // customerRepo.count() is 0, so the demo customer is seeded
+        ArgumentCaptor<Customer> c = ArgumentCaptor.forClass(Customer.class);
+        verify(customerRepo).save(c.capture());
+        assertEquals("demo.customer@example.com", c.getValue().getEmail());
     }
 }
