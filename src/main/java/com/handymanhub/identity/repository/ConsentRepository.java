@@ -12,7 +12,9 @@ public interface ConsentRepository extends JpaRepository<Consent, Long> {
 
     boolean existsByWorkerUserIdAndWithdrawnAtIsNull(Long workerUserId);
 
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    // Not clearAutomatically: a withdrawal calls this in a transaction whose
+    // other entities must stay managed.
+    @Modifying(flushAutomatically = true)
     @Query("UPDATE Consent c SET c.withdrawnAt = :now "
             + "WHERE c.workerUserId = :workerUserId AND c.withdrawnAt IS NULL")
     void withdrawActive(@Param("workerUserId") Long workerUserId, @Param("now") Instant now);

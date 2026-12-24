@@ -2,6 +2,9 @@ package com.handymanhub.pilot.repository;
 
 import com.handymanhub.pilot.model.PracticalTest;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
 import java.util.List;
@@ -12,4 +15,9 @@ public interface PracticalTestRepository extends JpaRepository<PracticalTest, Lo
 
     /** Oldest first, so that the last row seen for a (worker, task) is its latest result. */
     List<PracticalTest> findByWorkerProfileIdInOrderByConductedAtAscIdAsc(Collection<Long> workerProfileIds);
+
+    // A bulk update: the entity itself is never changed after it is written.
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE PracticalTest t SET t.notes = NULL WHERE t.workerProfileId = :workerProfileId")
+    void eraseNotes(@Param("workerProfileId") Long workerProfileId);
 }

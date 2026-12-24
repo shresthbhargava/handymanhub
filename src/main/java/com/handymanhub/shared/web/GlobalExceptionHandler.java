@@ -4,6 +4,7 @@ import com.handymanhub.shared.ConflictException;
 import com.handymanhub.shared.InvalidCredentialsException;
 import com.handymanhub.shared.NotConfiguredException;
 import com.handymanhub.shared.ResourceNotFoundException;
+import com.handymanhub.shared.ServiceUnavailableException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -53,6 +54,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(NotConfiguredException.class)
     public ResponseEntity<Map<String, Object>> handleNotConfigured(NotConfiguredException ex) {
         log.warn("Not configured: {}", ex.getMessage());
+        return buildError(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+    }
+    @ExceptionHandler(ServiceUnavailableException.class)
+    public ResponseEntity<Map<String, Object>> handleUnavailable(ServiceUnavailableException ex) {
+        log.error("Unavailable: {}", ex.getMessage(), ex);
         return buildError(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
     }
     @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)

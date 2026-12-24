@@ -85,6 +85,11 @@ public class EvidenceMedia implements Persistable<UUID> {
         this.status = Status.VERIFIED;
     }
 
+    /** The file is gone. The hash stays, to catch the same photo being sent again. */
+    public void erased() {
+        this.objectKey = "deleted:" + id;
+    }
+
     @Override
     public UUID getId()              { return id; }
     public UUID getEvidenceId()      { return evidenceId; }

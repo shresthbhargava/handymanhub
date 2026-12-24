@@ -40,6 +40,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.UUID;
@@ -96,16 +97,27 @@ public class AssessmentService {
     }
 
     /** Records the caller's verdict, or their revision of it. */
-    // The assignment row is locked first, so that one mentor's concurrent
-    // requests take turns; READ_COMMITTED lets the second see what the first wrote.
+    // The evidence row is share-locked first: the new assessment's foreign key
+    // locks it anyway, and a withdrawal locks evidence before assignments, so
+    // taking it later could deadlock. Then the assignment, so that one mentor's
+    // concurrent requests take turns; READ_COMMITTED lets the second see what
+    // the first wrote.
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AssessmentDto record(UUID evidenceId, User actor, AssessmentRequestDto request) {
         Long mentorProfileId = mentorOf(actor).mentorProfileId();
+        Optional<EvidenceSummary> found = evidence.lockedSummary(evidenceId);
         AssessmentAssignment assignment = assignments.findForUpdate(evidenceId, mentorProfileId)
-                .filter(a -> a.getStatus() != AssignmentStatus.CANCELLED)
-                .orElseThrow(() -> new AccessDeniedException("You are not assigned to this evidence"));
-        EvidenceSummary item = evidence.summary(evidenceId)
+                .orElseThrow(AssessmentService::notAssigned);
+        EvidenceSummary item = found
                 .orElseThrow(() -> new IllegalStateException("No evidence " + evidenceId));
+        // Before the assignment's status: a withdrawal cancels it, and the mentor
+        // should hear why.
+        if (item.status().equals("WITHDRAWN")) {
+            throw new ConflictException("Evidence was withdrawn");
+        }
+        if (assignment.getStatus() == AssignmentStatus.CANCELLED) {
+            throw notAssigned();
+        }
         if (item.capturedByUserId().equals(actor.getId())) {
             throw new AccessDeniedException("You cannot assess evidence you captured");
         }
@@ -196,6 +208,10 @@ public class AssessmentService {
                 item.captureMode(), item.deviceCapturedAt(), item.serverReceivedAt(), item.note(),
                 assignment.getDueAt(), assignment.getDueAt().isBefore(now),
                 evidence.photoUrls(item.id(), PHOTO_URL_TTL));
+    }
+
+    private static AccessDeniedException notAssigned() {
+        return new AccessDeniedException("You are not assigned to this evidence");
     }
 
     private MentorRef mentorOf(User actor) {

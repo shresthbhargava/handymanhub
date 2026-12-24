@@ -26,6 +26,11 @@ public interface AssessmentAssignmentRepository extends JpaRepository<Assessment
 
     List<AssessmentAssignment> findByEvidenceIdIn(Collection<UUID> evidenceIds);
 
+    /** These items' assignments, write-locked until the transaction ends. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT a FROM AssessmentAssignment a WHERE a.evidenceId IN :evidenceIds ORDER BY a.id")
+    List<AssessmentAssignment> findByEvidenceIdInForUpdate(@Param("evidenceIds") Collection<UUID> evidenceIds);
+
     List<AssessmentAssignment> findByMentorProfileIdAndStatusOrderByDueAtAscIdAsc(Long mentorProfileId,
                                                                                   AssignmentStatus status);
 

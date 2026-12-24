@@ -19,6 +19,16 @@ public interface EvidenceRepository extends JpaRepository<Evidence, UUID> {
     @Query("SELECT e FROM Evidence e WHERE e.id = :id")
     Optional<Evidence> findByIdForUpdate(@Param("id") UUID id);
 
+    /** Reads the row and holds a shared lock on it until the transaction ends. */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("SELECT e FROM Evidence e WHERE e.id = :id")
+    Optional<Evidence> findByIdForShare(@Param("id") UUID id);
+
+    /** All of one worker's items, write-locked until the transaction ends. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT e FROM Evidence e WHERE e.workerProfileId = :workerProfileId ORDER BY e.id")
+    List<Evidence> findByWorkerProfileIdForUpdate(@Param("workerProfileId") Long workerProfileId);
+
     List<Evidence> findByWorkerProfileIdOrderByServerReceivedAtDescIdAsc(Long workerProfileId);
 
     List<Evidence> findByWorkerProfileIdAndStatusOrderBySubmittedAtAscIdAsc(Long workerProfileId,

@@ -24,7 +24,8 @@ public class User implements UserDetails {
     @Column(nullable = false, length = 100)
     private String name;
 
-    // Null for staff who log in by phone; the database requires one of the two.
+    // Null for staff who log in by phone; the database requires one of the two,
+    // except after a withdrawal.
     @Column(unique = true, length = 150)
     private String email;
 
@@ -46,6 +47,10 @@ public class User implements UserDetails {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private Role role = Role.CUSTOMER;
+
+    // Set when the person withdrew and their contact details were erased.
+    @Column(name = "withdrawn_at")
+    private Instant withdrawnAt;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
@@ -110,6 +115,18 @@ public class User implements UserDetails {
     public void setRole(Role role)         { this.role = role; }
 
     public LocalDateTime getCreatedAt()    { return createdAt; }
+
+    public Instant getWithdrawnAt()        { return withdrawnAt; }
+
+    /** Leaves nothing that names or reaches the person, and no way to log in. */
+    void eraseContactDetails(String unusablePassword, Instant at) {
+        this.name = "Withdrawn participant";
+        this.email = null;
+        this.phone = null;
+        this.pinHash = null;
+        this.password = unusablePassword;
+        this.withdrawnAt = at;
+    }
 
     public static Builder builder()        { return new Builder(); }
 

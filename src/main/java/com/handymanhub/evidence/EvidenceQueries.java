@@ -7,6 +7,7 @@ import com.handymanhub.evidence.model.EvidenceStatus;
 import com.handymanhub.evidence.repository.EvidenceMediaRepository;
 import com.handymanhub.evidence.repository.EvidenceRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
@@ -37,6 +38,15 @@ public class EvidenceQueries {
 
     public Optional<EvidenceSummary> summary(UUID id) {
         return evidence.findById(id).map(EvidenceQueries::toSummary);
+    }
+
+    /**
+     * The item, locked against change until the caller's transaction ends. Take
+     * it before locking anything that a withdrawal locks after evidence.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<EvidenceSummary> lockedSummary(UUID id) {
+        return evidence.findByIdForShare(id).map(EvidenceQueries::toSummary);
     }
 
     /** All of one worker's items, whatever their status, newest first. */

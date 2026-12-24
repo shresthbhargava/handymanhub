@@ -5,6 +5,8 @@ import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.FlywayException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.TestPropertySource;
 
@@ -32,11 +34,24 @@ import static org.junit.jupiter.api.Assertions.*;
 class FlywayOnH2IntegrationTest extends AbstractIntegrationTest {
 
     @Autowired Flyway flyway;
+    @Autowired JdbcTemplate jdbc;
 
     @Test
     void allMigrationsApplyOnH2AndMatchTheEntities() {
         // Starting the context ran migrate + Hibernate validate; reaching here means both passed.
-        assertEquals("23", flyway.info().current().getVersion().getVersion());
+        assertEquals("24", flyway.info().current().getVersion().getVersion());
+    }
+
+    // The other tests' schema comes from the entities, which carry no checks.
+    @Test
+    void onlyAWithdrawnAccountMayHaveNeitherEmailNorPhone() {
+        String insert = "INSERT INTO users (name, password, role, withdrawn_at) VALUES ('x', 'x', 'WORKER', ";
+
+        DataIntegrityViolationException refused = assertThrows(DataIntegrityViolationException.class,
+                () -> jdbc.update(insert + "NULL)"));
+        assertTrue(refused.getMessage().toUpperCase().contains("CHK_USERS_EMAIL_PHONE_OR_WITHDRAWN"),
+                refused.getMessage());
+        assertEquals(1, jdbc.update(insert + "CURRENT_TIMESTAMP)"));
     }
 
     // A database that Hibernate built (the old ddl-auto: update deployments) has

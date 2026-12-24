@@ -9,6 +9,7 @@ import com.handymanhub.shared.ConflictException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -83,6 +84,19 @@ public class ConsentRegistry {
     @Transactional(readOnly = true)
     public boolean hasActiveConsent(Long workerUserId) {
         return consents.existsByWorkerUserIdAndWithdrawnAtIsNull(workerUserId);
+    }
+
+    /**
+     * Locks the worker's users row until the caller's transaction ends. Taken
+     * before checking consent by whoever adds data about a worker, and by a
+     * withdrawal, so that neither can pass the other unseen. The caller's
+     * transaction must be READ_COMMITTED for its later reads to see what the
+     * previous holder committed.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockWorker(Long workerUserId) {
+        users.findByIdForUpdate(workerUserId)
+                .orElseThrow(() -> new IllegalStateException("No user " + workerUserId));
     }
 
     /** Ends the active consent, if there is one. Not audited here: the caller records why. */

@@ -56,6 +56,11 @@ public class AssessmentAssignment {
         this.status = AssignmentStatus.DONE;
     }
 
+    /** The item was withdrawn before the mentor assessed it. */
+    public void cancel() {
+        this.status = AssignmentStatus.CANCELLED;
+    }
+
     public Long getId()                  { return id; }
     public UUID getEvidenceId()          { return evidenceId; }
     public Long getMentorProfileId()     { return mentorProfileId; }

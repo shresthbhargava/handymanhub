@@ -82,6 +82,13 @@ public class Evidence {
         this.submittedAt = at;
     }
 
+    /** Takes the item out of use and drops what the phone and its user wrote on it. */
+    public void withdraw() {
+        this.status = EvidenceStatus.WITHDRAWN;
+        this.note = null;
+        this.deviceCapturedAt = null;
+    }
+
     /** One of the photos was submitted before for another worker. */
     public void flagDuplicateMedia() {
         this.duplicateMedia = true;

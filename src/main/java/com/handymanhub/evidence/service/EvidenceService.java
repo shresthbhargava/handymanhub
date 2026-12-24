@@ -84,7 +84,6 @@ public class EvidenceService {
     private final AuditService auditService;
     private final Clock clock;
     private final ApplicationEventPublisher events;
-    private final TransactionTemplate transaction;
     private final TransactionTemplate lockingTransaction;
 
     public EvidenceService(EvidenceRepository evidence,
@@ -106,9 +105,8 @@ public class EvidenceService {
         this.auditService = auditService;
         this.clock = clock;
         this.events = events;
-        this.transaction = new TransactionTemplate(transactionManager);
-        // READ_COMMITTED: after waiting for the lock on the evidence row, later
-        // reads must see what the previous holder just committed.
+        // READ_COMMITTED: after waiting for a row lock, later reads must see what
+        // the previous holder just committed.
         this.lockingTransaction = new TransactionTemplate(transactionManager);
         this.lockingTransaction.setIsolationLevel(Isolation.READ_COMMITTED.value());
     }
@@ -134,7 +132,7 @@ public class EvidenceService {
             return repeatOf(existing.get(), draft);
         }
         try {
-            Evidence saved = transaction.execute(status -> create(draft, actor));
+            Evidence saved = lockingTransaction.execute(status -> create(draft, actor));
             return new PutResult(EvidenceDto.from(saved), true);
         } catch (DataIntegrityViolationException e) {
             // Most likely the same id, inserted since we looked. If there is no
@@ -196,6 +194,8 @@ public class EvidenceService {
         if (draft.getCaptureMode() == CaptureMode.ASSISTED) {
             requireMentorOfTrade(actor, task.tradeId());
         }
+        // A withdrawal in progress holds this lock: wait for it, then see it.
+        consents.lockWorker(worker.userId());
         if (!consents.hasActiveConsent(worker.userId())) {
             throw new AccessDeniedException("Worker has no active consent");
         }

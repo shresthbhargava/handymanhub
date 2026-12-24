@@ -17,6 +17,7 @@ import com.handymanhub.support.PilotFixtures.TradeRef;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.HttpEntity;
@@ -56,6 +57,8 @@ class MediaUploadIntegrationTest extends AbstractIntegrationTest {
     @Autowired PilotFixtures fixtures;
     @Autowired EvidenceMediaRepository media;
     @Autowired MediaStore store;
+    // The bean the application configured; `store` is the test wrapper round it.
+    @Autowired @Qualifier("mediaStore") MediaStore configuredStore;
     @Autowired JdbcTemplate jdbc;
     @Autowired MockMvc mvc;
     @Autowired TestRestTemplate http;
@@ -305,7 +308,7 @@ class MediaUploadIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void uploadRequestOverRealHttpThenBytesIntoTheMemoryStore() {
-        assertInstanceOf(InMemoryMediaStore.class, store);
+        assertInstanceOf(InMemoryMediaStore.class, configuredStore);
         UUID mediaId = UUID.randomUUID();
 
         ResponseEntity<JsonNode> response = exchange(worker.token(), evidenceId, mediaId);
