@@ -26,7 +26,7 @@ Finding reliable skilled workers in India still happens mostly by word of mouth.
 | Language | Java 17 |
 | Framework | Spring Boot 3.3.6 |
 | Security | Spring Security, JWT (JJWT 0.12.7), BCrypt |
-| Database | MySQL 8 (Flyway migrations, 17 so far) |
+| Database | MySQL 8 (Flyway migrations, 18 so far) |
 | ORM | Spring Data JPA / Hibernate |
 | Testing | JUnit 5, Mockito, MockMvc, H2 + real MySQL in CI |
 | CI | GitHub Actions (H2 job + MySQL 8.4 job) |
@@ -57,6 +57,7 @@ Controller → Service → Repository → MySQL
 - Access token: HS256 JWT, 24 h by default (`JWT_EXPIRATION`).
 - Refresh token: random value, stored only as a SHA-256 hash, 7 days, **rotated on every use** and revocable on logout.
 - `JWT_SECRET` is required. The app refuses to start without a hex key of at least 256 bits; there is no fallback.
+- `AUDIT_PSEUDONYM_KEY` is required. It keys the pseudonym that stands in for a worker's id in the audit log, so keep it stable; the app refuses to start without it.
 
 **Authorization.** Logging in is not the same as being allowed:
 
@@ -126,6 +127,8 @@ MYSQL_DATABASE=handymanhub_db
 MYSQL_USER=hman_user
 MYSQL_PASSWORD=change-me
 JWT_SECRET=<output of: openssl rand -hex 32>
+# Optional with Docker Compose (it has a dev placeholder); set it for real data
+AUDIT_PSEUDONYM_KEY=<output of: openssl rand -hex 32>
 # Optional: creates an admin on first start with an empty database
 ADMIN_EMAIL=you@example.com
 ADMIN_PASSWORD=<a long random password>
@@ -154,6 +157,7 @@ GRANT ALL PRIVILEGES ON handymanhub_db.* TO 'hman_user'@'localhost';
 ```bash
 export SPRING_DATASOURCE_PASSWORD=choose-a-password
 export JWT_SECRET=$(openssl rand -hex 32)
+export AUDIT_PSEUDONYM_KEY=choose-a-value-and-keep-it
 ./mvnw spring-boot:run
 ```
 
@@ -165,7 +169,7 @@ export JWT_SECRET=$(openssl rand -hex 32)
 ./mvnw test
 ```
 
-114 tests (unit and integration) run against in-memory H2. CI runs the same suite again on MySQL 8.4 with the real Flyway schema. To do that locally against a MySQL on port 3306:
+120 tests (unit and integration) run against in-memory H2. CI runs the same suite again on MySQL 8.4 with the real Flyway schema. To do that locally against a MySQL on port 3306:
 
 ```bash
 SPRING_DATASOURCE_URL='jdbc:mysql://127.0.0.1:3306/hh_test?useSSL=false&allowPublicKeyRetrieval=true' \
@@ -219,8 +223,9 @@ src/main/java/com/handymanhub/
 ├── shared/         Errors, CORS, correlation IDs, health
 ├── identity/       Logins, roles, JWT and refresh tokens, security config
 ├── marketplace/    Workers, skills, contractors, customers, bookings, reviews
-└── catalogue/      Trades and the tasks a mentor can assess
-src/main/resources/db/migration/   Flyway V1–V17
+├── catalogue/      Trades and the tasks a mentor can assess
+└── audit/          Append-only log of who did what
+src/main/resources/db/migration/   Flyway V1–V18
 .github/workflows/ci.yml           H2 + MySQL test jobs
 frontend/                          Git submodule (Next.js client)
 ```
@@ -232,7 +237,7 @@ frontend/                          Git submodule (Next.js client)
 - API: https://handymanhub.onrender.com
 - Docs: https://handymanhub.onrender.com/swagger-ui/index.html
 
-The demo runs the `prod` profile: an **in-memory H2 database** that resets on every restart. Its schema comes from the same Flyway migrations as every other profile. It needs `JWT_SECRET` (and optionally `ADMIN_EMAIL`/`ADMIN_PASSWORD`) set in the host's environment.
+The demo runs the `prod` profile: an **in-memory H2 database** that resets on every restart. Its schema comes from the same Flyway migrations as every other profile. It needs `JWT_SECRET` and `AUDIT_PSEUDONYM_KEY` (and optionally `ADMIN_EMAIL`/`ADMIN_PASSWORD`) set in the host's environment.
 
 ---
 

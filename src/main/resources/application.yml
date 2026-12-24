@@ -41,6 +41,12 @@ management:
     health:
       show-details: always
 
+audit:
+  # Keys the HMAC that stands in for a worker's id in the audit log. No fallback:
+  # the app must refuse to start without it. Changing it breaks the link between
+  # old and new rows. Generate one with: openssl rand -hex 32
+  pseudonym-key: ${AUDIT_PSEUDONYM_KEY:}
+
 # Optional bootstrap admin, created only on an empty database and only when
 # both variables are set. There is deliberately no default.
 app:
