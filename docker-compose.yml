@@ -34,6 +34,9 @@ services:
      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD}
      SPRING_FLYWAY_ENABLED: true
      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (openssl rand -hex 32)}
+     AUDIT_PSEUDONYM_KEY: ${AUDIT_PSEUDONYM_KEY:?Set AUDIT_PSEUDONYM_KEY in .env (openssl rand -hex 32)}
+     # Optional: without it only the pilot research export fails (503).
+     PILOT_EXPORT_KEY: ${PILOT_EXPORT_KEY:-}
     depends_on:
       mysql:
         condition: service_healthy

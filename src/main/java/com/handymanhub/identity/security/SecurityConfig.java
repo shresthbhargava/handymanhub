@@ -81,6 +81,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/refresh").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/pin-login").permitAll()
                         // NOTE: /api/v1/auth/logout is NOT here → falls to anyRequest().authenticated()
 
                         // Swagger docs (public for developer convenience)
@@ -95,12 +96,19 @@ public class SecurityConfig {
                         // Actuator info is less sensitive but still not for anonymous users.
                         // Falls through to anyRequest().authenticated() if you want it protected.
 
+                        // A worker's scores: before the public worker listings below, which
+                        // would also match. Every method, so HEAD is covered too. Whose
+                        // scores is checked in SkillCardService.
+                        .requestMatchers("/api/v1/workers/*/competency").hasAnyRole("WORKER", "ADMIN")
+                        .requestMatchers("/api/v1/me/skill-card").hasRole("WORKER")
+
                         // Public read endpoints (anyone can browse)
                         .requestMatchers(HttpMethod.GET, "/api/v1/skills/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/workers/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/contractors/verified").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/reviews/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/trades/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/consent/**").permitAll()
 
                         // Admin-only endpoints
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
@@ -109,6 +117,23 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/bookings/worker/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/contractors/*/verify").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/**").hasRole("ADMIN")
+
+                        // Assessment: before the evidence rule below, which would also
+                        // match the first. Which items is checked in AssessmentService.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/evidence/*/assessments").hasRole("MENTOR")
+                        .requestMatchers("/api/v1/assessments/**").hasRole("MENTOR")
+                        .requestMatchers("/api/v1/me/evidence").hasRole("WORKER")
+
+                        // Blinded practical tests: only assessors record them; no
+                        // worker, mentor or customer reads them, by any method.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/pilot/practical-tests").hasRole("ASSESSOR")
+                        .requestMatchers("/api/v1/pilot/practical-tests").hasAnyRole("ADMIN", "ASSESSOR")
+
+                        // The research export names no one, but covers everyone.
+                        .requestMatchers("/api/v1/pilot/export/**").hasRole("ADMIN")
+
+                        // Who may read or write one item is checked in EvidenceService.
+                        .requestMatchers("/api/v1/evidence/**").hasAnyRole("WORKER", "MENTOR", "ADMIN")
 
                         // Anyone can self-register as a CUSTOMER, so "authenticated" is
                         // not a permission. Catalogue writes are admin-only...

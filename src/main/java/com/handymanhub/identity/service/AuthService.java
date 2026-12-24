@@ -16,6 +16,7 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -114,15 +115,18 @@ public class AuthService {
                 .build();
     }
 
-    @Transactional
+    // READ_COMMITTED, and nothing read before the rotation: what it reads after
+    // locking the user must include what the previous holder committed.
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public AuthResponseDto refreshToken(RefreshTokenRequestDto dto) {
         String oldRawToken = dto.getRefreshToken();
         log.info("Token refresh request received");
 
-        User user = refreshTokenService.verifyAndGetUser(oldRawToken);
+        RefreshTokenService.Rotation rotation = refreshTokenService.rotateToken(oldRawToken);
+        User user = rotation.user();
         Long customerId = getOrCreateCustomer(user);
         String newAccessToken = jwtUtil.generateToken(user);
-        String newRefreshToken = refreshTokenService.rotateToken(oldRawToken);
+        String newRefreshToken = rotation.refreshToken();
 
         log.info("Tokens refreshed for user id={}", user.getId());
 

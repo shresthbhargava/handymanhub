@@ -3,10 +3,12 @@ package com.handymanhub.identity.controller;
 import com.handymanhub.identity.User;
 
 import com.handymanhub.identity.dto.request.LoginRequestDto;
+import com.handymanhub.identity.dto.request.PinLoginRequestDto;
 import com.handymanhub.identity.dto.request.RefreshTokenRequestDto;
 import com.handymanhub.identity.dto.request.RegisterRequestDto;
 import com.handymanhub.identity.dto.response.AuthResponseDto;
 import com.handymanhub.identity.service.AuthService;
+import com.handymanhub.identity.service.PinLoginService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -46,8 +48,11 @@ public class AuthController {
 
     private final AuthService authService;
 
-    public AuthController(AuthService authService) {
+    private final PinLoginService pinLoginService;
+
+    public AuthController(AuthService authService, PinLoginService pinLoginService) {
         this.authService = authService;
+        this.pinLoginService = pinLoginService;
     }
 
     @Operation(
@@ -79,6 +84,20 @@ public class AuthController {
         return ResponseEntity.ok(authService.login(dto));
     }
 
+    @Operation(
+            summary = "Login with phone and PIN",
+            description = "For workers, mentors and assessors. Five wrong PINs in a row lock the account for 15 minutes."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Login successful, both tokens returned"),
+            @ApiResponse(responseCode = "401", description = "Invalid phone or PIN, or the account is locked")
+    })
+    @PostMapping("/pin-login")
+    public ResponseEntity<AuthResponseDto> pinLogin(
+            @Valid @RequestBody PinLoginRequestDto dto) {
+        return ResponseEntity.ok(pinLoginService.login(dto.getPhone(), dto.getPin()));
+    }
+
     // ── NEW ENDPOINT ────────────────────────────────────────────
     @Operation(
             summary = "Refresh access token",
@@ -86,7 +105,8 @@ public class AuthController {
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "New tokens issued"),
-            @ApiResponse(responseCode = "400", description = "Invalid, expired, or revoked refresh token")
+            @ApiResponse(responseCode = "400", description = "Invalid or expired refresh token"),
+            @ApiResponse(responseCode = "401", description = "Revoked refresh token")
     })
     @PostMapping("/refresh")
     public ResponseEntity<AuthResponseDto> refresh(

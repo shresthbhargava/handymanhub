@@ -17,6 +17,8 @@ Finding reliable skilled workers in India still happens mostly by word of mouth.
 - Bookings move through a **validated lifecycle** (`PENDING → CONFIRMED → IN_PROGRESS → COMPLETED`, or `CANCELLED`)
 - Customers **review** a worker only after their own booking is completed
 
+It also holds the backend of the **HunarSetu pilot** (Phase 1A): workers photograph their tasks, mentors assess them, and each worker gets a skill score that explains itself. Workers consent before anything is recorded and can withdraw. Operating it: [docs/runbook.md](docs/runbook.md).
+
 ---
 
 ## Tech stack
@@ -26,7 +28,7 @@ Finding reliable skilled workers in India still happens mostly by word of mouth.
 | Language | Java 17 |
 | Framework | Spring Boot 3.3.6 |
 | Security | Spring Security, JWT (JJWT 0.12.7), BCrypt |
-| Database | MySQL 8 (Flyway migrations, 17 so far) |
+| Database | MySQL 8 (Flyway migrations, 24 so far) |
 | ORM | Spring Data JPA / Hibernate |
 | Testing | JUnit 5, Mockito, MockMvc, H2 + real MySQL in CI |
 | CI | GitHub Actions (H2 job + MySQL 8.4 job) |
@@ -57,6 +59,19 @@ Controller → Service → Repository → MySQL
 - Access token: HS256 JWT, 24 h by default (`JWT_EXPIRATION`).
 - Refresh token: random value, stored only as a SHA-256 hash, 7 days, **rotated on every use** and revocable on logout.
 - `JWT_SECRET` is required. The app refuses to start without a hex key of at least 256 bits; there is no fallback.
+- Workers, mentors and assessors log in with phone and a 6-digit PIN. Five wrong PINs lock the account for 15 minutes. The coordinator creates these accounts.
+- Photos go straight from the phone to storage through 5-minute upload URLs. At submit the server checks them, strips their metadata and hashes them.
+
+**Secrets and settings** (environment variables):
+
+| Variable | Needed | What it does |
+|---|---|---|
+| `JWT_SECRET` | Required | Signs access tokens. |
+| `AUDIT_PSEUDONYM_KEY` | Required | Keys the pseudonym that stands in for a worker's id in the audit log; the app refuses to start without it. Keep it stable. |
+| `PILOT_EXPORT_KEY` | For the research export | Keys the export's pseudonyms. Without it the export answers 503 and everything else works. Generate with `openssl rand -hex 32` and keep it for the whole study: changing it changes every pseudonym. |
+| `MEDIA_STORE` (`media.store`) | Optional | `memory` (default; photos are lost on restart) or `s3`. The `railway` profile sets `s3`; the `prod` demo keeps `memory`. |
+| `MEDIA_S3_ENDPOINT`, `MEDIA_S3_BUCKET`, `MEDIA_S3_ACCESS_KEY_ID`, `MEDIA_S3_SECRET_ACCESS_KEY` | With `s3` | The S3-compatible bucket (Cloudflare R2). Without an endpoint and bucket the app refuses to start. |
+| `MEDIA_S3_REGION` | Optional | Defaults to `auto`, as R2 expects. |
 
 **Authorization.** Logging in is not the same as being allowed:
 
@@ -74,7 +89,7 @@ Controller → Service → Repository → MySQL
 A customer login is linked to its customer profile by email. That rule is in one place (`security/Ownership.java`) so it can be replaced by a foreign key later.
 
 **Abuse protection**
-- Login, register and refresh are rate limited per client IP (default 5 requests per 15 minutes).
+- Login, PIN login, register and refresh are rate limited per client IP (default 5 requests per 15 minutes).
 - The client IP comes from the connection. Behind a proxy, Tomcat's `RemoteIpValve` (`server.forward-headers-strategy: native`) resolves it and trusts only private-range proxy hops, so a spoofed `X-Forwarded-For` cannot bypass the limit.
 - Expired or tampered tokens are treated as anonymous: public endpoints keep working, protected ones return a JSON 401.
 
@@ -97,6 +112,7 @@ A worker can never hold two overlapping bookings, even when requests arrive at t
 | Method | Endpoint | Access |
 |---|---|---|
 | POST | `/api/v1/auth/register` · `/login` · `/refresh` | Public (rate limited) |
+| POST | `/api/v1/auth/pin-login` | Public (rate limited); phone + PIN for workers, mentors and assessors |
 | POST | `/api/v1/auth/logout` | Authenticated |
 | GET | `/api/v1/skills` · `/skills/{id}` · `/skills/category/{c}` | Public |
 | GET | `/api/v1/workers` · `/workers/{id}` · `/workers/search?skillId=&pincode=` | Public |
@@ -112,6 +128,29 @@ A worker can never hold two overlapping bookings, even when requests arrive at t
 | GET | `/api/v1/bookings/worker/{workerId}` | Admin |
 | POST | `/api/v1/reviews` | Booking's customer |
 
+### HunarSetu pilot endpoints
+
+| Method | Endpoint | Access |
+|---|---|---|
+| GET | `/api/v1/consent/current` | Public; the consent wording in force |
+| POST | `/api/v1/admin/mentors` · `/admin/assessors` · `/admin/workers` | Admin; creates the account (a worker with consent) |
+| PUT | `/api/v1/admin/workers/{workerProfileId}/supervisor` | Admin |
+| POST | `/api/v1/admin/users/{userId}/pin` | Admin; PIN reset |
+| POST | `/api/v1/admin/trades` · `/admin/trades/{code}/tasks` | Admin |
+| PUT | `/api/v1/admin/tasks/{taskId}` | Admin |
+| PUT | `/api/v1/evidence/{id}` | Worker (own) or mentor (assisted, in their trade); safe to retry |
+| POST | `/api/v1/evidence/{id}/media-uploads` · `/evidence/{id}/submit` | Whoever captured the item; safe to retry |
+| GET | `/api/v1/evidence/{id}` | Its capturer, its worker, or admin |
+| GET | `/api/v1/assessments/queue` | Mentor; their own open assignments |
+| POST | `/api/v1/evidence/{id}/assessments` | Assigned mentor, never the capturer |
+| GET | `/api/v1/me/evidence` · `/me/skill-card` | Worker |
+| GET | `/api/v1/workers/{workerId}/competency` | That worker or an admin; not mentors, who must not see other raters' ratings |
+| GET | `/api/v1/admin/assessment-backlog` | Admin |
+| POST | `/api/v1/pilot/practical-tests` | Assessor |
+| GET | `/api/v1/pilot/practical-tests?workerProfileId=` | Admin or assessor |
+| GET | `/api/v1/pilot/export/competency.csv` · `/pilot/export/ratings.csv` | Admin; pseudonymised |
+| POST | `/api/v1/admin/workers/{workerProfileId}/consent-withdrawal` | Admin; irreversible |
+
 Interactive docs: `/swagger-ui/index.html` once the app is running.
 
 ---
@@ -126,6 +165,10 @@ MYSQL_DATABASE=handymanhub_db
 MYSQL_USER=hman_user
 MYSQL_PASSWORD=change-me
 JWT_SECRET=<output of: openssl rand -hex 32>
+# Required. Keep it stable: changing it unlinks old audit rows from new ones
+AUDIT_PSEUDONYM_KEY=<output of: openssl rand -hex 32>
+# Optional: needed only for the pilot research export
+PILOT_EXPORT_KEY=<output of: openssl rand -hex 32>
 # Optional: creates an admin on first start with an empty database
 ADMIN_EMAIL=you@example.com
 ADMIN_PASSWORD=<a long random password>
@@ -134,6 +177,8 @@ ADMIN_PASSWORD=<a long random password>
 ```bash
 docker compose up
 ```
+
+Compose keeps uploaded photos in memory (it passes no `MEDIA_*` variables to the app).
 
 Compose starts MySQL, runs the Flyway migrations (which seed sample skills, workers, contractors and customers), and serves the API on port 8081.
 
@@ -154,6 +199,7 @@ GRANT ALL PRIVILEGES ON handymanhub_db.* TO 'hman_user'@'localhost';
 ```bash
 export SPRING_DATASOURCE_PASSWORD=choose-a-password
 export JWT_SECRET=$(openssl rand -hex 32)
+export AUDIT_PSEUDONYM_KEY=choose-a-value-and-keep-it
 ./mvnw spring-boot:run
 ```
 
@@ -165,7 +211,7 @@ export JWT_SECRET=$(openssl rand -hex 32)
 ./mvnw test
 ```
 
-114 tests (unit and integration) run against in-memory H2. CI runs the same suite again on MySQL 8.4 with the real Flyway schema. To do that locally against a MySQL on port 3306:
+369 tests (unit and integration) run against in-memory H2; the 2 that talk to real object storage are skipped unless the `MEDIA_S3_*` variables are set. CI runs the same suite again on MySQL 8.4 with the real Flyway schema. To do that locally against a MySQL on port 3306:
 
 ```bash
 SPRING_DATASOURCE_URL='jdbc:mysql://127.0.0.1:3306/hh_test?useSSL=false&allowPublicKeyRetrieval=true' \
@@ -183,6 +229,8 @@ What's covered:
 - Overlapping, adjacent and concurrent bookings
 - JWT key validation and thread safety, refresh-token rotation
 - Startup seeding (no hardcoded admin, no re-seeding over Flyway data)
+- The pilot: PIN lockout, onboarding and consent, photo verification, assignment and assessment rules, VCI scores, export pseudonymisation, consent withdrawal
+- The whole pilot flow over real HTTP, with retried requests (`PilotFlowRealHttpIntegrationTest`)
 
 ---
 
@@ -219,9 +267,15 @@ src/main/java/com/handymanhub/
 ├── shared/         Errors, CORS, correlation IDs, health
 ├── identity/       Logins, roles, JWT and refresh tokens, security config
 ├── marketplace/    Workers, skills, contractors, customers, bookings, reviews
-└── catalogue/      Trades and the tasks a mentor can assess
-src/main/resources/db/migration/   Flyway V1–V17
+├── catalogue/      Trades and the tasks a mentor can assess
+├── audit/          Append-only log of who did what
+├── evidence/       Photos and notes of a worker's tasks
+├── assessment/     Mentor assignments and assessments
+├── scoring/        VCI competency scores, levels and their explanation
+└── pilot/          Blinded practical tests and the pseudonymised research export
+src/main/resources/db/migration/   Flyway V1–V24
 .github/workflows/ci.yml           H2 + MySQL test jobs
+docs/runbook.md                    Operating the pilot
 frontend/                          Git submodule (Next.js client)
 ```
 
@@ -232,7 +286,7 @@ frontend/                          Git submodule (Next.js client)
 - API: https://handymanhub.onrender.com
 - Docs: https://handymanhub.onrender.com/swagger-ui/index.html
 
-The demo runs the `prod` profile: an **in-memory H2 database** that resets on every restart. Its schema comes from the same Flyway migrations as every other profile. It needs `JWT_SECRET` (and optionally `ADMIN_EMAIL`/`ADMIN_PASSWORD`) set in the host's environment.
+The demo runs the `prod` profile: an **in-memory H2 database** that resets on every restart. Its schema comes from the same Flyway migrations as every other profile. It needs `JWT_SECRET` and `AUDIT_PSEUDONYM_KEY` (and optionally `ADMIN_EMAIL`/`ADMIN_PASSWORD`) set in the host's environment. It needs no object storage: uploaded photos are kept in memory and, like its data, vanish on restart.
 
 ---
 
@@ -244,12 +298,17 @@ Older Railway deployments had their schema created by Hibernate (`ddl-auto: upda
 
 These are known and deliberate gaps, not hidden ones:
 
-- **Worker, mentor and assessor accounts can't be created through the API yet.** The roles exist and a worker login can be linked to its listing by foreign key, but the admin onboarding endpoint is Phase 1. Until then an admin moves bookings through the lifecycle.
 - **Login ↔ customer link is by email**, not a foreign key. Worker logins are linked by foreign key.
 - **Contractor bookings are not checked for overlaps**; only individual workers are.
 - **The rate limiter is in-memory**, so it is per instance. Running several instances needs a shared store (e.g. Redis + Bucket4j).
-- **Access tokens live 24 h by default.** A shorter lifetime would be safer now that refresh rotation exists.
-- **Reviews are customer ratings, not verified skill assessments.**
+- **The access token is still 24 h until the Phase 1B frontend refreshes tokens.** A PIN reset or consent withdrawal revokes refresh tokens, but an access token already issued works until it expires.
+- **The real R2 adapter is tested only when `MEDIA_S3_*` secrets are configured.** Without them CI checks its offline presigning, not real storage calls.
+- **A skill level needs about four assessed items in practice.** A level shows at `n_eff ≥ 3`, and `n_eff` reaches 3 only when three items weigh exactly the same; three real items give slightly less.
+- **Worker listings are public**, including pilot workers' names, until they withdraw. Phone numbers are returned only to an admin (a listing's phone is that worker's login id). A pincode is public if the listing has one.
+- **Mentors cannot read a worker's competency** in Phase 1A: it would show them other raters' ratings.
+- **Unassigned evidence is not reassigned.** It happens when a trade has no eligible mentor; see the runbook.
+- **Workers can't act on bookings** through the API; an admin moves them through the lifecycle.
+- **Reviews are customer ratings**, separate from the mentor assessments behind the skill card.
 
 ---
 

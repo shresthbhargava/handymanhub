@@ -1,6 +1,10 @@
 package com.handymanhub.shared.web;
 
+import com.handymanhub.shared.ConflictException;
+import com.handymanhub.shared.InvalidCredentialsException;
+import com.handymanhub.shared.NotConfiguredException;
 import com.handymanhub.shared.ResourceNotFoundException;
+import com.handymanhub.shared.ServiceUnavailableException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -21,7 +25,9 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, Object>> handleAccessDenied(
             org.springframework.security.access.AccessDeniedException ex) {
         log.warn("Access denied: {}", ex.getMessage());
-        return buildError(HttpStatus.FORBIDDEN, "Access denied — insufficient permissions");
+        // Thrown by our services with a message meant for the caller. The security
+        // filter chain's own refusals never reach here.
+        return buildError(HttpStatus.FORBIDDEN, ex.getMessage());
     }
 
     @ExceptionHandler(org.springframework.security.core.AuthenticationException.class)
@@ -30,10 +36,30 @@ public class GlobalExceptionHandler {
         log.warn("Authentication failed: {}", ex.getMessage());
         return buildError(HttpStatus.UNAUTHORIZED, "Invalid email or password");
     }
+    @ExceptionHandler(InvalidCredentialsException.class)
+    public ResponseEntity<Map<String, Object>> handleInvalidCredentials(InvalidCredentialsException ex) {
+        log.warn("Authentication failed: {}", ex.getMessage());
+        return buildError(HttpStatus.UNAUTHORIZED, ex.getMessage());
+    }
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<Map<String, Object>> handleNotFound(ResourceNotFoundException ex) {
         log.warn("Not found: {}", ex.getMessage());
         return buildError(HttpStatus.NOT_FOUND, ex.getMessage());
+    }
+    @ExceptionHandler(ConflictException.class)
+    public ResponseEntity<Map<String, Object>> handleConflict(ConflictException ex) {
+        log.warn("Conflict: {}", ex.getMessage());
+        return buildError(HttpStatus.CONFLICT, ex.getMessage());
+    }
+    @ExceptionHandler(NotConfiguredException.class)
+    public ResponseEntity<Map<String, Object>> handleNotConfigured(NotConfiguredException ex) {
+        log.warn("Not configured: {}", ex.getMessage());
+        return buildError(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+    }
+    @ExceptionHandler(ServiceUnavailableException.class)
+    public ResponseEntity<Map<String, Object>> handleUnavailable(ServiceUnavailableException ex) {
+        log.error("Unavailable: {}", ex.getMessage(), ex);
+        return buildError(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
     }
     @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
     public ResponseEntity<Map<String, Object>> handleNoResource(
@@ -44,6 +70,20 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String,Object>> handleValidation(IllegalArgumentException ex){
         log.warn("Bad request: {}",ex.getMessage());
         return buildError(HttpStatus.BAD_REQUEST,ex.getMessage());
+    }
+    // A path or query value of the wrong type, such as an id that is not a UUID.
+    @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<Map<String, Object>> handleTypeMismatch(
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException ex) {
+        log.warn("Bad request: {}", ex.getMessage());
+        return buildError(HttpStatus.BAD_REQUEST, "Invalid value for " + ex.getName());
+    }
+    // A 500 here would make an offline client retry a request that can never succeed.
+    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    public ResponseEntity<Map<String, Object>> handleUnreadable(
+            org.springframework.http.converter.HttpMessageNotReadableException ex) {
+        log.warn("Bad request: {}", ex.getMessage());
+        return buildError(HttpStatus.BAD_REQUEST, "Malformed request body");
     }
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String,Object>> handleValidation(MethodArgumentNotValidException ex){

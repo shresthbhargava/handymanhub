@@ -2,6 +2,9 @@ package com.handymanhub.identity.repository;
 
 
 import com.handymanhub.identity.model.RefreshToken;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.repository.query.Param;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -33,6 +36,15 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
 
     // Called on every /refresh request
     Optional<RefreshToken> findByTokenHash(String tokenHash);
+
+    // Whose token it is, without loading the token or the user: rotation must
+    // lock the user before it reads either.
+    @Query("SELECT rt.user.id FROM RefreshToken rt WHERE rt.tokenHash = :tokenHash")
+    Optional<Long> findUserIdByTokenHash(@Param("tokenHash") String tokenHash);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT rt FROM RefreshToken rt WHERE rt.tokenHash = :tokenHash")
+    Optional<RefreshToken> findByTokenHashForUpdate(@Param("tokenHash") String tokenHash);
 
     // Called after successful refresh (token rotation)
     void deleteByTokenHash(String tokenHash);

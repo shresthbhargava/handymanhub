@@ -1,0 +1,39 @@
+package com.handymanhub.evidence.repository;
+
+import com.handymanhub.evidence.model.Evidence;
+import com.handymanhub.evidence.model.EvidenceStatus;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface EvidenceRepository extends JpaRepository<Evidence, UUID> {
+
+    /** Reads the row and holds a write lock on it until the transaction ends. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT e FROM Evidence e WHERE e.id = :id")
+    Optional<Evidence> findByIdForUpdate(@Param("id") UUID id);
+
+    /** Reads the row and holds a shared lock on it until the transaction ends. */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("SELECT e FROM Evidence e WHERE e.id = :id")
+    Optional<Evidence> findByIdForShare(@Param("id") UUID id);
+
+    /** All of one worker's items, write-locked until the transaction ends. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT e FROM Evidence e WHERE e.workerProfileId = :workerProfileId ORDER BY e.id")
+    List<Evidence> findByWorkerProfileIdForUpdate(@Param("workerProfileId") Long workerProfileId);
+
+    List<Evidence> findByWorkerProfileIdOrderByServerReceivedAtDescIdAsc(Long workerProfileId);
+
+    List<Evidence> findByWorkerProfileIdAndStatusOrderBySubmittedAtAscIdAsc(Long workerProfileId,
+                                                                           EvidenceStatus status);
+
+    @Query("SELECT e.id FROM Evidence e WHERE e.status = :status ORDER BY e.submittedAt, e.id")
+    List<UUID> findIdsByStatus(@Param("status") EvidenceStatus status);
+}

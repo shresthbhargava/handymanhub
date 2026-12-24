@@ -12,6 +12,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -146,11 +148,18 @@ public class WorkerController {
         return ResponseEntity.noContent().build();
     }
 
+    // These reads are public, and an onboarded worker's listing phone is their login id.
+    private static boolean callerIsAdmin() {
+        Authentication caller = SecurityContextHolder.getContext().getAuthentication();
+        return caller != null && caller.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"));
+    }
+
     private WorkerResponseDto toDto(Worker w) {
         return WorkerResponseDto.builder()
                 .id(w.getId())
                 .name(w.getName())
-                .phone(w.getPhone())
+                .phone(callerIsAdmin() ? w.getPhone() : null)
                 .pincode(w.getPincode())
                 .dailyRate(w.getDailyRate())
                 .available(w.getAvailable())

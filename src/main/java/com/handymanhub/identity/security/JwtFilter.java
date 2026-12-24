@@ -4,6 +4,7 @@ import com.handymanhub.identity.security.JwtService;
 
 import io.jsonwebtoken.JwtException;
 
+import com.handymanhub.identity.User;
 import com.handymanhub.identity.repository.UserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -11,7 +12,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -47,31 +47,32 @@ public class JwtFilter extends OncePerRequestFilter {
         // 3. Extract token (remove "Bearer " prefix)
         String token = authHeader.substring(7);
 
-        // 4. Extract email from token. An expired, tampered or malformed token
-        //    means "not logged in": continue anonymously and let Spring Security
+        // 4. Extract the user id from the token. An expired, tampered or
+        //    malformed token (or one whose subject is not a user id) means
+        //    "not logged in": continue anonymously and let Spring Security
         //    decide (public endpoints work, protected ones get the JSON 401).
         //    Letting the exception escape turned stale tokens into errors.
-        String email;
+        Long userId;
         try {
-            email = jwtUtil.extractEmail(token);
+            userId = jwtUtil.extractUserId(token);
         } catch (JwtException | IllegalArgumentException e) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        // 5. If email found and not already authenticated
-        if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
+        // 5. If user id found and not already authenticated
+        if (userId != null && SecurityContextHolder.getContext().getAuthentication() == null) {
 
             // 6. Load user from database
-            UserDetails userDetails = userRepository.findByEmail(email).orElse(null);
+            User user = userRepository.findById(userId).orElse(null);
 
             // 7. Validate token
-            if (userDetails != null && jwtUtil.isTokenValid(token, email)) {
+            if (user != null && jwtUtil.isTokenValid(token, user)) {
 
                 // 8. Create authentication object
                 UsernamePasswordAuthenticationToken authToken =
                         new UsernamePasswordAuthenticationToken(
-                                userDetails, null, userDetails.getAuthorities());
+                                user, null, user.getAuthorities());
 
                 authToken.setDetails(
                         new WebAuthenticationDetailsSource().buildDetails(request));

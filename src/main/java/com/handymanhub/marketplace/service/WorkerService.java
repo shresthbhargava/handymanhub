@@ -35,6 +35,7 @@ public class WorkerService {
     public Worker getById(Long id) {
         log.debug("Fetching worker id={}", id);
         return workerRepository.findById(id)
+                .filter(worker -> worker.getWithdrawnAt() == null)
                 .orElseThrow(() -> new ResourceNotFoundException("Worker", id));
     }
 
@@ -119,11 +120,11 @@ public class WorkerService {
 
     @Transactional(readOnly = true)
     public Page<Worker> getAvailableByPincodePaged(String pincode, Pageable pageable) {
-        return workerRepository.findByPincodeAndAvailableTrue(pincode, pageable);
+        return workerRepository.findByPincodeAndAvailableTrueAndWithdrawnAtIsNull(pincode, pageable);
     }
 
     @Transactional(readOnly = true)
     public Page<Worker> getByContractorPaged(Long contractorId, Pageable pageable) {
-        return workerRepository.findByContractorId(contractorId, pageable);
+        return workerRepository.findByContractorIdAndWithdrawnAtIsNull(contractorId, pageable);
     }
 }

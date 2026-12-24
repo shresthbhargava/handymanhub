@@ -30,3 +30,7 @@ server:
 logging:
   level:
     com.handymanhub: INFO
+
+media:
+  # The demo keeps photos in memory, like its database: both vanish on restart.
+  store: memory

@@ -14,3 +14,6 @@ management:
   endpoint:
     health:
       show-details: always
+
+media:
+  store: memory

@@ -19,6 +19,7 @@ public interface WorkerSkillRepository extends JpaRepository<WorkerSkill, Long> 
     @Query("SELECT ws FROM WorkerSkill ws " +
             "WHERE ws.skill.id = :skillId " +
             "AND ws.worker.available = true " +
+            "AND ws.worker.withdrawnAt IS NULL " +
             "AND ws.worker.pincode = :pincode")
     List<WorkerSkill> findAvailableWorkersBySkillAndPincode(
             @Param("skillId") Long skillId,

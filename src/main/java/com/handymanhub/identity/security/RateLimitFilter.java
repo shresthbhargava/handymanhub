@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // WHAT THIS DOES:
-//   Intercepts requests to /auth/login, /auth/register, /auth/refresh.
+//   Intercepts requests to /auth/login, /auth/pin-login, /auth/register, /auth/refresh.
 //   Tracks how many times each IP has called these endpoints.
 //   If an IP exceeds the limit → returns 429 without touching the controller.
 //
@@ -134,6 +134,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     // because the frontend calls it automatically every 15 minutes.
     private boolean shouldRateLimit(String path) {
         return path.equals("/api/v1/auth/login") ||
+               path.equals("/api/v1/auth/pin-login") ||
                path.equals("/api/v1/auth/register") ||
                path.equals("/api/v1/auth/refresh");
     }

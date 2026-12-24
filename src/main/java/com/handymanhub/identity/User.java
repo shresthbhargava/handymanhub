@@ -6,6 +6,7 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -23,8 +24,22 @@ public class User implements UserDetails {
     @Column(nullable = false, length = 100)
     private String name;
 
-    @Column(nullable = false, unique = true, length = 150)
+    // Null for staff who log in by phone; the database requires one of the two,
+    // except after a withdrawal.
+    @Column(unique = true, length = 150)
     private String email;
+
+    @Column(unique = true, length = 10)
+    private String phone;
+
+    @Column(name = "pin_hash", length = 100)
+    private String pinHash;
+
+    @Column(name = "failed_logins", nullable = false)
+    private int failedLogins;
+
+    @Column(name = "locked_until")
+    private Instant lockedUntil;
 
     @Column(nullable = false, length = 255)
     private String password;
@@ -32,6 +47,10 @@ public class User implements UserDetails {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private Role role = Role.CUSTOMER;
+
+    // Set when the person withdrew and their contact details were erased.
+    @Column(name = "withdrawn_at")
+    private Instant withdrawnAt;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
@@ -47,7 +66,9 @@ public class User implements UserDetails {
 
     @Override
     public String getUsername() {
-        return email; // we use email as username
+        // Email is the username for password login. Phone-only accounts have none,
+        // and UserDetails does not allow null.
+        return email != null ? email : phone;
     }
 
     @Override
@@ -78,12 +99,34 @@ public class User implements UserDetails {
     public void setEmail(String email)     { this.email = email; }
 
 
+    public String getPhone()               { return phone; }
+    public void setPhone(String phone)     { this.phone = phone; }
+
+    public String getPinHash()             { return pinHash; }
+    public void setPinHash(String pinHash) { this.pinHash = pinHash; }
+
+    // Written only by UserRepository's atomic updates, so there are no setters.
+    public int getFailedLogins()           { return failedLogins; }
+    public Instant getLockedUntil()        { return lockedUntil; }
+
     public void setPassword(String password){ this.password = password; }
 
     public Role getRole()                  { return role; }
     public void setRole(Role role)         { this.role = role; }
 
     public LocalDateTime getCreatedAt()    { return createdAt; }
+
+    public Instant getWithdrawnAt()        { return withdrawnAt; }
+
+    /** Leaves nothing that names or reaches the person, and no way to log in. */
+    void eraseContactDetails(String unusablePassword, Instant at) {
+        this.name = "Withdrawn participant";
+        this.email = null;
+        this.phone = null;
+        this.pinHash = null;
+        this.password = unusablePassword;
+        this.withdrawnAt = at;
+    }
 
     public static Builder builder()        { return new Builder(); }
 
