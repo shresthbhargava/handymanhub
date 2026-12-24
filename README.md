@@ -26,7 +26,7 @@ Finding reliable skilled workers in India still happens mostly by word of mouth.
 | Language | Java 17 |
 | Framework | Spring Boot 3.3.6 |
 | Security | Spring Security, JWT (JJWT 0.12.7), BCrypt |
-| Database | MySQL 8 (Flyway migrations, 16 so far) |
+| Database | MySQL 8 (Flyway migrations, 17 so far) |
 | ORM | Spring Data JPA / Hibernate |
 | Testing | JUnit 5, Mockito, MockMvc, H2 + real MySQL in CI |
 | CI | GitHub Actions (H2 job + MySQL 8.4 job) |
@@ -165,7 +165,7 @@ export JWT_SECRET=$(openssl rand -hex 32)
 ./mvnw test
 ```
 
-107 tests (unit and integration) run against in-memory H2. CI runs the same suite again on MySQL 8.4 with the real Flyway schema. To do that locally against a MySQL on port 3306:
+113 tests (unit and integration) run against in-memory H2. CI runs the same suite again on MySQL 8.4 with the real Flyway schema. To do that locally against a MySQL on port 3306:
 
 ```bash
 SPRING_DATASOURCE_URL='jdbc:mysql://127.0.0.1:3306/hh_test?useSSL=false&allowPublicKeyRetrieval=true' \
@@ -220,7 +220,7 @@ src/main/java/com/handymanhub/
 ├── identity/       Logins, roles, JWT and refresh tokens, security config
 ├── marketplace/    Workers, skills, contractors, customers, bookings, reviews
 └── catalogue/      Trades and the tasks a mentor can assess
-src/main/resources/db/migration/   Flyway V1–V16
+src/main/resources/db/migration/   Flyway V1–V17
 .github/workflows/ci.yml           H2 + MySQL test jobs
 frontend/                          Git submodule (Next.js client)
 ```
