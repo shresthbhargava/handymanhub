@@ -19,8 +19,14 @@ export interface OutboxItem {
   /** When to try again. Once DONE: when it was sent, which retention counts from. */
   nextAttemptAt: number;
   lastError?: string;
+  /** How the last send failed, while the item is still to be sent. */
+  lastErrorKind?: "network" | "transient";
+  /** Why a FAILED item failed, where the screen has words of its own for it. */
+  lastErrorCode?: FailureCode;
   createdAt: number;
 }
+
+export type FailureCode = "WITHDRAWN" | "PHOTO_MISSING";
 
 /** What subscribers are told: the item being sent right now, if any. */
 export type OutboxState = { activeId: string | null };
@@ -45,6 +51,9 @@ const MAX_PHOTOS = 4;
 const MAX_PHOTO_BYTES = 2_097_152;
 const MAX_NOTE_LENGTH = 500;
 const PHOTO_TYPE = "image/jpeg";
+// So that a request lost on a bad network can't hold up the queue.
+const API_TIMEOUT_MS = 30_000;
+const UPLOAD_TIMEOUT_MS = 120_000;
 
 export type EnqueueRejection =
   | "NO_PHOTOS"
@@ -88,6 +97,16 @@ const photoKey = (evidenceId: string, mediaId: string) => `${evidenceId}/${media
 /** Something on this phone is broken, so trying again cannot help. */
 class UnsendableError extends Error {}
 
+const putWithTimeout: PutBytes = async (url, blob, headers, method = "PUT") => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
+  try {
+    return await fetch(url, { method, body: blob, headers, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 /**
  * Evidence waiting to be sent, kept in IndexedDB. Each step is recorded once the
  * server has answered it, and every step is safe to repeat, so a run can stop
@@ -102,8 +121,7 @@ export class Outbox {
     private readonly db: () => Promise<IDBPDatabase>,
     private readonly api: ApiClient,
     private readonly now: () => number = Date.now,
-    private readonly putBytes: PutBytes = (url, blob, headers, method = "PUT") =>
-      fetch(url, { method, body: blob, headers }),
+    private readonly putBytes: PutBytes = putWithTimeout,
     private readonly currentUserId: () => Promise<number | null> = async () =>
       (await new SessionStore().load())?.userId ?? null,
   ) {}
@@ -182,6 +200,21 @@ export class Outbox {
     return run;
   }
 
+  /**
+   * The network is back: makes the owner's items that were waiting for it due
+   * now. Items the server or storage put off keep their backoff.
+   */
+  async wakeNetworkWaiting(ownerUserId: number): Promise<void> {
+    const tx = (await this.db()).transaction("outbox", "readwrite");
+    const items: OutboxItem[] = await tx.store.index("byOwner").getAll(ownerUserId);
+    const woken = items.filter(
+      (item) => item.stage !== "DONE" && item.stage !== "FAILED" && item.lastErrorKind === "network",
+    );
+    for (const item of woken) await tx.store.put({ ...item, nextAttemptAt: this.now() });
+    await tx.done;
+    if (woken.length > 0) this.notify();
+  }
+
   /** Deletes a FAILED or DONE item and its photos. */
   async discard(id: string): Promise<void> {
     const tx = (await this.db()).transaction(["outbox", "photos"], "readwrite");
@@ -243,7 +276,7 @@ export class Outbox {
         if (!(await signedIn())) return false;
         const kind = e instanceof UnsendableError ? "permanent" : classify(e);
         if (kind === "auth") return false;
-        await this.giveUpOrWait(item, kind === "permanent", messageOf(e));
+        await this.giveUpOrWait(item, kind, e);
         return kind === "permanent";
       }
     }
@@ -256,7 +289,7 @@ export class Outbox {
   private async step(item: OutboxItem, signedIn: () => Promise<boolean>): Promise<boolean> {
     const path = `/api/v1/evidence/${item.id}`;
     // The client refuses to send with anyone else's token.
-    const asOwner = { asUser: item.ownerUserId };
+    const asOwner = { asUser: item.ownerUserId, timeoutMs: API_TIMEOUT_MS };
 
     if (item.stage === "DRAFT_PENDING") {
       if (!(await signedIn())) return false;
@@ -303,19 +336,23 @@ export class Outbox {
     return this.update(id, (item) => {
       if (item.stage !== "FAILED" && ORDER[item.stage] >= ORDER[stage]) return;
       item.stage = stage;
-      delete item.lastError;
+      clearFailure(item);
       if (stage === "DONE") item.nextAttemptAt = this.now();
     });
   }
 
   /** Records a failure, unless the item has moved on since the failed step began. */
-  private giveUpOrWait(from: OutboxItem, permanent: boolean, message: string): Promise<void> {
+  private giveUpOrWait(from: OutboxItem, kind: "network" | "transient" | "permanent", e: unknown): Promise<void> {
     return this.update(from.id, (item) => {
       if (item.stage !== from.stage) return;
-      item.lastError = message;
-      if (permanent) {
+      clearFailure(item);
+      item.lastError = messageOf(e);
+      if (kind === "permanent") {
         item.stage = "FAILED";
+        const code = codeOf(e);
+        if (code) item.lastErrorCode = code;
       } else {
+        item.lastErrorKind = kind;
         item.attempts++;
         item.nextAttemptAt = this.now() + Math.min(2 ** item.attempts * 5_000, MAX_BACKOFF_MS);
       }
@@ -363,6 +400,17 @@ export class Outbox {
   }
 }
 
+function clearFailure(item: OutboxItem): void {
+  delete item.lastError;
+  delete item.lastErrorKind;
+  delete item.lastErrorCode;
+}
+
+function codeOf(e: unknown): FailureCode | undefined {
+  if (e instanceof UnsendableError) return "PHOTO_MISSING";
+  if (e instanceof ApiError && e.status === 409 && messageOf(e) === "Evidence was withdrawn") return "WITHDRAWN";
+}
+
 /** The server's message where it sent one. */
 function messageOf(e: unknown): string {
   if (e instanceof ApiError) {
@@ -371,3 +419,6 @@ function messageOf(e: unknown): string {
   }
   return e instanceof Error ? e.message : String(e);
 }
+
+/** Still to be sent: neither done nor given up on. */
+export const isUnsent = ({ stage }: OutboxItem): boolean => stage !== "DONE" && stage !== "FAILED";

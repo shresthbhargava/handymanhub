@@ -95,6 +95,11 @@ const now = () => clock;
 const makeOutbox = () =>
   new Outbox(openDb, server.api, now, server.putBytes, async () => user);
 
+/** Waits without moving fake timers, as vi.waitFor would. */
+async function until(done: () => boolean) {
+  while (!done()) await new Promise((resolve) => setImmediate(resolve));
+}
+
 const jpeg = (n: number) => new Blob([new Uint8Array(n)], { type: "image/jpeg" });
 
 async function capture(outbox: Outbox, extra: Partial<Parameters<Outbox["enqueue"]>[0]> = {}) {
@@ -131,6 +136,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -584,5 +590,123 @@ describe("Outbox", () => {
 
     expect(sent).toEqual(["Bearer bela", "Bearer bela", "Bearer bela"]);
     expect((await only(outbox, BELA)).stage).toBe("DONE");
+  });
+
+  it("onlineWakesOnlyNetworkWaitingItems", async () => {
+    const outbox = makeOutbox();
+    // Due one at a time: offline, then a busy server, then a storage fault.
+    const offline = await capture(outbox, { photos: [jpeg(10)] });
+    clock += 1;
+    const busy = await capture(outbox, { photos: [jpeg(10)] });
+    clock += 1;
+    const storage = await capture(outbox, { photos: [jpeg(10)] });
+    server.before = (call) => {
+      if (call === `PUT evidence ${offline}`) throw new TypeError("offline");
+      if (call === `PUT evidence ${busy}`) throw new ApiError(503, null);
+    };
+    server.storageStatus = [403];
+    // A failure that may pass ends the run, so each drain reaches the next item.
+    for (let i = 0; i < 3; i++) await outbox.drain(ASHA);
+    expect((await find(outbox, offline)).lastErrorKind).toBe("network");
+    expect((await find(outbox, busy)).lastErrorKind).toBe("transient");
+    expect((await find(outbox, storage)).lastErrorKind).toBe("transient");
+    server.before = undefined;
+
+    clock += 1;
+    await outbox.wakeNetworkWaiting(BELA);
+    expect((await find(outbox, offline)).nextAttemptAt).toBeGreaterThan(clock);
+    await outbox.wakeNetworkWaiting(ASHA);
+    expect((await find(outbox, offline)).nextAttemptAt).toBe(clock);
+    for (const id of [busy, storage]) expect((await find(outbox, id)).nextAttemptAt).toBeGreaterThan(clock);
+    await outbox.drain(ASHA);
+
+    const stages = async () => Promise.all([offline, busy, storage].map(async (id) => (await find(outbox, id)).stage));
+    expect(await stages()).toEqual(["DONE", "DRAFT_PENDING", "PHOTOS_PENDING"]);
+    expect((await find(outbox, offline)).lastErrorKind).toBeUndefined();
+  });
+
+  it("anItemWokenDuringARunIsSentByThatRun", async () => {
+    const outbox = makeOutbox();
+    const first = await capture(outbox);
+    server.before = () => {
+      throw new TypeError("offline");
+    };
+    await outbox.drain(ASHA);
+    clock += 1;
+    const second = await capture(outbox);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let reached!: () => void;
+    const onSecond = new Promise<void>((resolve) => (reached = resolve));
+    server.before = (call) => {
+      if (call !== `PUT evidence ${second}`) return;
+      server.before = undefined;
+      reached();
+      return held;
+    };
+
+    const run = outbox.drain(ASHA);
+    await onSecond;
+    // The signal returns while the run is busy with the other item.
+    await outbox.wakeNetworkWaiting(ASHA);
+    expect(outbox.drain(ASHA)).toBe(run);
+    release();
+    await run;
+
+    expect((await find(outbox, first)).stage).toBe("DONE");
+  });
+
+  it("recordsAReasonCodeForTheKnownFailures", async () => {
+    const outbox = makeOutbox();
+    const withdrawn = await capture(outbox);
+    clock += 1;
+    const missing = await capture(outbox);
+    clock += 1;
+    const refused = await capture(outbox);
+    await (await openDb()).delete("photos", `${missing}/${(await find(outbox, missing)).photos[0].mediaId}`);
+    server.before = (call) => {
+      if (call === `PUT evidence ${withdrawn}`) throw new ApiError(409, { message: "Evidence was withdrawn" });
+      if (call === `PUT evidence ${refused}`) throw new ApiError(409, { message: "different content" });
+    };
+
+    await outbox.drain(ASHA);
+
+    expect((await find(outbox, withdrawn)).lastErrorCode).toBe("WITHDRAWN");
+    expect((await find(outbox, missing)).lastErrorCode).toBe("PHOTO_MISSING");
+    expect(await find(outbox, refused)).toMatchObject({ stage: "FAILED" });
+    expect((await find(outbox, refused)).lastErrorCode).toBeUndefined();
+  });
+
+  it("apiCallsAreGivenThirtySeconds", async () => {
+    const request = vi.spyOn(server.api, "request");
+    const outbox = makeOutbox();
+    await capture(outbox, { photos: [jpeg(10)] });
+
+    await outbox.drain(ASHA);
+
+    expect(request.mock.calls.map((args) => args[3])).toEqual(
+      Array(3).fill({ asUser: ASHA, timeoutMs: 30_000 }),
+    );
+  });
+
+  it("aHungPhotoUploadTimesOutAfterTwoMinutes", async () => {
+    let signal: AbortSignal | undefined;
+    vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
+      signal = init.signal!;
+      return new Promise((_resolve, reject) => signal!.addEventListener("abort", () => reject(signal!.reason)));
+    });
+    // The default upload, not the fake server's.
+    const outbox = new Outbox(openDb, server.api, now, undefined, async () => user);
+    await capture(outbox, { photos: [jpeg(10)] });
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const run = outbox.drain(ASHA);
+    await until(() => signal !== undefined);
+    await vi.advanceTimersByTimeAsync(119_999);
+    expect(signal!.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await run;
+
+    expect(await only(outbox)).toMatchObject({ stage: "PHOTOS_PENDING", attempts: 1, lastErrorKind: "network" });
   });
 });

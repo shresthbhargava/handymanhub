@@ -15,6 +15,8 @@ export type RequestOptions = {
   /** Send only with this user's token, whoever else this phone has since logged in. */
   asUser?: number;
   headers?: Record<string, string>;
+  /** Give up after this long. The request then fails like one with no network. */
+  timeoutMs?: number;
 };
 
 /**
@@ -43,9 +45,29 @@ export class ApiClient {
   }
 
   async request<T>(method: string, path: string, body?: unknown, opts: RequestOptions = {}): Promise<T> {
-    const send = (token: string | null) => this.send(method, path, body, token, opts.headers);
+    if (opts.timeoutMs === undefined) return this.perform<T>(method, path, body, opts);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), opts.timeoutMs);
+    try {
+      return await this.perform<T>(method, path, body, opts, controller.signal);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async perform<T>(
+    method: string,
+    path: string,
+    body: unknown,
+    opts: RequestOptions,
+    signal?: AbortSignal,
+  ): Promise<T> {
+    const send = (token: string | null) => this.send(method, path, body, token, opts.headers, signal);
+    // A request stops waiting at its deadline, but the refresh carries on:
+    // cutting it off could lose the rotated token and log the user out.
+    const refresh = () => unlessAborted(this.refresh(), signal);
     if (opts.auth === false) return read<T>(await send(null));
-    if (opts.asUser !== undefined) return this.requestAs<T>(opts.asUser, send);
+    if (opts.asUser !== undefined) return this.requestAs<T>(opts.asUser, send, refresh);
 
     const owner = (await this.session.load())?.userId;
     const used = getAccessToken();
@@ -54,13 +76,17 @@ export class ApiClient {
       if (response.status !== 401) return read<T>(response);
     }
     // If the token has changed since we sent it, someone else already renewed it.
-    if (getAccessToken() === used) await this.refresh();
+    if (getAccessToken() === used) await refresh();
     // Never replay one user's request as another, e.g. on a shared phone.
     if ((await this.session.load())?.userId !== owner) throw new ApiError(401, null);
     return read<T>(await send(getAccessToken()));
   }
 
-  private async requestAs<T>(userId: number, send: (token: string) => Promise<Response>): Promise<T> {
+  private async requestAs<T>(
+    userId: number,
+    send: (token: string) => Promise<Response>,
+    refresh: () => Promise<unknown>,
+  ): Promise<T> {
     // Read together with no await before the send, so the owner can't change in between.
     const held = () => (getAccessTokenUserId() === userId ? getAccessToken() : null);
     const used = held();
@@ -72,7 +98,7 @@ export class ApiClient {
     // Refusing is not a lost session, so no listener is told.
     if (held() === used) {
       if ((await this.session.load())?.userId !== userId) throw new ApiError(401, null);
-      await this.refresh();
+      await refresh();
     }
     const token = held();
     if (!token) throw new ApiError(401, null);
@@ -203,6 +229,7 @@ export class ApiClient {
     body?: unknown,
     token?: string | null,
     headers?: Record<string, string>,
+    signal?: AbortSignal,
   ): Promise<Response> {
     // Not this.fetchImpl(...): browsers reject fetch called on another object.
     const fetchImpl = this.fetchImpl;
@@ -214,8 +241,20 @@ export class ApiClient {
         ...(token && { Authorization: `Bearer ${token}` }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
     });
   }
+}
+
+/** The promise's outcome, or the signal's reason if it aborts first. */
+function unlessAborted<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    if (signal.aborted) abort();
+    else signal.addEventListener("abort", abort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+  });
 }
 
 /** The parsed body of a successful response (undefined if empty), else an ApiError. */

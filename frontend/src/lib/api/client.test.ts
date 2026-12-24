@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "fake-indexeddb/auto";
 import { deleteDB } from "idb";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getAccessToken, SessionStore, setAccessToken, type Session } from "../session/session";
 import { ApiClient } from "./client";
 import { ApiError, classify } from "./errors";
@@ -702,5 +702,53 @@ describe("classify", () => {
     expect(of(401)).toBe("auth");
     expect([408, 429, 500, 503].map(of)).toEqual(Array(4).fill("transient"));
     expect(classify(new TypeError("Failed to fetch"))).toBe("network");
+  });
+});
+
+describe("timeoutMs", () => {
+  /** A request that only ends when it is aborted, as fetch does. */
+  const stuck = (init: RequestInit) =>
+    new Promise<Response>((_resolve, reject) =>
+      init.signal?.addEventListener("abort", () => reject(init.signal!.reason)),
+    );
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function timesOut(client: ApiClient, path: string, opts: object, sent: () => boolean) {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let error: unknown;
+    const request = client.request("GET", path, undefined, { ...opts, timeoutMs: 30_000 }).catch((e) => (error = e));
+    // Not vi.waitFor, which would move the fake timers on.
+    while (!sent()) await new Promise((resolve) => setImmediate(resolve));
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(error).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    await request;
+    expect(classify(error)).toBe("network");
+    expect(vi.getTimerCount()).toBe(0);
+  }
+
+  it("aHungRequestTimesOutAsANetworkError", async () => {
+    for (const opts of [{}, { auth: false }, { asUser: 7 }]) {
+      let sent = false;
+      const fetchImpl = ((_url: string, init: RequestInit) => ((sent = true), stuck(init))) as typeof fetch;
+      setAccessToken("a1", 7);
+      await timesOut(new ApiClient(BASE, new SessionStore(), fetchImpl), "/x", opts, () => sent);
+      vi.useRealTimers();
+    }
+  });
+
+  it("aHungRefreshTimesOutTheRequestButIsNotAborted", async () => {
+    let refresh: RequestInit | undefined;
+    const fetchImpl = ((_url: string, init: RequestInit) => ((refresh = init), stuck(init))) as typeof fetch;
+    const session = new SessionStore();
+    await session.save(asha);
+
+    await timesOut(new ApiClient(BASE, session, fetchImpl), "/x", {}, () => refresh !== undefined);
+
+    // Cutting a refresh off could lose the rotated token and log the worker out.
+    expect(refresh!.signal?.aborted).not.toBe(true);
   });
 });
