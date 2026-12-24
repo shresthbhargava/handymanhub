@@ -9,7 +9,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 // One mentor's verdict. Never updated: a mentor who changes their mind writes a
-// new row that names the one it supersedes.
+// new row that names the one it supersedes. The one exception: a worker's
+// withdrawal erases comment and rubricScoresJson, which may name them.
 @Entity
 @Table(name = "assessments")
 public class Assessment {

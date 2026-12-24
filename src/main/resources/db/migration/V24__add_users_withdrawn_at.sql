@@ -8,3 +8,6 @@
 ALTER TABLE users ADD COLUMN withdrawn_at DATETIME(6) NULL;
 ALTER TABLE users DROP CONSTRAINT chk_users_email_or_phone;
 ALTER TABLE users ADD CONSTRAINT chk_users_email_phone_or_withdrawn CHECK (email IS NOT NULL OR phone IS NOT NULL OR withdrawn_at IS NOT NULL);
+
+-- The listing row stays for bookings and reviews to point at, but is public no more.
+ALTER TABLE workers ADD COLUMN withdrawn_at DATETIME(6) NULL;

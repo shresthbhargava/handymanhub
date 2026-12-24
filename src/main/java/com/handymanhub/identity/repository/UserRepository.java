@@ -35,10 +35,15 @@ public interface UserRepository extends JpaRepository<User, Long> {
     int lockIfFailedLoginsReach(@Param("id") Long id, @Param("threshold") int threshold,
                                 @Param("until") Instant until);
 
-    /** Returns 0, changing nothing, if the account is locked at {@code now}. */
+    /**
+     * Returns 0, changing nothing, if the account is locked at {@code now} or
+     * has withdrawn. Being an update it sees the latest committed row, and waits
+     * for a withdrawal that holds it.
+     */
     @Modifying
     @Query("UPDATE User u SET u.failedLogins = 0 "
-            + "WHERE u.id = :id AND (u.lockedUntil IS NULL OR u.lockedUntil <= :now)")
+            + "WHERE u.id = :id AND u.withdrawnAt IS NULL "
+            + "AND (u.lockedUntil IS NULL OR u.lockedUntil <= :now)")
     int resetFailedLoginsUnlessLocked(@Param("id") Long id, @Param("now") Instant now);
 
     @Modifying

@@ -23,20 +23,24 @@ public interface WorkerRepository extends JpaRepository<Worker, Long> {
 
     boolean existsByPhone(String phone);
 
+    boolean existsByIdAndWithdrawnAtIsNotNull(Long id);
+
+    // The lists below are public: a withdrawn listing is in none of them.
+
     // Old List methods (kept for old service methods)
 
 
     // Paginated versions (different param count = valid overloading)
     @Query("SELECT w FROM Worker w WHERE " +
+           "w.withdrawnAt IS NULL AND " +
            "(:available IS NULL OR w.available = :available) AND " +
            "(:pincode IS NULL OR w.pincode = :pincode)")
     Page<Worker> findAllFiltered(@Param("available") Boolean available,
                                  @Param("pincode") String pincode,
                                  Pageable pageable);
 
-    Page<Worker> findByPincodeAndAvailableTrue(String pincode, Pageable pageable);
+    Page<Worker> findByPincodeAndAvailableTrueAndWithdrawnAtIsNull(String pincode, Pageable pageable);
 
-    Page<Worker> findByContractorId(Long contractorId, Pageable pageable);
+    Page<Worker> findByContractorIdAndWithdrawnAtIsNull(Long contractorId, Pageable pageable);
 
-    Page<Worker> findByAvailableTrue(Pageable pageable);
 }

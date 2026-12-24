@@ -6,6 +6,7 @@ import com.handymanhub.marketplace.model.WorkerSkill;
 import jakarta.persistence.*;
 import org.hibernate.annotations.CreationTimestamp;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -32,6 +33,10 @@ public class Worker {
 
     @Column(nullable = false)
     private Boolean available = true;
+
+    // Set when the person withdrew: the listing is then shown to no one.
+    @Column(name = "withdrawn_at")
+    private Instant withdrawnAt;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
@@ -65,6 +70,9 @@ public class Worker {
     public void setAvailable(Boolean available){ this.available = available; }
 
     public LocalDateTime getCreatedAt()        { return createdAt; }
+
+    public Instant getWithdrawnAt()            { return withdrawnAt; }
+    public void setWithdrawnAt(Instant at)     { this.withdrawnAt = at; }
 
     public Contractor getContractor()              { return contractor; }
     public void setContractor(Contractor contractor){ this.contractor = contractor; }

@@ -13,6 +13,7 @@ import com.handymanhub.marketplace.model.Booking.Status;
 import com.handymanhub.marketplace.model.Review;
 import com.handymanhub.marketplace.repository.BookingRepository;
 import com.handymanhub.marketplace.repository.ReviewRepository;
+import com.handymanhub.marketplace.repository.WorkerRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
@@ -51,11 +52,14 @@ public class ReviewService {
 
     private final ReviewRepository reviewRepository;
     private final BookingRepository bookingRepository;
+    private final WorkerRepository workerRepository;
 
     public ReviewService(ReviewRepository reviewRepository,
-                         BookingRepository bookingRepository) {
+                         BookingRepository bookingRepository,
+                         WorkerRepository workerRepository) {
         this.reviewRepository = reviewRepository;
         this.bookingRepository = bookingRepository;
+        this.workerRepository = workerRepository;
     }
 
     @Transactional
@@ -102,18 +106,26 @@ public class ReviewService {
 
     @Transactional(readOnly = true)
     public Page<ReviewResponseDto> getByWorker(Long workerId, Pageable pageable) {
+        requireNotWithdrawn(workerId);
         return reviewRepository.findByWorkerId(workerId, pageable)
                 .map(this::toDto);
     }
 
     @Transactional(readOnly = true)
     public Double getAverageRating(Long workerId) {
+        requireNotWithdrawn(workerId);
         return reviewRepository.averageRatingByWorkerId(workerId);
     }
 
     @Transactional(readOnly = true)
     public long getReviewCount(Long workerId) {
         return reviewRepository.countByWorkerId(workerId);
+    }
+
+    private void requireNotWithdrawn(Long workerId) {
+        if (workerRepository.existsByIdAndWithdrawnAtIsNotNull(workerId)) {
+            throw new ResourceNotFoundException("Worker", workerId);
+        }
     }
 
     // ── DTO mapping ─────────────────────────────────────────────

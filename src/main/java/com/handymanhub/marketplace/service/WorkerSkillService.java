@@ -35,6 +35,7 @@ public class WorkerSkillService {
     public List<WorkerSkill> getWorkerSkills(Long workerId) {
         // confirm worker exists first
         workerRepository.findById(workerId)
+                .filter(worker -> worker.getWithdrawnAt() == null)
                 .orElseThrow(() -> new ResourceNotFoundException("Worker", workerId));
         return workerSkillRepository.findByWorkerId(workerId);
     }

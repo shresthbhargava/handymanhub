@@ -1,5 +1,6 @@
 package com.handymanhub.pilot.service;
 
+import com.handymanhub.assessment.AssessmentErasure;
 import com.handymanhub.assessment.AssignmentCancellation;
 import com.handymanhub.audit.AuditActor;
 import com.handymanhub.audit.AuditService;
@@ -30,19 +31,21 @@ public class ConsentWithdrawalService {
     private final WorkerListings listings;
     private final EvidenceWithdrawal evidence;
     private final AssignmentCancellation assignments;
+    private final AssessmentErasure assessments;
     private final PracticalTestRepository practicalTests;
     private final AuditService audit;
 
     public ConsentWithdrawalService(ProfileDirectory profiles, ConsentRegistry consents, AccountErasure accounts,
                                     WorkerListings listings, EvidenceWithdrawal evidence,
-                                    AssignmentCancellation assignments, PracticalTestRepository practicalTests,
-                                    AuditService audit) {
+                                    AssignmentCancellation assignments, AssessmentErasure assessments,
+                                    PracticalTestRepository practicalTests, AuditService audit) {
         this.profiles = profiles;
         this.consents = consents;
         this.accounts = accounts;
         this.listings = listings;
         this.evidence = evidence;
         this.assignments = assignments;
+        this.assessments = assessments;
         this.practicalTests = practicalTests;
         this.audit = audit;
     }
@@ -60,6 +63,7 @@ public class ConsentWithdrawalService {
 
         List<UUID> withdrawn = evidence.withdrawAllOf(workerProfileId);
         int cancelled = assignments.cancelOpenFor(withdrawn);
+        assessments.eraseFreeText(withdrawn);
         practicalTests.eraseNotes(workerProfileId);
         consents.withdraw(worker.userId());
         boolean erased = accounts.erase(worker.userId());

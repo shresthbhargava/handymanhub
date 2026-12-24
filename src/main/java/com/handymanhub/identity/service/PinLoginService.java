@@ -77,7 +77,7 @@ public class PinLoginService {
             recordFailure(user, now);
             throw rejected();
         }
-        // Another request may have locked the account since it was read above.
+        // Since it was read above, the account may have been locked or withdrawn.
         if (userRepository.resetFailedLoginsUnlessLocked(user.getId(), now) == 0) {
             throw rejected();
         }

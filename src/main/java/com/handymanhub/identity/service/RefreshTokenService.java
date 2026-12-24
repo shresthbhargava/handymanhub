@@ -5,10 +5,12 @@ import com.handymanhub.shared.ResourceNotFoundException;
 import com.handymanhub.identity.model.RefreshToken;
 import com.handymanhub.identity.User;
 import com.handymanhub.identity.repository.RefreshTokenRepository;
+import com.handymanhub.identity.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
@@ -56,8 +58,12 @@ public class RefreshTokenService {
     @Value("${jwt.refresh-expiration:604800000}")
     private long refreshExpirationMs;
 
-    public RefreshTokenService(RefreshTokenRepository refreshTokenRepository) {
+    private final UserRepository userRepository;
+
+    public RefreshTokenService(RefreshTokenRepository refreshTokenRepository,
+                               UserRepository userRepository) {
         this.refreshTokenRepository = refreshTokenRepository;
+        this.userRepository = userRepository;
     }
 
     // ── CREATE ──────────────────────────────────────────────────
@@ -99,22 +105,43 @@ public class RefreshTokenService {
     // ── ROTATE ──────────────────────────────────────────────────
     // Called on POST /auth/refresh.
     // Takes the OLD raw token → verifies it → deletes it → creates new one.
-    // Returns the NEW raw token.
 
-    @Transactional
-    public String rotateToken(String oldRawToken) {
-        // 1. Verify the old token is valid (throws if not)
-        RefreshToken oldToken = verifyToken(oldRawToken);
+    public record Rotation(User user, String refreshToken) {}
 
-        // 2. Delete the old token from DB.
+    // The caller's transaction must be READ_COMMITTED and must not have read the
+    // user or the token yet.
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Rotation rotateToken(String oldRawToken) {
+        String hash = hashToken(oldRawToken);
+        Long userId = refreshTokenRepository.findUserIdByTokenHash(hash)
+                .orElseThrow(() -> new IllegalArgumentException("Invalid refresh token"));
+
+        // 1. Lock the user, then the token: the order a withdrawal and a PIN
+        //    reset take them in. A new token can't slip in behind either one.
+        User user = userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new IllegalArgumentException("Invalid refresh token"));
+        RefreshToken oldToken = refreshTokenRepository.findByTokenHashForUpdate(hash)
+                .orElseThrow(() -> new IllegalArgumentException("Invalid refresh token"));
+
+        // 2. Check if it was revoked (user logged out, or we detected fraud)
+        if (oldToken.isRevoked() || user.getWithdrawnAt() != null) {
+            throw new InvalidCredentialsException("Refresh token has been revoked");
+        }
+
+        // 3. Check if it expired
+        if (oldToken.getExpiresAt().isBefore(LocalDateTime.now())) {
+            throw new IllegalArgumentException("Refresh token has expired");
+        }
+
+        // 4. Delete the old token from DB.
         //    After this call, the old token is GONE — can never be used again.
         //    This is the security property: each refresh token is single-use.
-        refreshTokenRepository.deleteByTokenHash(oldToken.getTokenHash());
+        refreshTokenRepository.deleteByTokenHash(hash);
 
-        log.info("Refresh token rotated (old deleted) for user id={}", oldToken.getUser().getId());
+        log.info("Refresh token rotated (old deleted) for user id={}", userId);
 
-        // 3. Create a brand new token for the same user
-        return createToken(oldToken.getUser());
+        // 5. Create a brand new token for the same user
+        return new Rotation(user, createToken(user));
     }
 
     // ── REVOKE ──────────────────────────────────────────────────
@@ -138,39 +165,6 @@ public class RefreshTokenService {
     public void revokeAllFor(Long userId) {
         refreshTokenRepository.revokeAllByUserId(userId);
         log.info("All refresh tokens revoked for user id={}", userId);
-    }
-
-    // ── VERIFY (public) ─────────────────────────────────────────
-    // Called by AuthService BEFORE rotation — it needs the User object
-    // to generate a new access token. Rotation deletes the old token,
-    // so we must extract the user FIRST.
-
-    public User verifyAndGetUser(String rawToken) {
-        RefreshToken token = verifyToken(rawToken);
-        return token.getUser();
-    }
-
-    // ── VERIFY (internal) ───────────────────────────────────────
-    // Called internally by verifyAndGetUser() and rotateToken().
-
-    private RefreshToken verifyToken(String rawToken) {
-        String hash = hashToken(rawToken);
-
-        // 1. Find the token
-        RefreshToken token = refreshTokenRepository.findByTokenHash(hash)
-                .orElseThrow(() -> new IllegalArgumentException("Invalid refresh token"));
-
-        // 2. Check if it was revoked (user logged out, or we detected fraud)
-        if (token.isRevoked()) {
-            throw new InvalidCredentialsException("Refresh token has been revoked");
-        }
-
-        // 3. Check if it expired
-        if (token.getExpiresAt().isBefore(LocalDateTime.now())) {
-            throw new IllegalArgumentException("Refresh token has expired");
-        }
-
-        return token;
     }
 
     // ── HASHING ─────────────────────────────────────────────────

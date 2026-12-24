@@ -6,6 +6,23 @@ import com.handymanhub.AbstractIntegrationTest;
 import com.handymanhub.audit.AuditService;
 import com.handymanhub.identity.ConsentRegistry;
 import com.handymanhub.pilot.service.Pseudonymiser;
+import com.handymanhub.identity.AccountErasure;
+import com.handymanhub.marketplace.model.Booking;
+import com.handymanhub.marketplace.model.Contractor;
+import com.handymanhub.marketplace.model.Customer;
+import com.handymanhub.marketplace.model.Review;
+import com.handymanhub.marketplace.model.Skill;
+import com.handymanhub.marketplace.model.Worker;
+import com.handymanhub.marketplace.repository.BookingRepository;
+import com.handymanhub.marketplace.repository.ContractorRepository;
+import com.handymanhub.marketplace.repository.CustomerRepository;
+import com.handymanhub.marketplace.repository.ReviewRepository;
+import com.handymanhub.marketplace.repository.SkillRepository;
+import com.handymanhub.marketplace.repository.WorkerRepository;
+import com.handymanhub.marketplace.service.WorkerSkillService;
+import org.springframework.transaction.TransactionDefinition;
+import java.time.LocalDate;
+import java.util.function.Supplier;
 import com.handymanhub.shared.ResourceNotFoundException;
 import com.handymanhub.support.ControllableSampler;
 import com.handymanhub.support.EvidenceFlows;
@@ -66,6 +83,14 @@ class ConsentWithdrawalIntegrationTest extends AbstractIntegrationTest {
     @Autowired AuditService auditService;
     @Autowired Pseudonymiser pseudonymiser;
     @Autowired PlatformTransactionManager transactionManager;
+    @Autowired AccountErasure accounts;
+    @Autowired ContractorRepository contractors;
+    @Autowired SkillRepository skills;
+    @Autowired CustomerRepository customers;
+    @Autowired WorkerRepository workers;
+    @Autowired BookingRepository bookings;
+    @Autowired ReviewRepository reviews;
+    @Autowired WorkerSkillService workerSkills;
 
     /** A supervised worker (so two raters) in a trade of its own. */
     private record Scenario(TradeRef trade, TaskRef task, TestStaff mentor, TestStaff second,
@@ -193,14 +218,7 @@ class ConsentWithdrawalIntegrationTest extends AbstractIntegrationTest {
     void practicalTestNotesAreErasedButScoresKept() throws Exception {
         Scenario s = scenario();
         TestStaff assessor = fixtures.assessor();
-        mvc.perform(post("/api/v1/pilot/practical-tests")
-                        .header("Authorization", "Bearer " + assessor.token())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(Map.of(
-                                "workerProfileId", s.worker().workerProfileId(), "taskId", s.task().taskId(),
-                                "score", 72, "conductedAt", clock.instant().toString(),
-                                "notes", "lives next to the temple"))))
-                .andExpect(status().isCreated());
+        practicalTest(assessor, s).andExpect(status().isCreated());
 
         withdraw(s).andExpect(status().isNoContent());
 
@@ -247,21 +265,138 @@ class ConsentWithdrawalIntegrationTest extends AbstractIntegrationTest {
     @Test
     void publicListingNoLongerShowsTheWorker() throws Exception {
         Scenario s = scenario();
-        String url = "/api/v1/workers/" + s.worker().workerListingId();
-        assertTrue(http.getForObject(url, String.class).contains(s.worker().phone()));
+        Long listingId = s.worker().workerListingId();
+        Listed listed = listWithContractorSkillAndReview(s);
+        List<String> byId = List.of("/api/v1/workers/" + listingId, "/api/v1/workers/" + listingId + "/skills",
+                "/api/v1/workers/" + listingId + "/rating", "/api/v1/reviews/worker/" + listingId);
+        List<String> lists = List.of("/api/v1/workers?size=2000",
+                "/api/v1/workers/available?pincode=110001&size=2000",
+                "/api/v1/workers/contractor/" + listed.contractorId(),
+                "/api/v1/workers/search?pincode=110001&skillId=" + listed.skillId());
+        for (String url : byId) {
+            assertEquals(HttpStatus.OK, http.getForEntity(url, String.class).getStatusCode(), url);
+        }
+        for (String url : lists) {
+            assertTrue(listingsAt(url).contains(listingId), url);
+        }
 
         withdraw(s).andExpect(status().isNoContent());
 
-        ResponseEntity<String> listing = http.getForEntity(url, String.class);
-        assertEquals(HttpStatus.OK, listing.getStatusCode());
-        assertFalse(listing.getBody().contains(s.worker().phone()));
-        assertFalse(listing.getBody().contains("Test Worker"));
-        assertFalse(json.readTree(listing.getBody()).get("available").asBoolean());
-        JsonNode available = json.readTree(http.getForObject(
-                "/api/v1/workers/available?pincode=110001&size=2000", String.class));
-        for (JsonNode found : available.get("content")) {
-            assertNotEquals(s.worker().workerListingId().longValue(), found.get("id").asLong());
+        for (String url : byId) {
+            assertEquals(HttpStatus.NOT_FOUND, http.getForEntity(url, String.class).getStatusCode(), url);
         }
+        for (String url : lists) {
+            assertFalse(listingsAt(url).contains(listingId), url);
+        }
+        assertNull(jdbc.queryForObject("SELECT comment FROM reviews WHERE worker_id = ?", String.class, listingId));
+        assertEquals(4, jdbc.queryForObject("SELECT rating FROM reviews WHERE worker_id = ?",
+                Integer.class, listingId));
+    }
+
+    // ── sessions and data that overlap a withdrawal ──────────────
+
+    @Test
+    void aRefreshMadeDuringAWithdrawalGetsNoToken() throws Exception {
+        Scenario s = scenario();
+        String refreshToken = pinLogin(s.worker()).getBody().get("refreshToken").asText();
+
+        int status = duringAWithdrawal(s, () -> http.postForEntity("/api/v1/auth/refresh",
+                Map.of("refreshToken", refreshToken), String.class).getStatusCode().value());
+
+        assertEquals(401, status);
+        assertEquals(0, liveSessions(s));
+    }
+
+    @Test
+    void aPinLoginMadeDuringAWithdrawalGetsNoToken() throws Exception {
+        Scenario s = scenario();
+
+        int status = duringAWithdrawal(s, () -> pinLogin(s.worker()).getStatusCode().value());
+
+        assertEquals(401, status);
+        assertEquals(0, liveSessions(s));
+    }
+
+    // A refresh locks the user before the token, as a PIN reset and a withdrawal do.
+    @Test
+    void aRefreshRacingAPinResetNeitherDeadlocksNorOutlivesIt() throws Exception {
+        Scenario s = scenario();
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(s.admin().token());
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            for (int round = 0; round < 10; round++) {
+                String token = pinLogin(s.worker()).getBody().get("refreshToken").asText();
+                CyclicBarrier together = new CyclicBarrier(2);
+                var refresh = pool.submit(() -> {
+                    together.await();
+                    return http.postForEntity("/api/v1/auth/refresh", Map.of("refreshToken", token), String.class)
+                            .getStatusCode().value();
+                });
+                var reset = pool.submit(() -> {
+                    together.await();
+                    return http.postForEntity("/api/v1/admin/users/" + s.worker().userId() + "/pin",
+                            new HttpEntity<>(Map.of("pin", s.worker().pin()), headers), String.class)
+                            .getStatusCode().value();
+                });
+
+                assertEquals(204, reset.get(30, TimeUnit.SECONDS), "round " + round);
+                int refreshed = refresh.get(30, TimeUnit.SECONDS);
+                assertTrue(refreshed == 200 || refreshed == 401, "round " + round + ": " + refreshed);
+                assertEquals(0, liveSessions(s), "round " + round);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void aPracticalTestForAWithdrawnWorkerIsRefused() throws Exception {
+        Scenario s = scenario();
+        TestStaff assessor = fixtures.assessor();
+        withdraw(s).andExpect(status().isNoContent());
+
+        practicalTest(assessor, s)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Worker has no active consent"));
+
+        assertEquals(0, practicalTestRows(s));
+    }
+
+    @Test
+    void aPracticalTestRecordedDuringAWithdrawalIsRefused() throws Exception {
+        Scenario s = scenario();
+        TestStaff assessor = fixtures.assessor();
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(assessor.token());
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        HttpEntity<Map<String, Object>> request = new HttpEntity<>(practicalTestBody(s), headers);
+
+        int status = duringAWithdrawal(s, () -> http.postForEntity(
+                "/api/v1/pilot/practical-tests", request, String.class).getStatusCode().value());
+
+        assertEquals(409, status);
+        assertEquals(0, practicalTestRows(s));
+    }
+
+    @Test
+    void mentorsFreeTextIsErasedButVerdictsKept() throws Exception {
+        Scenario s = scenario();
+        UUID evidence = submit(s);
+        flows().assess(s.mentor().token(), evidence, Map.of("decision", "APPROVED", "rating", 4,
+                        "confidence", 5, "comment", "Ramesh did well",
+                        "rubricScores", Map.of("remark", "Ramesh's own tools")))
+                .andExpect(status().isCreated());
+
+        withdraw(s).andExpect(status().isNoContent());
+
+        Map<String, Object> row = jdbc.queryForMap("SELECT decision, rating, confidence, comment, "
+                + "rubric_scores_json FROM assessments WHERE evidence_id = ?", evidence.toString());
+        assertNull(row.get("comment"));
+        assertNull(row.get("rubric_scores_json"));
+        assertEquals("APPROVED", row.get("decision"));
+        assertEquals(4, ((Number) row.get("rating")).intValue());
+        assertEquals(5, ((Number) row.get("confidence")).intValue());
     }
 
     // ── the request itself ───────────────────────────────────────
@@ -431,6 +566,83 @@ class ConsentWithdrawalIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ── helpers ──────────────────────────────────────────────────
+
+    private record Listed(Long contractorId, Long skillId) {}
+
+    /** Gives the worker's listing a contractor, a skill and a customer's review. */
+    private Listed listWithContractorSkillAndReview(Scenario s) {
+        String unique = UUID.randomUUID().toString();
+        Long listingId = s.worker().workerListingId();
+        Contractor contractor = contractors.save(Contractor.builder()
+                .name("Test Contractor").phone(unique.substring(0, 13)).build());
+        jdbc.update("UPDATE workers SET contractor_id = ? WHERE id = ?", contractor.getId(), listingId);
+        Skill skill = skills.save(Skill.builder().name("skill-" + unique).build());
+        workerSkills.assign(listingId, skill.getId(), 2);
+        Customer customer = customers.save(Customer.builder()
+                .name("Test Customer").email(unique + "@test.invalid").build());
+        Worker listing = workers.findById(listingId).orElseThrow();
+        Booking booking = bookings.save(Booking.builder().customer(customer).worker(listing).skill(skill)
+                .scheduledDate(LocalDate.now()).status(Booking.Status.COMPLETED).build());
+        Review review = Review.builder().booking(booking).customer(customer).worker(listing)
+                .rating(4).comment("Test Worker fixed my fan").build();
+        reviews.save(review);
+        return new Listed(contractor.getId(), skill.getId());
+    }
+
+    /** The listing ids a public list returns, whichever its shape. */
+    private List<Long> listingsAt(String url) throws Exception {
+        ResponseEntity<String> response = http.getForEntity(url, String.class);
+        assertEquals(HttpStatus.OK, response.getStatusCode(), url);
+        JsonNode body = json.readTree(response.getBody());
+        String field = body.isArray() ? "workerId" : "id";
+        List<Long> ids = new ArrayList<>();
+        (body.isArray() ? body : body.get("content")).forEach(row -> ids.add(row.get(field).asLong()));
+        return ids;
+    }
+
+    // Stands in for a withdrawal in progress: takes the worker's users row as a
+    // withdrawal does, then, with the request waiting, does what one does.
+    private int duringAWithdrawal(Scenario s, Supplier<Integer> request) throws Exception {
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            TransactionTemplate withdrawal = new TransactionTemplate(transactionManager);
+            withdrawal.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+            CompletableFuture<Integer> waiting = withdrawal.execute(tx -> {
+                consents.lockWorker(s.worker().userId());
+                CompletableFuture<Integer> started = CompletableFuture.supplyAsync(request, pool);
+                assertThrows(TimeoutException.class, () -> started.get(500, TimeUnit.MILLISECONDS),
+                        "the request did not wait for the worker's row");
+                consents.withdraw(s.worker().userId());
+                accounts.erase(s.worker().userId());
+                return started;
+            });
+            return waiting.get(20, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private int liveSessions(Scenario s) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM refresh_tokens WHERE user_id = ? AND revoked = FALSE",
+                Integer.class, s.worker().userId());
+    }
+
+    private Map<String, Object> practicalTestBody(Scenario s) {
+        return Map.of("workerProfileId", s.worker().workerProfileId(), "taskId", s.task().taskId(),
+                "score", 72, "conductedAt", clock.instant().toString(), "notes", "lives next to the temple");
+    }
+
+    private ResultActions practicalTest(TestStaff assessor, Scenario s) throws Exception {
+        return mvc.perform(post("/api/v1/pilot/practical-tests")
+                .header("Authorization", "Bearer " + assessor.token())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(practicalTestBody(s))));
+    }
+
+    private int practicalTestRows(Scenario s) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM practical_tests WHERE worker_profile_id = ?",
+                Integer.class, s.worker().workerProfileId());
+    }
 
     private static void pause(long millis) {
         try {

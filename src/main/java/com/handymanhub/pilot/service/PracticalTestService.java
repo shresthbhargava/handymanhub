@@ -3,13 +3,17 @@ package com.handymanhub.pilot.service;
 import com.handymanhub.audit.AuditActor;
 import com.handymanhub.audit.AuditService;
 import com.handymanhub.catalogue.TradeCatalogue;
+import com.handymanhub.identity.ConsentRegistry;
 import com.handymanhub.identity.ProfileDirectory;
 import com.handymanhub.identity.User;
+import com.handymanhub.identity.WorkerRef;
 import com.handymanhub.pilot.dto.PracticalTestDto;
 import com.handymanhub.pilot.dto.PracticalTestRequestDto;
 import com.handymanhub.pilot.model.PracticalTest;
 import com.handymanhub.pilot.repository.PracticalTestRepository;
+import com.handymanhub.shared.ConflictException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -24,19 +28,24 @@ public class PracticalTestService {
     private final PracticalTestRepository tests;
     private final ProfileDirectory profiles;
     private final TradeCatalogue catalogue;
+    private final ConsentRegistry consents;
     private final AuditService audit;
     private final Clock clock;
 
     public PracticalTestService(PracticalTestRepository tests, ProfileDirectory profiles,
-                                TradeCatalogue catalogue, AuditService audit, Clock clock) {
+                                TradeCatalogue catalogue, ConsentRegistry consents,
+                                AuditService audit, Clock clock) {
         this.tests = tests;
         this.profiles = profiles;
         this.catalogue = catalogue;
+        this.consents = consents;
         this.audit = audit;
         this.clock = clock;
     }
 
-    @Transactional
+    // The worker's row is locked before the consent check, so that a result can't
+    // land behind a withdrawal with its notes; READ_COMMITTED to see it.
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public PracticalTestDto record(User assessor, PracticalTestRequestDto request) {
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         // The columns hold microseconds.
@@ -44,11 +53,14 @@ public class PracticalTestService {
         if (conductedAt.isAfter(now)) {
             throw new IllegalArgumentException("conductedAt cannot be in the future");
         }
-        if (profiles.workerByProfileId(request.workerProfileId()).isEmpty()) {
-            throw new IllegalArgumentException("Unknown worker");
-        }
+        WorkerRef worker = profiles.workerByProfileId(request.workerProfileId())
+                .orElseThrow(() -> new IllegalArgumentException("Unknown worker"));
         if (catalogue.findTask(request.taskId()).isEmpty()) {
             throw new IllegalArgumentException("Unknown task");
+        }
+        consents.lockWorker(worker.userId());
+        if (!consents.hasActiveConsent(worker.userId())) {
+            throw new ConflictException("Worker has no active consent");
         }
         PracticalTest test = tests.save(new PracticalTest(request.workerProfileId(), request.taskId(),
                 assessor.getId(), request.score(), conductedAt, request.notes(), now));
