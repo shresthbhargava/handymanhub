@@ -44,6 +44,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @AutoConfigureMockMvc
@@ -97,7 +98,7 @@ class CompetencyIntegrationTest extends AbstractIntegrationTest {
 
         JsonNode card = card(worker);
 
-        assertEquals(List.of("formulaVersion", "trades"), fieldNames(card));
+        assertEquals(List.of("formulaVersion", "experimental", "trades"), fieldNames(card));
         assertEquals("vci-2", card.get("formulaVersion").asText());
         assertEquals(1, card.get("trades").size());
         JsonNode t = card.get("trades").get(0);
@@ -133,6 +134,33 @@ class CompetencyIntegrationTest extends AbstractIntegrationTest {
         assertEquals(trade.tradeId(), api.get(0).tradeId());
         assertEquals(Level.LEVEL_4, api.get(0).level().level());
         assertEquals(3, api.get(0).evidenceCount());
+    }
+
+    @Test
+    void skillCardIsMarkedExperimental() throws Exception {
+        TestWorker worker = fixtures.worker(null);
+        // Also with nothing scored yet.
+        mvc.perform(get(CARD).header("Authorization", "Bearer " + worker.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.experimental").value(true));
+        approved(worker, task, 5, 5);
+
+        mvc.perform(get(CARD).header("Authorization", "Bearer " + worker.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.experimental").value(true));
+        assertTrue(exchange(worker.token(), CARD).getBody().get("experimental").asBoolean());
+    }
+
+    @Test
+    void competencyIsMarkedExperimental() throws Exception {
+        TestWorker worker = fixtures.worker(null);
+        approved(worker, task, 5, 5);
+
+        for (String token : List.of(worker.token(), fixtures.admin().token())) {
+            mvc.perform(get(competencyUrl(worker.workerListingId())).header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.experimental").value(true));
+        }
     }
 
     @Test

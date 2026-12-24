@@ -54,7 +54,7 @@ public class CatalogueAdminController {
 
     @Operation(summary = "Replace a task",
             description = "Changing difficulty or safetyCritical re-weights every score computed from then on. "
-                    + "An omitted nosCode or rubricJson is cleared.")
+                    + "An omitted nosCode is cleared; an omitted rubricJson is kept, and \"[]\" clears it.")
     @PutMapping("/tasks/{taskId}")
     public TaskResponseDto updateTask(@AuthenticationPrincipal(expression = "id") Long adminId,
                                       @AuthenticationPrincipal(expression = "role.name()") String role,

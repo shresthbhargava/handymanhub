@@ -153,6 +153,9 @@ A worker can never hold two overlapping bookings, even when requests arrive at t
 | GET | `/api/v1/pilot/export/competency.csv` · `/pilot/export/ratings.csv` | Admin; pseudonymised |
 | POST | `/api/v1/admin/workers/{workerProfileId}/consent-withdrawal` | Admin; irreversible |
 
+- **Rubrics:** `GET /trades/{code}/tasks` returns each task's `rubricJson`. A `PUT /admin/tasks/{taskId}` without `rubricJson` keeps the stored rubric; `"[]"` clears it.
+- **Scores are experimental:** the skill card and competency responses carry `experimental: true`. A score or level is not a certification.
+
 Interactive docs: `/swagger-ui/index.html` once the app is running.
 
 ---

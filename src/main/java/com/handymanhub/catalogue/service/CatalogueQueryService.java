@@ -41,6 +41,6 @@ public class CatalogueQueryService {
 
     private TaskResponseDto toDto(Task k) {
         return new TaskResponseDto(k.getId(), k.getCode(), k.getNameEn(), k.getNameHi(),
-                k.getDifficulty(), k.getSafetyCritical(), k.getNosCode());
+                k.getDifficulty(), k.getSafetyCritical(), k.getNosCode(), k.getRubricJson());
     }
 }
