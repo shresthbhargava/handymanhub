@@ -1,13 +1,14 @@
 // The app's service worker: it saves the built app on the phone, so the app
 // opens with no signal. scripts/build-sw.mjs writes out/sw.js from this file,
-// putting two lines on top:
+// putting on top of it:
 //   self.__PRECACHE  every built file, as [{ url, revision }]
 //   CACHE            a name that changes whenever any of those files does
+//   strategyFor      from strategy.js
 //
 // Only the app's own files are touched. API and storage requests are never
 // intercepted, and nothing is added to the cache after install.
 
-const NAVIGATION_TIMEOUT_MS = 3_000;
+const NETWORK_TIMEOUT_MS = 3_000;
 const PRECACHED = new Set(self.__PRECACHE.map(({ url }) => url));
 
 async function precache() {
@@ -47,27 +48,36 @@ async function saved(path) {
   return cache.match(path, { ignoreVary: true });
 }
 
-// The server's page if it answers in time, else the saved one.
-async function page(request, path) {
-  const fallback = (await saved(path.endsWith("/") ? path : `${path}/`)) ?? (await saved("/"));
+// The server's answer if it comes in time and is no server error, else the saved one.
+async function networkFirst(request, fallback) {
   if (!fallback) return fetch(request);
   let timer;
   const slow = new Promise((resolve) => {
-    timer = setTimeout(resolve, NAVIGATION_TIMEOUT_MS, fallback);
+    timer = setTimeout(resolve, NETWORK_TIMEOUT_MS, fallback);
   });
-  return Promise.race([fetch(request).catch(() => fallback), slow]).finally(() => clearTimeout(timer));
+  const answer = fetch(request).then(
+    (response) => (response.status >= 500 ? fallback : response),
+    () => fallback,
+  );
+  return Promise.race([answer, slow]).finally(() => clearTimeout(timer));
+}
+
+/** The saved page for this address, or failing that the start page. */
+async function savedPage(path) {
+  return (await saved(path.endsWith("/") ? path : `${path}/`)) ?? (await saved("/"));
 }
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
-  if (request.method !== "GET") return;
   const url = new URL(request.url);
-  // The API and photo storage are on other origins.
-  if (url.origin !== self.location.origin) return;
+  const { method, mode } = request;
+  const ranged = request.headers.has("range");
+  const strategy = strategyFor({ method, mode, url, ranged }, self.location.origin, PRECACHED);
 
-  if (request.mode === "navigate") {
-    event.respondWith(page(request, url.pathname));
-  } else if (PRECACHED.has(url.pathname)) {
+  if (strategy === "cache-first") {
     event.respondWith(saved(url.pathname).then((response) => response ?? fetch(request)));
+  } else if (strategy === "network-first") {
+    const fallback = mode === "navigate" ? savedPage(url.pathname) : saved(url.pathname);
+    event.respondWith(fallback.then((response) => networkFirst(request, response)));
   }
 });

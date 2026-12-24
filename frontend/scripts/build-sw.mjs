@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { strategyFor } from "../src/sw/strategy.js";
 
 const OUT = fileURLToPath(new URL("../out/", import.meta.url));
 const TEMPLATE = fileURLToPath(new URL("../src/sw/sw.template.js", import.meta.url));
@@ -30,7 +31,10 @@ const cache = `hunarsetu-${sha256(JSON.stringify(precache)).slice(0, 16)}`;
 
 await writeFile(
   join(OUT, "sw.js"),
-  `self.__PRECACHE = ${JSON.stringify(precache)};\nconst CACHE = ${JSON.stringify(cache)};\n\n` +
-    (await readFile(TEMPLATE, "utf8")),
+  [
+    `self.__PRECACHE = ${JSON.stringify(precache)};\nconst CACHE = ${JSON.stringify(cache)};`,
+    String(strategyFor),
+    await readFile(TEMPLATE, "utf8"),
+  ].join("\n\n"),
 );
 console.log(`sw.js: ${precache.length} files in ${cache}`);
