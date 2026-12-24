@@ -139,3 +139,85 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  # The browser tests against the real backend, MySQL and an S3 stand-in.
+  frontend-e2e:
+    name: Frontend end-to-end (Playwright)
+    needs: frontend
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: hh_test
+          MYSQL_USER: hh
+          MYSQL_PASSWORD: hh
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      SPRING_DATASOURCE_URL: jdbc:mysql://127.0.0.1:3306/hh_test?useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: hh
+      SPRING_DATASOURCE_PASSWORD: hh
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: com.mysql.cj.jdbc.Driver
+      SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT: org.hibernate.dialect.MySQLDialect
+      SPRING_JPA_HIBERNATE_DDL_AUTO: validate
+      SPRING_FLYWAY_ENABLED: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      # setup-java's maven cache holds ~/.m2/repository only, so without this the
+      # wrapper re-downloads the Maven zip in every job with a single wget and no
+      # retry: one hiccup at Maven Central failed the job before any test ran.
+      - name: Cache Maven distribution
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+      - name: Fetch Maven (retried on cache miss)
+        env:
+          MVNW_VERBOSE: 'true'
+        run: |
+          for attempt in 1 2 3; do
+            if ./mvnw -B -q -v; then exit 0; fi
+            echo "Maven download failed (attempt $attempt), retrying"
+            sleep $((attempt * 10))
+          done
+          exit 1
+      - name: Build the backend jar
+        run: ./mvnw -q -B package -DskipTests
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install "moto[server]==5.2.7" boto3
+      - name: Start moto and the backend
+        env:
+          E2E_EXTERNAL_MYSQL: '1'
+        run: scripts/e2e-stack.sh up
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: npm run e2e -- --trace off
+        working-directory: frontend
+      - name: Upload logs and reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-e2e
+          path: |
+            frontend/test-results/*.log
+            frontend/test-results/playwright

@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // E2E output: logs, reports and the stack's Python venv.
+    "test-results/**",
+    "playwright-report/**",
   ]),
 ]);
 

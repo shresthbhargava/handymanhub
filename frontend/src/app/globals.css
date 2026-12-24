@@ -21,3 +21,63 @@ main {
   margin: 0 auto;
   padding: 1rem;
 }
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 0.5rem 1rem;
+}
+
+header strong {
+  margin-inline-end: auto;
+  overflow-wrap: anywhere;
+}
+
+/* Every tap target is at least 48 × 48, with text no smaller than the body's. */
+button,
+input {
+  min-width: 48px;
+  min-height: 48px;
+  font: inherit;
+}
+
+button {
+  padding: 0.5rem 1rem;
+}
+
+.tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin-block-end: 1rem;
+}
+
+.tabs button {
+  flex: 1;
+}
+
+.tabs button[aria-selected="true"] {
+  font-weight: bold;
+  border-width: 3px;
+}
+
+.fields label {
+  display: block;
+  margin-block-end: 1rem;
+}
+
+.fields input {
+  display: block;
+  width: 100%;
+}
+
+form button[type="submit"] {
+  width: 100%;
+}
+
+[role="alert"] {
+  font-weight: bold;
+}

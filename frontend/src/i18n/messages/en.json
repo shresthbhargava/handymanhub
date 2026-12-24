@@ -1,10 +1,33 @@
 {
   "common": {
     "appName": "HunarSetu",
-    "tagline": "Evidence of your skill"
+    "tagline": "Evidence of your skill",
+    "loading": "Opening…",
+    "logout": "Log out",
+    "switchLanguage": "हिन्दी",
+    "customerLater": "The customer app will be back soon."
   },
   "login": {
-    "title": "Log in"
+    "title": "Log in",
+    "pinTab": "Phone + PIN",
+    "emailTab": "Email",
+    "phone": "Mobile number",
+    "pin": "PIN",
+    "email": "Email address",
+    "password": "Password",
+    "submit": "Log in",
+    "phoneInvalid": "Enter a 10-digit mobile number.",
+    "pinInvalid": "Enter your 6-digit PIN.",
+    "emailRequired": "Enter your email and password.",
+    "invalid": "Wrong login details. Please try again.",
+    "tooMany": "Too many attempts. Wait a while and try again.",
+    "failed": "Could not log in. Check your connection and try again."
+  },
+  "home": {
+    "worker": "My work",
+    "mentor": "Review queue",
+    "assessor": "Practical tests",
+    "admin": "Admin"
   },
   "score": {
     "experimental": "Experimental — not a certification"
