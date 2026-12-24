@@ -31,5 +31,34 @@
   },
   "score": {
     "experimental": "Experimental — not a certification"
+  },
+  "capture": {
+    "title": "Add proof of work",
+    "pickTask": "Which task did you do?",
+    "changeTask": "Change task",
+    "addPhoto": "Add photo",
+    "preparing": "Preparing the photo…",
+    "photoAlt": "Photo {number}",
+    "removePhoto": "Remove photo {number}",
+    "remove": "Remove",
+    "needPhoto": "Add at least 1 photo.",
+    "photoLimit": "4 photos at most.",
+    "note": "Note (optional)",
+    "save": "Save",
+    "saving": "Saving…",
+    "noTasks": "Connect to the internet once to load the task list.",
+    "emptyTasks": "No tasks have been added yet.",
+    "retry": "Try again",
+    "errors": {
+      "NO_PHOTOS": "Add at least 1 photo.",
+      "TOO_MANY_PHOTOS": "4 photos at most.",
+      "PHOTO_EMPTY": "This photo is empty. Take it again.",
+      "PHOTO_TOO_LARGE": "This photo is too large. Take it again.",
+      "PHOTO_NOT_JPEG": "This photo can't be used. Take it again.",
+      "NOTE_TOO_LONG": "The note is too long. Use up to 500 characters.",
+      "unreadable": "The photo could not be opened. Take another one.",
+      "saveFailed": "Could not save. Free some space on the phone and try again.",
+      "duplicate": "This photo is already added. Take a different one."
+    }
   }
 }

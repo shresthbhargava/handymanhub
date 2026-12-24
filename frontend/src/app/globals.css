@@ -81,3 +81,85 @@ form button[type="submit"] {
 [role="alert"] {
   font-weight: bold;
 }
+
+/* Capture */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 0.75rem;
+}
+
+.tiles button {
+  min-height: 6rem;
+}
+
+.thumbnails {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.thumbnails img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+
+.thumbnails button,
+.file-button,
+.primary {
+  width: 100%;
+}
+
+/* A file input can't be styled: its label is the button. */
+.file-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 56px;
+  border: 2px dashed currentColor;
+  border-radius: 0.5rem;
+}
+
+.file-button:focus-within {
+  outline: 3px solid Highlight;
+}
+
+.file-button[aria-disabled="true"] {
+  opacity: 0.5;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.note {
+  display: block;
+  margin-block-start: 1rem;
+}
+
+textarea {
+  display: block;
+  width: 100%;
+  font: inherit;
+}
+
+.counter {
+  margin-block-start: 0;
+  text-align: end;
+}
+
+.primary {
+  min-height: 56px;
+  font-weight: bold;
+}

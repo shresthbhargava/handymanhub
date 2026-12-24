@@ -21,7 +21,7 @@ function person(role: string): Person {
   };
 }
 
-async function api<T>(method: string, path: string, body?: unknown, token?: string): Promise<T> {
+export async function api<T>(method: string, path: string, body?: unknown, token?: string): Promise<T> {
   const response = await fetch(API + path, {
     method,
     headers: {
@@ -35,6 +35,11 @@ async function api<T>(method: string, path: string, body?: unknown, token?: stri
   return JSON.parse(text) as T;
 }
 
+/** A token from a fresh PIN login, for reading what the server holds. */
+export async function pinToken({ phone, pin }: Pick<Person, "phone" | "pin">) {
+  return (await api<{ token: string }>("POST", "/api/v1/auth/pin-login", { phone, pin })).token;
+}
+
 /** A new trade with one task, two mentors, an assessor and a consenting worker. */
 export async function seedPilot() {
   const { token } = await api<{ token: string }>("POST", "/api/v1/auth/login", ADMIN);
@@ -46,10 +51,12 @@ export async function seedPilot() {
     nameEn: "House wiring",
     nameHi: "घरेलू वायरिंग",
   });
+  // Unique, so a test can tell this task's tile from other seeds'.
+  const taskNameHi = `दीवार सॉकेट लगाना ${suffix}`;
   const task = await admin<{ id: number; code: string }>(`/api/v1/admin/trades/${trade.code}/tasks`, {
     code: `E2E_TASK_${suffix}`,
     nameEn: "Install a wall socket",
-    nameHi: "दीवार सॉकेट लगाना",
+    nameHi: taskNameHi,
     difficulty: 3,
     safetyCritical: false,
     rubricJson: JSON.stringify([
@@ -90,7 +97,7 @@ export async function seedPilot() {
 
   return {
     trade,
-    task,
+    task: { ...task, nameHi: taskNameHi },
     mentors,
     assessor,
     worker: {
