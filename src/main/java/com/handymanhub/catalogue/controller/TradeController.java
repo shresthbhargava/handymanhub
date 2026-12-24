@@ -11,7 +11,6 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 // Read-only and public: the catalogue is what workers and mentors pick tasks from.
-// Writes come with admin onboarding in Phase 1.
 @RestController
 @RequestMapping("/api/v1/trades")
 public class TradeController {
