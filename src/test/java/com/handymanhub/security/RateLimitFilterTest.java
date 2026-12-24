@@ -1,0 +1,64 @@
+package com.handymanhub.security;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockFilterChain;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+class RateLimitFilterTest {
+
+    private RateLimitFilter filter;
+
+    @BeforeEach
+    void setUp() {
+        filter = new RateLimitFilter();
+        ReflectionTestUtils.setField(filter, "maxRequests", 3);
+        ReflectionTestUtils.setField(filter, "windowMinutes", 15);
+    }
+
+    private int login(String remoteAddr, String forwardedFor) throws Exception {
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/v1/auth/login");
+        req.setRemoteAddr(remoteAddr);
+        if (forwardedFor != null) req.addHeader("X-Forwarded-For", forwardedFor);
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        filter.doFilter(req, res, new MockFilterChain());
+        return res.getStatus();
+    }
+
+    @Test
+    void blocksAfterLimitFromSameClient() throws Exception {
+        for (int i = 0; i < 3; i++) assertEquals(200, login("203.0.113.7", null));
+        assertEquals(429, login("203.0.113.7", null));
+    }
+
+    // X-Forwarded-For is a request header: the client controls it. Keying the
+    // limit on its first value let an attacker rotate it and brute-force login
+    // without limit. The real client IP must come from the connection (or from
+    // Tomcat's RemoteIpValve, which only trusts known proxy hops).
+    @Test
+    void spoofedForwardedForDoesNotBypassLimit() throws Exception {
+        for (int i = 0; i < 3; i++) assertEquals(200, login("203.0.113.7", "198.51.100." + i));
+        assertEquals(429, login("203.0.113.7", "198.51.100.99"));
+    }
+
+    @Test
+    void differentClientsHaveSeparateLimits() throws Exception {
+        for (int i = 0; i < 3; i++) login("203.0.113.7", null);
+        assertEquals(200, login("203.0.113.8", null));
+    }
+
+    @Test
+    void nonAuthPathsAreNotLimited() throws Exception {
+        for (int i = 0; i < 10; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/v1/skills");
+            req.setRemoteAddr("203.0.113.7");
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            filter.doFilter(req, res, new MockFilterChain());
+            assertEquals(200, res.getStatus());
+        }
+    }
+}

@@ -11,6 +11,7 @@ import org.springframework.security.config.annotation.authentication.configurati
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -66,6 +67,11 @@ public class SecurityConfig {
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        // Errors sent with sendError() are forwarded to /error. JwtFilter
+                        // doesn't run on that dispatch, so without this every 403 (and
+                        // any other error) reached clients as a 401.
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+
                         // CORS preflight — browsers send OPTIONS before every cross-origin request
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
@@ -92,12 +98,23 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/workers/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/contractors/verified").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/reviews/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/bookings/worker/**").permitAll()
 
                         // Admin-only endpoints
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
+                        // A worker's booking history includes customer names and home
+                        // addresses. Workers have no accounts yet, so admin-only for now.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/bookings/worker/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/contractors/*/verify").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/**").hasRole("ADMIN")
+
+                        // Anyone can self-register as a CUSTOMER, so "authenticated" is
+                        // not a permission. Catalogue writes are admin-only...
+                        .requestMatchers(HttpMethod.POST, "/api/v1/skills/**", "/api/v1/workers/**", "/api/v1/contractors/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/skills/**", "/api/v1/workers/**", "/api/v1/contractors/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/skills/**", "/api/v1/workers/**", "/api/v1/contractors/**").hasRole("ADMIN")
+                        // ...and the customers API exposes every customer's email, phone
+                        // and address. Customers get their own profile from /auth.
+                        .requestMatchers("/api/v1/customers/**").hasRole("ADMIN")
 
                         // Everything else (including /auth/logout, /dashboard, bookings, etc.)
                         .anyRequest().authenticated()
@@ -108,6 +125,14 @@ public class SecurityConfig {
                             response.setContentType("application/json");
                             response.getWriter().write(
                                     "{\"status\":401,\"error\":\"Unauthorized\",\"message\":\"No token provided or token is invalid\"}"
+                            );
+                        })
+                        // Logged in but not allowed: JSON 403, same shape as the 401 above.
+                        .accessDeniedHandler((request, response, deniedException) -> {
+                            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                            response.setContentType("application/json");
+                            response.getWriter().write(
+                                    "{\"status\":403,\"error\":\"Forbidden\",\"message\":\"You do not have permission to access this resource\"}"
                             );
                         })
                 )

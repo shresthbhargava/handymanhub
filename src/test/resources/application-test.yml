@@ -16,3 +16,7 @@ spring:
 rate-limit:
   max-requests: 1000
   window-minutes: 60
+
+# Test-only signing key (never used outside tests)
+jwt:
+  secret: 8f3c1a9d2b7e4f6a0c5d8e1b3a7f9c2d4e6b8a0c1d3f5e7a9b2c4d6e8f0a1b3c

@@ -2,6 +2,7 @@ package com.handymanhub.security;
 
 import com.handymanhub.model.User;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtParser;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
@@ -33,13 +34,38 @@ public class JwtUtil implements JwtService  {
 
     private final SecretKey secretKey;
     private final long expiration;
+    // Built once: JwtParser is immutable and thread-safe. Building it per
+    // request repeated provider lookups on every authenticated call.
+    private final JwtParser parser;
 
     public JwtUtil(
             @Value("${jwt.secret}") String secret,
             @Value("${jwt.expiration}") long expiration) {
-        byte[] keyBytes = HexFormat.of().parseHex(secret);
-        this.secretKey = Keys.hmacShaKeyFor(keyBytes);
+        this.secretKey = Keys.hmacShaKeyFor(decodeSecret(secret));
         this.expiration = expiration;
+        this.parser = Jwts.parser().verifyWith(secretKey).build();
+    }
+
+    // Fail at startup with a message that says how to fix it, instead of a
+    // library exception — and never fall back to a default key.
+    private static byte[] decodeSecret(String secret) {
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException(
+                    "JWT_SECRET is not set. Generate one with: openssl rand -hex 32");
+        }
+        byte[] keyBytes;
+        try {
+            keyBytes = HexFormat.of().parseHex(secret.trim());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException(
+                    "JWT_SECRET must be a hex string. Generate one with: openssl rand -hex 32");
+        }
+        if (keyBytes.length < 32) {
+            throw new IllegalStateException(
+                    "JWT_SECRET must be at least 256 bits (64 hex characters) for HS256; got "
+                            + (keyBytes.length * 8) + " bits");
+        }
+        return keyBytes;
     }
 
     public String generateToken(User user) {
@@ -81,10 +107,6 @@ public class JwtUtil implements JwtService  {
     }
 
     private Claims extractClaims(String token) {
-        return Jwts.parser()
-                .verifyWith(secretKey)
-                .build()
-                .parseSignedClaims(token)
-                .getPayload();
+        return parser.parseSignedClaims(token).getPayload();
     }
 }

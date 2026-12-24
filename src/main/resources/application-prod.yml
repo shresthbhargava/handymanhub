@@ -16,6 +16,9 @@ spring:
     enabled: false
 
 server:
+  # Trust X-Forwarded-For only from private-range proxy hops (Tomcat RemoteIpValve).
+  # RateLimitFilter relies on this for the real client IP.
+  forward-headers-strategy: native
   port: ${PORT:8080}
   tomcat:
     threads:

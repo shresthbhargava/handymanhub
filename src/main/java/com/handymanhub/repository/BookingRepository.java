@@ -26,13 +26,17 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
 
 
-    @Query("SELECT COUNT(b) > 0 FROM Booking b " +
+    // Non-cancelled bookings for a worker that START inside [from, to].
+    // Callers pass a window wide enough to catch multi-day bookings that began
+    // earlier, then check the exact overlap in Java (end = start + days - 1).
+    @Query("SELECT b FROM Booking b " +
             "WHERE b.worker.id = :workerId " +
-            "AND b.scheduledDate = :date " +
-            "AND b.status != :cancelled")
-    boolean isWorkerBookedOnDate(@Param("workerId") Long workerId,
-                                 @Param("date") LocalDate date,
-                                 @Param("cancelled") Status cancelled);
+            "AND b.status != :cancelled " +
+            "AND b.scheduledDate BETWEEN :from AND :to")
+    List<Booking> findActiveWorkerBookingsStartingBetween(@Param("workerId") Long workerId,
+                                                          @Param("from") LocalDate from,
+                                                          @Param("to") LocalDate to,
+                                                          @Param("cancelled") Status cancelled);
 
     @Query("SELECT COALESCE(SUM(w.dailyRate * b.durationDays), 0) " +
             "FROM Booking b JOIN b.worker w " +
@@ -62,6 +66,20 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
            "WHERE b.customer.id = :customerId")
     Page<Booking> findByCustomerIdPaged(@Param("customerId") Long customerId,
                                         Pageable pageable);
+
+    @Query(value = "SELECT b FROM Booking b " +
+                   "JOIN FETCH b.customer c " +
+                   "LEFT JOIN FETCH b.worker " +
+                   "LEFT JOIN FETCH b.contractor " +
+                   "LEFT JOIN FETCH b.skill " +
+                   "WHERE LOWER(c.email) = LOWER(:email) " +
+                   "AND (:status IS NULL OR b.status = :status)",
+           countQuery = "SELECT COUNT(b) FROM Booking b JOIN b.customer c " +
+                        "WHERE LOWER(c.email) = LOWER(:email) " +
+                        "AND (:status IS NULL OR b.status = :status)")
+    Page<Booking> findByCustomerEmailFiltered(@Param("email") String email,
+                                              @Param("status") Booking.Status status,
+                                              Pageable pageable);
 
     Page<Booking> findByStatus(Booking.Status status, Pageable pageable);
 

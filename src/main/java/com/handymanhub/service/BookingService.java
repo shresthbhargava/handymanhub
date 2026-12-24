@@ -13,14 +13,21 @@ import com.handymanhub.repository.ContractorRepository;
 import com.handymanhub.repository.CustomerRepository;
 import com.handymanhub.repository.SkillRepository;
 import com.handymanhub.repository.WorkerRepository;
+import com.handymanhub.model.User;
+import org.springframework.security.access.AccessDeniedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.List;
+
+import static com.handymanhub.security.Ownership.isAdmin;
+import static com.handymanhub.security.Ownership.owns;
 
 @Service
 public class BookingService {
@@ -48,15 +55,25 @@ public class BookingService {
     // ─── Single-resource operations ────────────────────────────
 
     @Transactional(readOnly = true)
-    public Booking getById(Long id) {
-        return bookingRepository.findById(id)
+    public Booking getById(Long id, User actor) {
+        Booking booking = bookingRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", id));
+        requireOwnerOrAdmin(booking, actor);
+        return booking;
     }
 
-    @Transactional
+    // Longest booking the API accepts (BookingRequestDto @Max). An existing
+    // booking can only overlap a new one if it started within this many days.
+    private static final int MAX_DURATION_DAYS = 365;
+
+    // READ_COMMITTED: after waiting on the worker lock, the overlap query must
+    // see the booking the previous holder just committed. Under MySQL's default
+    // REPEATABLE READ it could read an older snapshot and miss it.
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Booking create(Long customerId, Long workerId, Long contractorId,
                           Long skillId, LocalDate scheduledDate,
-                          Integer durationDays, String address, String notes) {
+                          Integer durationDays, String address, String notes,
+                          User actor) {
 
         // Rule 1 — must have either worker or contractor, not neither
         if (workerId == null && contractorId == null) {
@@ -76,12 +93,19 @@ public class BookingService {
         Customer customer = customerRepository.findById(customerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Customer", customerId));
 
+        // customerId comes from the request body, so never trust it on its own.
+        if (!isAdmin(actor) && !owns(actor, customer)) {
+            throw new AccessDeniedException("Cannot create a booking for another customer");
+        }
+
         Skill skill = skillRepository.findById(skillId)
                 .orElseThrow(() -> new ResourceNotFoundException("Skill", skillId));
 
         Worker worker = null;
         if (workerId != null) {
-            worker = workerRepository.findById(workerId)
+            // Lock the worker row for the rest of this transaction so two
+            // requests can't both pass the overlap check and both insert.
+            worker = workerRepository.findByIdForUpdate(workerId)
                     .orElseThrow(() -> new ResourceNotFoundException("Worker", workerId));
 
             if (!worker.getAvailable()) {
@@ -89,11 +113,21 @@ public class BookingService {
                         "Worker id=" + workerId + " is not available");
             }
 
-            boolean alreadyBooked = bookingRepository.isWorkerBookedOnDate(
-                    workerId, scheduledDate, Status.CANCELLED);
-            if (alreadyBooked) {
-                throw new IllegalArgumentException(
-                        "Worker id=" + workerId + " is already booked on " + scheduledDate);
+            int days = durationDays != null ? durationDays : 1;
+            LocalDate newEnd = scheduledDate.plusDays(days - 1);
+            List<Booking> nearby = bookingRepository.findActiveWorkerBookingsStartingBetween(
+                    workerId, scheduledDate.minusDays(MAX_DURATION_DAYS - 1), newEnd, Status.CANCELLED);
+
+            // Two date ranges overlap when each one starts before the other ends.
+            for (Booking existing : nearby) {
+                LocalDate existingStart = existing.getScheduledDate();
+                LocalDate existingEnd = existingStart.plusDays(existing.getDurationDays() - 1);
+                boolean overlaps = !existingStart.isAfter(newEnd) && !existingEnd.isBefore(scheduledDate);
+                if (overlaps) {
+                    LocalDate clashDay = existingStart.isAfter(scheduledDate) ? existingStart : scheduledDate;
+                    throw new IllegalArgumentException(
+                            "Worker id=" + workerId + " is already booked on " + clashDay);
+                }
             }
         }
 
@@ -126,9 +160,19 @@ public class BookingService {
     }
 
     @Transactional
-    public Booking updateStatus(Long id, Status newStatus) {
+    public Booking updateStatus(Long id, Status newStatus, User actor) {
         Booking booking = bookingRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", id));
+
+        // Workers have no accounts yet, so only an admin can confirm, start or
+        // complete a booking. A customer may only cancel their own. Otherwise a
+        // customer could mark their own booking COMPLETED and review it.
+        if (!isAdmin(actor)) {
+            requireOwnerOrAdmin(booking, actor);
+            if (newStatus != Status.CANCELLED) {
+                throw new AccessDeniedException("Customers can only cancel bookings");
+            }
+        }
 
         Status current = booking.getStatus();
         validateStatusTransition(current, newStatus);
@@ -140,9 +184,10 @@ public class BookingService {
     }
 
     @Transactional
-    public Booking cancel(Long id) {
+    public Booking cancel(Long id, User actor) {
         Booking booking = bookingRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", id));
+        requireOwnerOrAdmin(booking, actor);
 
         if (booking.getStatus() == Status.IN_PROGRESS ||
                 booking.getStatus() == Status.COMPLETED) {
@@ -163,15 +208,34 @@ public class BookingService {
     // ─── Paginated queries ─────────────────────────────────────
 
     @Transactional(readOnly = true)
-    public Page<BookingResponseDto> getAllFiltered(Booking.Status status, Pageable pageable) {
-        return bookingRepository.findAllFiltered(status, pageable)
-                .map(this::toDto);
+    public Page<BookingResponseDto> getAllFiltered(Booking.Status status, Pageable pageable, User actor) {
+        // Admins see every booking; everyone else sees only their own.
+        // (The customer dashboard calls this endpoint as "my bookings".)
+        Page<Booking> page = isAdmin(actor)
+                ? bookingRepository.findAllFiltered(status, pageable)
+                : bookingRepository.findByCustomerEmailFiltered(actor.getEmail(), status, pageable);
+        return page.map(this::toDto);
     }
 
     @Transactional(readOnly = true)
-    public Page<BookingResponseDto> getByCustomerPaged(Long customerId, Pageable pageable) {
+    public Page<BookingResponseDto> getByCustomerPaged(Long customerId, Pageable pageable, User actor) {
+        if (!isAdmin(actor)) {
+            boolean ownProfile = customerRepository.findById(customerId)
+                    .map(c -> owns(actor, c))
+                    .orElse(false);
+            // Same 403 whether the customer exists or not, so ids can't be probed.
+            if (!ownProfile) {
+                throw new AccessDeniedException("Cannot view another customer's bookings");
+            }
+        }
         return bookingRepository.findByCustomerIdPaged(customerId, pageable)
                 .map(this::toDto);
+    }
+
+    private void requireOwnerOrAdmin(Booking booking, User actor) {
+        if (!isAdmin(actor) && !owns(actor, booking.getCustomer())) {
+            throw new AccessDeniedException("Not your booking");
+        }
     }
 
     // ─── DTO mapping ───────────────────────────────────────────

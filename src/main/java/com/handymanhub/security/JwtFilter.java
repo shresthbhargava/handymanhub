@@ -1,5 +1,7 @@
 package com.handymanhub.security;
 
+import io.jsonwebtoken.JwtException;
+
 import com.handymanhub.repository.UserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -43,8 +45,17 @@ public class JwtFilter extends OncePerRequestFilter {
         // 3. Extract token (remove "Bearer " prefix)
         String token = authHeader.substring(7);
 
-        // 4. Extract email from token
-        String email = jwtUtil.extractEmail(token);
+        // 4. Extract email from token. An expired, tampered or malformed token
+        //    means "not logged in": continue anonymously and let Spring Security
+        //    decide (public endpoints work, protected ones get the JSON 401).
+        //    Letting the exception escape turned stale tokens into errors.
+        String email;
+        try {
+            email = jwtUtil.extractEmail(token);
+        } catch (JwtException | IllegalArgumentException e) {
+            filterChain.doFilter(request, response);
+            return;
+        }
 
         // 5. If email found and not already authenticated
         if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {

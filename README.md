@@ -1,35 +1,37 @@
 # HandymanHub API
 
-A production-ready REST API for connecting customers with local blue-collar gig workers — electricians, plumbers, carpenters, masons, painters, and construction contractor teams.
+[![CI](https://github.com/shresthbhargava/handymanhub/actions/workflows/ci.yml/badge.svg)](https://github.com/shresthbhargava/handymanhub/actions/workflows/ci.yml)
 
-Built as part of the InternSpark backend engineering program.
+A Spring Boot REST API that connects customers with local blue-collar workers (electricians, plumbers, carpenters, masons, painters) and contractor teams.
+
+Built as part of the InternSpark backend engineering program. It is a portfolio project with a live demo, not a production service; see [Known limitations](#known-limitations).
 
 ---
 
 ## What it does
 
-HandymanHub solves a real problem in India — finding reliable skilled workers for home repair and construction is still done by word of mouth. This platform enables:
+Finding reliable skilled workers in India still happens mostly by word of mouth. This API lets:
 
-- Customers to search available workers by **trade skill + pincode**
-- Booking of **individual workers** or **full contractor teams** for multi-day jobs
-- A complete **booking lifecycle** with status tracking
-- **Verified contractor** system — only vetted contractors can be booked
+- Customers search workers by **trade skill + pincode**
+- Customers book an **individual worker** or a **verified contractor team** for single- or multi-day jobs
+- Bookings move through a **validated lifecycle** (`PENDING → CONFIRMED → IN_PROGRESS → COMPLETED`, or `CANCELLED`)
+- Customers **review** a worker only after their own booking is completed
 
 ---
 
-## Tech Stack
+## Tech stack
 
 | Layer | Technology |
 |---|---|
 | Language | Java 17 |
 | Framework | Spring Boot 3.3.6 |
-| Database | MySQL 8 |
+| Security | Spring Security, JWT (JJWT 0.12.7), BCrypt |
+| Database | MySQL 8 (Flyway migrations, 15 so far) |
 | ORM | Spring Data JPA / Hibernate |
-| Migrations | Flyway |
-| Testing | JUnit 5 + Mockito |
-| Logging | Logback |
-| Containerization | Docker + Docker Compose |
-| API Docs | Swagger UI (SpringDoc OpenAPI) |
+| Testing | JUnit 5, Mockito, MockMvc, H2 + real MySQL in CI |
+| CI | GitHub Actions (H2 job + MySQL 8.4 job) |
+| Containers | Docker, Docker Compose |
+| API docs | SpringDoc OpenAPI (Swagger UI) |
 
 ---
 
@@ -37,235 +39,220 @@ HandymanHub solves a real problem in India — finding reliable skilled workers 
 
 ```
 Controller → Service → Repository → MySQL
-↑              ↑
-DTOs        Business Rules
+    ↑            ↑
+   DTOs     Business rules + authorization
 ```
-Layered architecture with strict separation:
-- **Controller** — HTTP handling, input validation, DTO mapping
-- **Service** — business logic, transaction management
-- **Repository** — Spring Data JPA, custom JPQL queries
-- **Model** — JPA entities mapped to MySQL tables
+
+- **Controller**: HTTP handling, validation, DTO mapping, resolves the logged-in user
+- **Service**: business rules, transactions, object-level authorization
+- **Repository**: Spring Data JPA with custom JPQL (fetch joins to avoid N+1 on lists)
+- **Security filters**: `RateLimitFilter` → `JwtFilter` → Spring Security rules
 
 ---
 
-## Database Schema
-```
-skills          — trade catalogue (Electrician, Plumber, Mason...)
-contractors     — verified contractor companies
-workers         — individual gig workers (optionally under a contractor)
-worker_skills   — many-to-many: workers ↔ skills with experience years
-customers       — people who book services
-bookings        — service bookings linking customer + worker/contractor + skill
-```
-10 Flyway migrations manage the schema. Never edited — always forward.
+## Security model
+
+**Authentication**
+- `POST /auth/register` always creates a `CUSTOMER`. There is no public path to `ADMIN`.
+- Access token: HS256 JWT, 24 h by default (`JWT_EXPIRATION`).
+- Refresh token: random value, stored only as a SHA-256 hash, 7 days, **rotated on every use** and revocable on logout.
+- `JWT_SECRET` is required. The app refuses to start without a hex key of at least 256 bits; there is no fallback.
+
+**Authorization.** Logging in is not the same as being allowed:
+
+| Resource | Rule |
+|---|---|
+| Skills, workers, verified contractors (GET) | Public |
+| Skills, workers, contractors (POST/PUT/PATCH/DELETE) | `ADMIN` |
+| `/customers/**` | `ADMIN` (contains other people's contact details) |
+| Create booking | Only for your own customer profile |
+| Read / list bookings | Customers see only their own; admins see all |
+| Booking status | Admin moves the lifecycle; a customer may only cancel their own |
+| Worker booking history | `ADMIN` (contains customer addresses) |
+| Review | Only the customer who made the (completed) booking |
+
+A customer login is linked to its customer profile by email. That rule is in one place (`security/Ownership.java`) so it can be replaced by a foreign key later.
+
+**Abuse protection**
+- Login, register and refresh are rate limited per client IP (default 5 requests per 15 minutes).
+- The client IP comes from the connection. Behind a proxy, Tomcat's `RemoteIpValve` (`server.forward-headers-strategy: native`) resolves it and trusts only private-range proxy hops, so a spoofed `X-Forwarded-For` cannot bypass the limit.
+- Expired or tampered tokens are treated as anonymous: public endpoints keep working, protected ones return a JSON 401.
 
 ---
 
-## Key Features
+## Preventing double bookings
 
-### Worker search by skill + location
-```
-GET /api/v1/workers/search?skillId=1&pincode=110024
-```
-Returns all available workers in that pincode with that skill, experience years, and availability status.
+A worker can never hold two overlapping bookings, even when requests arrive at the same moment.
 
-### Booking state machine
-```
-PENDING → CONFIRMED → IN_PROGRESS → COMPLETED
-↓
-CANCELLED
-```
-Invalid transitions return 400 with the exact attempted transition in the error message.
+1. `create()` locks the worker row (`SELECT … FOR UPDATE`). Requests for the same worker queue up; requests for different workers don't block each other.
+2. The method runs at `READ COMMITTED`, so after waiting on the lock the overlap check sees the booking the previous request just committed. With the lock alone, MySQL's default `REPEATABLE READ` reads an older snapshot: in testing, 8 concurrent requests still produced 8 bookings.
+3. It compares date ranges, not just start dates. Bookings overlap when `start1 ≤ end2` and `end1 ≥ start2`, so a 3-day job on the 10th blocks the 11th.
 
-### Business rules enforced
-- Worker OR contractor — never both, never neither
-- Worker must be available and not already booked on that date
-- Only verified contractors can be booked
-- Reviews only allowed on COMPLETED bookings
-
-### Contractor team model
-A contractor brings their full crew. Book Ramesh Kumar → get his team of masons and tile workers for the entire renovation job.
+`BookingConcurrencyIntegrationTest` fires 8 parallel requests for the same slot and asserts exactly one succeeds. The race only reproduces on MySQL, which is why CI runs a MySQL job.
 
 ---
 
-## API Endpoints
+## API endpoints
 
-| Method | Endpoint | Description |
+| Method | Endpoint | Access |
 |---|---|---|
-| GET | `/api/v1/skills` | All trade skills |
-| POST | `/api/v1/skills` | Create a skill |
-| GET | `/api/v1/workers/search?skillId=&pincode=` | Search workers by skill + area |
-| POST | `/api/v1/workers` | Register a worker |
-| PATCH | `/api/v1/workers/{id}/availability` | Toggle availability |
-| POST | `/api/v1/workers/{id}/skills/{skillId}` | Assign skill to worker |
-| GET | `/api/v1/contractors` | All contractors |
-| PATCH | `/api/v1/contractors/{id}/verify` | Verify a contractor |
-| POST | `/api/v1/customers` | Register a customer |
-| POST | `/api/v1/bookings` | Create a booking |
-| PATCH | `/api/v1/bookings/{id}/status` | Update booking status |
-| PATCH | `/api/v1/bookings/{id}/cancel` | Cancel a booking |
+| POST | `/api/v1/auth/register` · `/login` · `/refresh` | Public (rate limited) |
+| POST | `/api/v1/auth/logout` | Authenticated |
+| GET | `/api/v1/skills` · `/skills/{id}` · `/skills/category/{c}` | Public |
+| GET | `/api/v1/workers` · `/workers/{id}` · `/workers/search?skillId=&pincode=` | Public |
+| GET | `/api/v1/workers/{id}/skills` · `/workers/{id}/rating` | Public |
+| GET | `/api/v1/contractors/verified` | Public |
+| GET | `/api/v1/reviews/worker/{workerId}` | Public |
+| POST/PUT/PATCH/DELETE | `/api/v1/skills/**`, `/workers/**`, `/contractors/**` | Admin |
+| * | `/api/v1/customers/**`, `/api/v1/admin/**` | Admin |
+| GET | `/api/v1/bookings` · `/bookings/{id}` · `/bookings/customer/{id}` | Owner or admin |
+| POST | `/api/v1/bookings` | Customer (own profile) |
+| PATCH | `/api/v1/bookings/{id}/status` · `/bookings/{id}/cancel` | See rules above |
+| GET | `/api/v1/bookings/worker/{workerId}` | Admin |
+| POST | `/api/v1/reviews` | Booking's customer |
 
-Full interactive documentation available at `/swagger-ui.html` after running the app.
+Interactive docs: `/swagger-ui/index.html` once the app is running.
 
 ---
 
 ## Running with Docker
 
-### Prerequisites
-- Docker Desktop installed and running
+Create a `.env` file (it is git-ignored):
 
-### One command setup
-```bash
-git clone https://github.com/yourusername/handymanhub.git
-cd handymanhub
-docker-compose up
+```
+MYSQL_ROOT_PASSWORD=change-me
+MYSQL_DATABASE=handymanhub_db
+MYSQL_USER=hman_user
+MYSQL_PASSWORD=change-me
+JWT_SECRET=<output of: openssl rand -hex 32>
+# Optional: creates an admin on first start with an empty database
+ADMIN_EMAIL=you@example.com
+ADMIN_PASSWORD=<a long random password>
 ```
 
-That's it. Docker will:
-1. Pull MySQL 8 image
-2. Build the Spring Boot application
-3. Wait for MySQL to be healthy
-4. Run all 10 Flyway migrations automatically
-5. Seed realistic sample data
-6. Start the API on port 8081
+```bash
+docker compose up
+```
 
-### Verify it's running
+Compose starts MySQL, runs the Flyway migrations (which seed sample skills, workers, contractors and customers), and serves the API on port 8081.
+
 ```bash
 curl http://localhost:8081/api/v1/skills
 ```
 
-### View API documentation
-```
-http://localhost:8081/swagger-ui.html
-```
+## Running locally (without Docker)
 
----
+Requires Java 17+ and MySQL 8+.
 
-## Running Locally (without Docker)
-
-### Prerequisites
-- Java 17+
-- MySQL 8+
-- Maven 3.9+
-
-### Database setup
 ```sql
 CREATE DATABASE handymanhub_db;
-CREATE USER 'hman_user'@'localhost' IDENTIFIED BY 'hman_pass';
+CREATE USER 'hman_user'@'localhost' IDENTIFIED BY 'choose-a-password';
 GRANT ALL PRIVILEGES ON handymanhub_db.* TO 'hman_user'@'localhost';
-FLUSH PRIVILEGES;
 ```
 
-### Run
 ```bash
+export SPRING_DATASOURCE_PASSWORD=choose-a-password
+export JWT_SECRET=$(openssl rand -hex 32)
 ./mvnw spring-boot:run
 ```
 
-Flyway runs migrations automatically on startup.
-
 ---
 
-## Running Tests
+## Tests
+
 ```bash
 ./mvnw test
 ```
+
+81 tests (unit and integration) run against in-memory H2. CI runs the same suite again on MySQL 8.4 with the real Flyway schema. To do that locally against a MySQL on port 3306:
+
+```bash
+SPRING_DATASOURCE_URL='jdbc:mysql://127.0.0.1:3306/hh_test?useSSL=false&allowPublicKeyRetrieval=true' \
+SPRING_DATASOURCE_USERNAME=hh SPRING_DATASOURCE_PASSWORD=hh \
+SPRING_DATASOURCE_DRIVER_CLASS_NAME=com.mysql.cj.jdbc.Driver \
+SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT=org.hibernate.dialect.MySQLDialect \
+SPRING_JPA_HIBERNATE_DDL_AUTO=validate SPRING_FLYWAY_ENABLED=true \
+./mvnw test
 ```
-Tests run: 13, Failures: 0, Errors: 0
-```
-Test coverage includes:
-- Happy path booking creation (worker + contractor)
-- All 5 business rule violations
-- State machine transitions
-- Cancellation rules
+
+What's covered:
+- Booking rules and the status state machine (unit)
+- Object-level authorization for bookings and reviews, through the real filter chain
+- Admin-only endpoints, invalid and forged tokens, rate limiting and spoofed `X-Forwarded-For`
+- Overlapping, adjacent and concurrent bookings
+- JWT key validation and thread safety, refresh-token rotation
+- Startup seeding (no hardcoded admin, no re-seeding over Flyway data)
 
 ---
 
-## Sample API Calls
+## Sample calls
 
-### Search for an electrician in Delhi 110024
 ```bash
+# Register (returns an access token, a refresh token and your customerId)
+curl -X POST http://localhost:8081/api/v1/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Priya","email":"priya@example.com","password":"StrongPass123!"}'
+
+# Search for an electrician in 110024
 curl "http://localhost:8081/api/v1/workers/search?skillId=1&pincode=110024"
-```
 
-### Create a booking
-```bash
+# Book a worker for two days (customerId must be your own)
 curl -X POST http://localhost:8081/api/v1/bookings \
-  -H "Content-Type: application/json" \
-  -d '{
-    "customerId": 1,
-    "workerId": 5,
-    "skillId": 1,
-    "scheduledDate": "2026-08-01",
-    "durationDays": 2,
-    "address": "B-12 Lajpat Nagar, New Delhi",
-    "notes": "Fix wiring in kitchen"
-  }'
-```
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"customerId":1,"workerId":5,"skillId":1,"scheduledDate":"2027-02-01",
+       "durationDays":2,"address":"B-12 Lajpat Nagar, New Delhi","notes":"Fix kitchen wiring"}'
 
-### Book a contractor team
-```bash
-curl -X POST http://localhost:8081/api/v1/bookings \
-  -H "Content-Type: application/json" \
-  -d '{
-    "customerId": 1,
-    "contractorId": 1,
-    "skillId": 5,
-    "scheduledDate": "2026-09-01",
-    "durationDays": 15,
-    "address": "Plot 7 DLF Phase 3, Gurugram",
-    "notes": "Full bathroom renovation"
-  }'
-```
-
-### Confirm then start a booking
-```bash
-curl -X PATCH "http://localhost:8081/api/v1/bookings/1/status?status=CONFIRMED"
-curl -X PATCH "http://localhost:8081/api/v1/bookings/1/status?status=IN_PROGRESS"
+# Cancel your own booking
+curl -X PATCH "http://localhost:8081/api/v1/bookings/1/status?status=CANCELLED" \
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 ---
 
-## Project Structure
+## Project structure
+
 ```
 src/main/java/com/handymanhub/
-├── controller/        REST endpoints
-├── service/           Business logic
-├── repository/        Spring Data JPA
-├── model/             JPA entities
-├── dto/
-│   ├── request/       Input DTOs with validation
-│   └── response/      Output DTOs (immutable)
-└── exception/         Global error handling
-src/main/resources/
-└── db/migration/      10 Flyway SQL files (V1-V10)
+├── controller/     REST endpoints
+├── service/        Business rules, transactions, authorization
+├── repository/     Spring Data JPA
+├── model/          JPA entities
+├── security/       JWT, filters, Spring Security config, ownership rules
+├── dto/            Request (validated) and response DTOs
+├── config/         Startup seeding, CORS, health
+└── exception/      Global error handling
+src/main/resources/db/migration/   Flyway V1–V15
+.github/workflows/ci.yml           H2 + MySQL test jobs
+frontend/                          Git submodule (Next.js client)
 ```
+
 ---
 
-## API Documentation
+## Live demo
 
-Interactive API documentation available at:
-```
-http://localhost:8081/swagger-ui/index.html
-```
-Run the app with Docker first, then open this URL in your browser.
+- API: https://handymanhub.onrender.com
+- Docs: https://handymanhub.onrender.com/swagger-ui/index.html
+
+The demo runs the `prod` profile: an **in-memory H2 database** that resets on every restart, with the schema generated by Hibernate. It needs `JWT_SECRET` (and optionally `ADMIN_EMAIL`/`ADMIN_PASSWORD`) set in the host's environment.
+
 ---
 
-## Live Demo
-API is deployed at: https://handymanhub.onrender.com
+## Known limitations
 
-Interactive docs: https://handymanhub.onrender.com/swagger-ui/index.html
----
-## Known Optimizations (Future Scope)
+These are known and deliberate gaps, not hidden ones:
 
-- **N+1 query problem** — `GET /api/v1/bookings` fires multiple queries per booking. Fix: `JOIN FETCH` in JPQL or `@EntityGraph`
-- **Pagination** — all list endpoints return full results. Fix: Spring Data `Pageable`
-- **Worker notifications** — availability toggle is manual. Fix: WebSocket push when booking is confirmed
-- **JWT Authentication** — all endpoints are currently open. Fix: Spring Security + JWT
+- **Workers have no accounts.** Only customers and admins log in, so an admin moves bookings through the lifecycle. Worker login is the next step.
+- **Login ↔ customer link is by email**, not a foreign key.
+- **Deployed profiles skip Flyway.** `prod` (H2) and `railway` (MySQL) use `ddl-auto: update`. Only the default profile and CI use the migrations. Moving Railway to Flyway needs a baseline migration.
+- **Contractor bookings are not checked for overlaps**; only individual workers are.
+- **The rate limiter is in-memory**, so it is per instance. Running several instances needs a shared store (e.g. Redis + Bucket4j).
+- **Access tokens live 24 h by default.** A shorter lifetime would be safer now that refresh rotation exists.
+- **Reviews are customer ratings, not verified skill assessments.**
 
 ---
 
 ## Author
 
-Shresth Bhargava| VIT Bhopal | Computer Science Engineering 2028
+Shresth Bhargava | VIT Bhopal | Computer Science Engineering 2028
 
 [LinkedIn](https://linkedin.com/in/shresth-bhargava) · [GitHub](https://github.com/shresthbhargava)

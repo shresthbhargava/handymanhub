@@ -31,10 +31,19 @@ springdoc:
     path: /api-docs
 
 jwt:
-  secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+  # No fallback on purpose: the app must refuse to start without a real key.
+  # Generate one with: openssl rand -hex 32
+  secret: ${JWT_SECRET}
   expiration: ${JWT_EXPIRATION:86400000}
 
 management:
   endpoint:
     health:
       show-details: always
+
+# Optional bootstrap admin, created only on an empty database and only when
+# both variables are set. There is deliberately no default.
+app:
+  seed:
+    admin-email: ${ADMIN_EMAIL:}
+    admin-password: ${ADMIN_PASSWORD:}
