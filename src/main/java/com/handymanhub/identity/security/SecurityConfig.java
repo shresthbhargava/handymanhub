@@ -112,6 +112,12 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/contractors/*/verify").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/**").hasRole("ADMIN")
 
+                        // Assessment: before the evidence rule below, which would also
+                        // match the first. Which items is checked in AssessmentService.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/evidence/*/assessments").hasRole("MENTOR")
+                        .requestMatchers("/api/v1/assessments/**").hasRole("MENTOR")
+                        .requestMatchers("/api/v1/me/evidence").hasRole("WORKER")
+
                         // Who may read or write one item is checked in EvidenceService.
                         .requestMatchers("/api/v1/evidence/**").hasAnyRole("WORKER", "MENTOR", "ADMIN")
 

@@ -2,15 +2,32 @@ package com.handymanhub.assessment.repository;
 
 import com.handymanhub.assessment.model.AssessmentAssignment;
 import com.handymanhub.assessment.model.AssignmentStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface AssessmentAssignmentRepository extends JpaRepository<AssessmentAssignment, Long> {
 
     List<AssessmentAssignment> findByEvidenceId(UUID evidenceId);
+
+    /** One mentor's assignment, write-locked until the transaction ends. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT a FROM AssessmentAssignment a "
+            + "WHERE a.evidenceId = :evidenceId AND a.mentorProfileId = :mentorProfileId")
+    Optional<AssessmentAssignment> findForUpdate(@Param("evidenceId") UUID evidenceId,
+                                                 @Param("mentorProfileId") Long mentorProfileId);
+
+    List<AssessmentAssignment> findByEvidenceIdIn(Collection<UUID> evidenceIds);
+
+    List<AssessmentAssignment> findByMentorProfileIdAndStatusOrderByDueAtAscIdAsc(Long mentorProfileId,
+                                                                                  AssignmentStatus status);
 
     long countByMentorProfileIdAndStatus(Long mentorProfileId, AssignmentStatus status);
 

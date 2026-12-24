@@ -49,6 +49,20 @@ public class Assessment {
 
     protected Assessment() {}
 
+    /** rating, rubricScoresJson, comment and supersedesId may be null. */
+    public Assessment(UUID evidenceId, Long mentorProfileId, Decision decision, Integer rating, int confidence,
+                      String rubricScoresJson, String comment, Long supersedesId, Instant createdAt) {
+        this.evidenceId = evidenceId;
+        this.mentorProfileId = mentorProfileId;
+        this.decision = decision;
+        this.rating = rating;
+        this.confidence = confidence;
+        this.rubricScoresJson = rubricScoresJson;
+        this.comment = comment;
+        this.supersedesId = supersedesId;
+        this.createdAt = createdAt;
+    }
+
     public Long getId()                  { return id; }
     public UUID getEvidenceId()          { return evidenceId; }
     public Long getMentorProfileId()     { return mentorProfileId; }

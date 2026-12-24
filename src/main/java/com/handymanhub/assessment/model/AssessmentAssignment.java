@@ -51,6 +51,11 @@ public class AssessmentAssignment {
         this.dueAt = dueAt;
     }
 
+    /** The mentor has assessed the item. */
+    public void done() {
+        this.status = AssignmentStatus.DONE;
+    }
+
     public Long getId()                  { return id; }
     public UUID getEvidenceId()          { return evidenceId; }
     public Long getMentorProfileId()     { return mentorProfileId; }

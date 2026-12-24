@@ -19,6 +19,8 @@ public interface EvidenceRepository extends JpaRepository<Evidence, UUID> {
     @Query("SELECT e FROM Evidence e WHERE e.id = :id")
     Optional<Evidence> findByIdForUpdate(@Param("id") UUID id);
 
+    List<Evidence> findByWorkerProfileIdOrderByServerReceivedAtDescIdAsc(Long workerProfileId);
+
     @Query("SELECT e.id FROM Evidence e WHERE e.status = :status ORDER BY e.submittedAt, e.id")
     List<UUID> findIdsByStatus(@Param("status") EvidenceStatus status);
 }
