@@ -15,6 +15,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -80,9 +81,10 @@ class BookingServiceTest {
         // ARRANGE — set up what the mocks return
         when(customerRepository.findById(1L)).thenReturn(Optional.of(customer));
         when(skillRepository.findById(1L)).thenReturn(Optional.of(skill));
-        when(workerRepository.findById(1L)).thenReturn(Optional.of(worker));
-        when(bookingRepository.isWorkerBookedOnDate(1L, futureDate, Status.CANCELLED))
-                .thenReturn(false);
+        when(workerRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(worker));
+        when(bookingRepository.findActiveWorkerBookingsStartingBetween(
+                eq(1L), any(), any(), eq(Status.CANCELLED)))
+                .thenReturn(List.of());
         when(bookingRepository.save(any(Booking.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -166,7 +168,7 @@ class BookingServiceTest {
 
         when(customerRepository.findById(1L)).thenReturn(Optional.of(customer));
         when(skillRepository.findById(1L)).thenReturn(Optional.of(skill));
-        when(workerRepository.findById(1L)).thenReturn(Optional.of(worker));
+        when(workerRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(worker));
 
         IllegalArgumentException ex = assertThrows(
                 IllegalArgumentException.class,
@@ -183,9 +185,14 @@ class BookingServiceTest {
     void createBooking_workerAlreadyBooked_throwsException() {
         when(customerRepository.findById(1L)).thenReturn(Optional.of(customer));
         when(skillRepository.findById(1L)).thenReturn(Optional.of(skill));
-        when(workerRepository.findById(1L)).thenReturn(Optional.of(worker));
-        when(bookingRepository.isWorkerBookedOnDate(1L, futureDate, Status.CANCELLED))
-                .thenReturn(true);
+        when(workerRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(worker));
+        Booking existing = Booking.builder()
+                .customer(customer).worker(worker).skill(skill)
+                .scheduledDate(futureDate).durationDays(1).status(Status.CONFIRMED)
+                .build();
+        when(bookingRepository.findActiveWorkerBookingsStartingBetween(
+                eq(1L), any(), any(), eq(Status.CANCELLED)))
+                .thenReturn(List.of(existing));
 
         IllegalArgumentException ex = assertThrows(
                 IllegalArgumentException.class,

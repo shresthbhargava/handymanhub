@@ -20,9 +20,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.List;
 
 import static com.handymanhub.security.Ownership.isAdmin;
 import static com.handymanhub.security.Ownership.owns;
@@ -60,7 +62,14 @@ public class BookingService {
         return booking;
     }
 
-    @Transactional
+    // Longest booking the API accepts (BookingRequestDto @Max). An existing
+    // booking can only overlap a new one if it started within this many days.
+    private static final int MAX_DURATION_DAYS = 365;
+
+    // READ_COMMITTED: after waiting on the worker lock, the overlap query must
+    // see the booking the previous holder just committed. Under MySQL's default
+    // REPEATABLE READ it could read an older snapshot and miss it.
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Booking create(Long customerId, Long workerId, Long contractorId,
                           Long skillId, LocalDate scheduledDate,
                           Integer durationDays, String address, String notes,
@@ -94,7 +103,9 @@ public class BookingService {
 
         Worker worker = null;
         if (workerId != null) {
-            worker = workerRepository.findById(workerId)
+            // Lock the worker row for the rest of this transaction so two
+            // requests can't both pass the overlap check and both insert.
+            worker = workerRepository.findByIdForUpdate(workerId)
                     .orElseThrow(() -> new ResourceNotFoundException("Worker", workerId));
 
             if (!worker.getAvailable()) {
@@ -102,11 +113,21 @@ public class BookingService {
                         "Worker id=" + workerId + " is not available");
             }
 
-            boolean alreadyBooked = bookingRepository.isWorkerBookedOnDate(
-                    workerId, scheduledDate, Status.CANCELLED);
-            if (alreadyBooked) {
-                throw new IllegalArgumentException(
-                        "Worker id=" + workerId + " is already booked on " + scheduledDate);
+            int days = durationDays != null ? durationDays : 1;
+            LocalDate newEnd = scheduledDate.plusDays(days - 1);
+            List<Booking> nearby = bookingRepository.findActiveWorkerBookingsStartingBetween(
+                    workerId, scheduledDate.minusDays(MAX_DURATION_DAYS - 1), newEnd, Status.CANCELLED);
+
+            // Two date ranges overlap when each one starts before the other ends.
+            for (Booking existing : nearby) {
+                LocalDate existingStart = existing.getScheduledDate();
+                LocalDate existingEnd = existingStart.plusDays(existing.getDurationDays() - 1);
+                boolean overlaps = !existingStart.isAfter(newEnd) && !existingEnd.isBefore(scheduledDate);
+                if (overlaps) {
+                    LocalDate clashDay = existingStart.isAfter(scheduledDate) ? existingStart : scheduledDate;
+                    throw new IllegalArgumentException(
+                            "Worker id=" + workerId + " is already booked on " + clashDay);
+                }
             }
         }
 

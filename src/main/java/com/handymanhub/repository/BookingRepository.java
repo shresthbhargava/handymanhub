@@ -26,13 +26,17 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
 
 
-    @Query("SELECT COUNT(b) > 0 FROM Booking b " +
+    // Non-cancelled bookings for a worker that START inside [from, to].
+    // Callers pass a window wide enough to catch multi-day bookings that began
+    // earlier, then check the exact overlap in Java (end = start + days - 1).
+    @Query("SELECT b FROM Booking b " +
             "WHERE b.worker.id = :workerId " +
-            "AND b.scheduledDate = :date " +
-            "AND b.status != :cancelled")
-    boolean isWorkerBookedOnDate(@Param("workerId") Long workerId,
-                                 @Param("date") LocalDate date,
-                                 @Param("cancelled") Status cancelled);
+            "AND b.status != :cancelled " +
+            "AND b.scheduledDate BETWEEN :from AND :to")
+    List<Booking> findActiveWorkerBookingsStartingBetween(@Param("workerId") Long workerId,
+                                                          @Param("from") LocalDate from,
+                                                          @Param("to") LocalDate to,
+                                                          @Param("cancelled") Status cancelled);
 
     @Query("SELECT COALESCE(SUM(w.dailyRate * b.durationDays), 0) " +
             "FROM Booking b JOIN b.worker w " +
