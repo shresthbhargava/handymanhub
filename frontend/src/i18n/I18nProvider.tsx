@@ -14,6 +14,8 @@ import hi from "./messages/hi.json";
 export type Locale = "hi" | "en";
 
 const STORAGE_KEY = "hunarsetu.locale";
+// The profile's language. Kept apart so that it never counts as the user's choice.
+const PREFERRED_KEY = "hunarsetu.preferredLocale";
 const MESSAGES = { hi, en };
 
 const listeners = new Set<() => void>();
@@ -35,7 +37,8 @@ let unsaved: Locale | null = null;
 function storedLocale(): Locale {
   if (unsaved) return unsaved;
   try {
-    return localStorage.getItem(STORAGE_KEY) === "en" ? "en" : "hi";
+    const stored = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(PREFERRED_KEY);
+    return stored === "en" ? "en" : "hi";
   } catch {
     return "hi";
   }
@@ -47,6 +50,17 @@ function setLocale(locale: Locale) {
     unsaved = null;
   } catch {
     unsaved = locale;
+  }
+  listeners.forEach((listener) => listener());
+}
+
+/** Uses the profile's language until the user picks one with the toggle. */
+export function applyPreferredLanguage(language: string | null) {
+  if (unsaved || (language !== "hi" && language !== "en")) return;
+  try {
+    localStorage.setItem(PREFERRED_KEY, language);
+  } catch {
+    return;
   }
   listeners.forEach((listener) => listener());
 }

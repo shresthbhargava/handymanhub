@@ -27,10 +27,22 @@
     "worker": "My work",
     "mentor": "Review queue",
     "assessor": "Practical tests",
-    "admin": "Admin"
+    "admin": "Admin",
+    "greeting": "Hello, {name}"
   },
   "score": {
-    "experimental": "Experimental — not a certification"
+    "experimental": "Experimental — not a certification",
+    "cardTitle": "Skill card",
+    "notEnough": "Not enough evidence yet",
+    "strength": "Strength of evidence",
+    "evidenceCount": "Work counted: {count}",
+    "level": {
+      "NOT_ENOUGH_EVIDENCE": "Not enough evidence yet",
+      "SUPERVISED_ONLY": "Supervised work only",
+      "LEVEL_2": "Level 2",
+      "LEVEL_3": "Level 3",
+      "LEVEL_4": "Level 4"
+    }
   },
   "capture": {
     "title": "Add proof of work",
@@ -59,6 +71,34 @@
       "unreadable": "The photo could not be opened. Take another one.",
       "saveFailed": "Could not save. Free some space on the phone and try again.",
       "duplicate": "This photo is already added. Take a different one."
+    }
+  },
+  "results": {
+    "empty": "You have not sent any work yet.",
+    "offlineSaved": "No connection. Showing what was saved last time.",
+    "offline": "No connection. This will appear when you are online.",
+    "unknownTask": "Work",
+    "draft": "Not fully sent yet",
+    "waiting": "Waiting for review",
+    "withdrawn": "Withdrawn",
+    "approved": "Approved — {rating}/5",
+    "needsMore": "More proof needed",
+    "rejected": "Not approved",
+    "comments": "Mentor's comments"
+  },
+  "outbox": {
+    "title": "Sending",
+    "pending": "Waiting to be sent: {count}",
+    "sending": "Sending now: {count}",
+    "failed": "Could not be sent: {count}",
+    "allSent": "Nothing is waiting to be sent.",
+    "discard": "Delete",
+    "discardConfirm": "This work will be deleted from the phone for good. Delete it?",
+    "unsentWarning": "Some work has not been sent yet. It stays on this phone and is sent when you log in again. Log out anyway?",
+    "errors": {
+      "WITHDRAWN": "This proof was withdrawn, so it could not be sent.",
+      "PHOTO_MISSING": "A photo is missing from this phone. Delete this and add the work again.",
+      "generic": "Could not be sent."
     }
   }
 }

@@ -163,3 +163,44 @@ textarea {
   min-height: 56px;
   font-weight: bold;
 }
+
+/* Worker home */
+a.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: 2px solid currentColor;
+  border-radius: 0.5rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+h1,
+h3,
+.rows {
+  overflow-wrap: anywhere;
+}
+
+.trade progress {
+  width: 100%;
+  height: 1rem;
+}
+
+.level {
+  font-weight: bold;
+}
+
+.rows {
+  padding: 0;
+  list-style: none;
+}
+
+.rows li {
+  padding-block: 0.75rem;
+  border-block-start: 1px solid currentColor;
+}
+
+.rows p {
+  margin-block: 0.25rem;
+}

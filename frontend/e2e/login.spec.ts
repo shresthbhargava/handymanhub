@@ -17,6 +17,7 @@ async function pinLogin(page: Page, { phone, pin }: Pick<Person, "phone" | "pin"
 }
 
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
+const greeting = (page: Page) => heading(page, hi.home.greeting.replace("{name}", pilot.worker.name));
 
 test("workerPinLoginLandsOnWorkerHome", async ({ page }) => {
   // With no session, the root sends the visitor to log in.
@@ -26,8 +27,7 @@ test("workerPinLoginLandsOnWorkerHome", async ({ page }) => {
   await pinLogin(page, pilot.worker);
 
   await expect(page).toHaveURL("/worker/");
-  await expect(heading(page, hi.home.worker)).toBeVisible();
-  await expect(page.getByText(pilot.worker.name)).toBeVisible();
+  await expect(greeting(page)).toBeVisible();
 });
 
 test("mentorLandsOnMentorQueue", async ({ page }) => {
@@ -70,6 +70,6 @@ test("workerCannotOpenAdmin", async ({ page }) => {
   await page.goto("/admin/");
 
   await expect(page).toHaveURL("/worker/");
-  await expect(heading(page, hi.home.worker)).toBeVisible();
+  await expect(greeting(page)).toBeVisible();
   await expect(heading(page, hi.home.admin)).toHaveCount(0);
 });

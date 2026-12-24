@@ -1,4 +1,4 @@
-import { randomBytes, randomInt } from "node:crypto";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 
 // Seeds the pilot's people through the real API, as the coordinator would.
 // Plain fetch, not the app. Everything is new on every call.
@@ -46,7 +46,7 @@ export async function seedPilot() {
   const admin = <T>(path: string, body: unknown) => api<T>("POST", path, body, token);
 
   const suffix = randomBytes(4).toString("hex").toUpperCase();
-  const trade = await admin<{ id: number; code: string }>("/api/v1/admin/trades", {
+  const trade = await admin<{ id: number; code: string; nameHi: string }>("/api/v1/admin/trades", {
     code: `E2E_${suffix}`,
     nameEn: "House wiring",
     nameHi: "घरेलू वायरिंग",
@@ -107,4 +107,38 @@ export async function seedPilot() {
       workerListingId: listing.id,
     },
   };
+}
+
+type Pilot = Awaited<ReturnType<typeof seedPilot>>;
+
+/** One submitted item with one photo, sent as the worker's phone would send it. */
+export async function submitEvidence({ worker, task }: Pilot, photo: Buffer) {
+  const token = await pinToken(worker);
+  const path = `/api/v1/evidence/${randomUUID()}`;
+  await api("PUT", path, { taskId: task.id, deviceCapturedAt: new Date().toISOString() }, token);
+  const mediaId = randomUUID();
+  const upload = await api<{ uploadUrl: string; method: string; headers: Record<string, string> }>(
+    "POST",
+    `${path}/media-uploads`,
+    { mediaId, contentType: "image/jpeg", bytes: photo.length },
+    token,
+  );
+  const stored = await fetch(upload.uploadUrl, {
+    method: upload.method,
+    headers: upload.headers,
+    body: new Uint8Array(photo),
+  });
+  if (!stored.ok) throw new Error(`Photo upload answered ${stored.status}`);
+  await api("POST", `${path}/submit`, undefined, token);
+  return path.split("/").pop()!;
+}
+
+/** A mentor's verdict on one item. */
+export async function assess(
+  mentor: Person,
+  evidenceId: string,
+  verdict: { decision: "APPROVED" | "REJECTED" | "NEEDS_MORE"; rating?: number; comment?: string },
+) {
+  const token = await pinToken(mentor);
+  await api("POST", `/api/v1/evidence/${evidenceId}/assessments`, { confidence: 4, ...verdict }, token);
 }

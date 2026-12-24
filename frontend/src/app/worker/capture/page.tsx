@@ -28,6 +28,9 @@ function Capture() {
   const [catalogue, setCatalogue] = useState<TaskCatalogue | null>();
   const [attempt, setAttempt] = useState(0);
 
+  // Fetched while there is a network, so that saving without one still lands there.
+  useEffect(() => router.prefetch("/worker/"), [router]);
+
   useEffect(() => {
     let current = true;
     loadTaskCatalogue(api).then((loaded) => {

@@ -1,0 +1,118 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { useEffect, useState } from "react";
+import { isUnsent, type OutboxItem } from "@/lib/outbox/outbox";
+import { useServices } from "@/lib/services";
+
+const RETRY_MS = 30_000;
+
+/**
+ * The owner's queue, and what keeps it moving: it is sent when this mounts, as
+ * soon as the network returns, and every 30 s while something is waiting.
+ * items is undefined until it has been read.
+ */
+export function useOutbox(ownerUserId: number) {
+  const { outbox } = useServices();
+  const [items, setItems] = useState<OutboxItem[]>();
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const pending = items?.some(isUnsent) ?? false;
+
+  useEffect(() => {
+    let mounted = true;
+    const read = () => {
+      setActiveId(outbox.activeId);
+      outbox.list(ownerUserId).then(
+        (list) => mounted && setItems(list),
+        (e) => console.warn("Could not read the outbox", e),
+      );
+    };
+    const unsubscribe = outbox.subscribe(read);
+    read();
+    outbox.drain(ownerUserId).catch((e) => console.warn("Sending stopped", e));
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
+  }, [outbox, ownerUserId]);
+
+  useEffect(() => {
+    if (!pending) return;
+    const drain = () => outbox.drain(ownerUserId).catch((e) => console.warn("Sending stopped", e));
+    const online = () => {
+      outbox
+        .wakeNetworkWaiting(ownerUserId)
+        .catch((e) => console.warn("Could not wake the outbox", e))
+        .then(drain);
+    };
+    window.addEventListener("online", online);
+    const timer = setInterval(drain, RETRY_MS);
+    return () => {
+      window.removeEventListener("online", online);
+      clearInterval(timer);
+    };
+  }, [outbox, ownerUserId, pending]);
+
+  return { items, activeId };
+}
+
+type Props = {
+  items: OutboxItem[];
+  activeId: string | null;
+  taskName: (taskId: number) => string;
+};
+
+/** What is still on this phone: waiting, being sent, or refused. */
+export function OutboxStatus({ items, activeId, taskName }: Props) {
+  const t = useTranslations("outbox");
+  const { outbox } = useServices();
+  const unsent = items.filter(isUnsent);
+  const sending = unsent.filter((item) => item.id === activeId).length;
+  const waiting = unsent.length - sending;
+  const failed = items.filter((item) => item.stage === "FAILED");
+
+  function discard(id: string) {
+    if (!window.confirm(t("discardConfirm"))) return;
+    outbox.discard(id).catch((e) => console.warn("Could not delete the item", e));
+  }
+
+  return (
+    <section aria-labelledby="outbox-title">
+      <h2 id="outbox-title">{t("title")}</h2>
+      {waiting > 0 && (
+        <p>
+          <span aria-hidden="true">⏳</span> {t("pending", { count: waiting })}
+        </p>
+      )}
+      {sending > 0 && (
+        <p>
+          <span aria-hidden="true">📤</span> {t("sending", { count: sending })}
+        </p>
+      )}
+      {unsent.length === 0 && failed.length === 0 && (
+        <p>
+          <span aria-hidden="true">✅</span> {t("allSent")}
+        </p>
+      )}
+      {failed.length > 0 && (
+        <>
+          <p role="alert">
+            <span aria-hidden="true">⚠️</span> {t("failed", { count: failed.length })}
+          </p>
+          <ul className="rows">
+            {failed.map((item) => (
+              <li key={item.id}>
+                <strong>{taskName(item.taskId)}</strong>
+                {/* Never lastError itself: it is English, and meant for us. */}
+                <p>{t(`errors.${item.lastErrorCode ?? "generic"}`)}</p>
+                <button type="button" onClick={() => discard(item.id)}>
+                  <span aria-hidden="true">🗑️</span> {t("discard")}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}

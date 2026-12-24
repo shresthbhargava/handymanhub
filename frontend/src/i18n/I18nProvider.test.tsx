@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useTranslations } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { I18nProvider, useLocale } from "./I18nProvider";
+import { applyPreferredLanguage, I18nProvider, useLocale } from "./I18nProvider";
 
 function Probe() {
   const t = useTranslations("login");
@@ -85,5 +85,22 @@ describe("I18nProvider", () => {
     fireEvent.click(button());
     expect(button().textContent).toBe("लॉग इन करें");
     expect(localStorage.getItem("hunarsetu.locale")).toBe("hi");
+  });
+
+  it("appliesThePreferredLanguageOnlyUntilTheUserToggles", () => {
+    renderProbe();
+    act(() => applyPreferredLanguage("fr"));
+    expect(button().textContent).toBe("लॉग इन करें");
+
+    act(() => applyPreferredLanguage("en"));
+    expect(button().textContent).toBe("Log in");
+    // Not a choice of the user's: another worker's preference may replace it.
+    expect(localStorage.getItem("hunarsetu.locale")).toBeNull();
+    act(() => applyPreferredLanguage("hi"));
+    expect(button().textContent).toBe("लॉग इन करें");
+
+    fireEvent.click(button());
+    act(() => applyPreferredLanguage("hi"));
+    expect(button().textContent).toBe("Log in");
   });
 });

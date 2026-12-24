@@ -160,7 +160,7 @@ test("savingWorksWithNoNetwork", async ({ page }) => {
   await startCapture(page);
 
   // Cut the page off from the API and storage, but not from its own files.
-  // Requests are held, not failed: nothing retries a failed send yet.
+  // Requests are held, not failed, so the send finishes when they are let go.
   let reconnect = () => {};
   const reconnected = new Promise<void>((resolve) => (reconnect = resolve));
   for (const url of ["http://localhost:8081/**", "http://127.0.0.1:9000/**"]) {
