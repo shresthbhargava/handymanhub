@@ -16,7 +16,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 // The demo profile runs on H2 in MySQL mode, so the migrations must run there too,
 // and Hibernate must accept the schema they produce.
-@TestPropertySource(properties = {"spring.flyway.enabled=true", "spring.jpa.hibernate.ddl-auto=validate"})
+// Own database: the other integration tests share handymanhub_test, and their
+// cached contexts keep it open with Hibernate-built tables, which Flyway would
+// then trip over depending on which test class ran first.
+@TestPropertySource(properties = {
+        "spring.datasource.url=jdbc:h2:mem:flyway_migrations_test;MODE=MySQL",
+        "spring.flyway.enabled=true",
+        "spring.jpa.hibernate.ddl-auto=validate"})
 class FlywayOnH2IntegrationTest extends AbstractIntegrationTest {
 
     @Autowired Flyway flyway;
