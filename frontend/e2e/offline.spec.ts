@@ -30,16 +30,22 @@ async function logIn(page: Page) {
 
 /** Waits until the app shell is on the phone and the service worker answers for this page. */
 async function appSaved(page: Page) {
+  // The worker's state rather than a yes or no, so that a timeout says how far it got.
   await expect
     .poll(
       () =>
         page.evaluate(async () => {
           const registration = await navigator.serviceWorker.getRegistration();
-          return registration?.active?.state === "activated" && navigator.serviceWorker.controller !== null;
+          return {
+            installing: registration?.installing?.state ?? null,
+            waiting: registration?.waiting?.state ?? null,
+            active: registration?.active?.state ?? null,
+            controlled: navigator.serviceWorker.controller !== null,
+          };
         }),
       { timeout: 20_000 },
     )
-    .toBe(true);
+    .toMatchObject({ active: "activated", controlled: true });
 }
 
 async function captureOnePhoto(page: Page) {
@@ -134,4 +140,34 @@ test("appShellOpensOfflineOnAColdStart", async ({ page, context }) => {
   await cold.goto("/no-such-page/");
   await expect(cold).toHaveURL("/login/");
   await expect(loginTitle(cold)).toBeVisible();
+});
+
+// A page asked for before the worker took over, which arrives after it has: the
+// worker's clients.claim() at activation passes such a page by.
+test("aPageThatArrivesWhileTheAppIsBeingSavedIsServedOfflineToo", async ({ page, context }) => {
+  const late = await context.newPage();
+  let asked!: () => void;
+  const lateAsked = new Promise<void>((resolve) => (asked = resolve));
+  let deliver!: () => void;
+  const delivered = new Promise<void>((resolve) => (deliver = resolve));
+  await late.route("**/login/", async (route) => {
+    if (route.request().isNavigationRequest()) {
+      asked();
+      await delivered;
+    }
+    await route.continue();
+  });
+  const lateLoaded = late.goto("/login/");
+  await lateAsked;
+
+  // Meanwhile another page installs the worker, which activates and takes over.
+  await page.goto("/login/");
+  await appSaved(page);
+  deliver();
+  await lateLoaded;
+  await expect(loginTitle(late)).toBeVisible();
+
+  await appSaved(late);
+  await context.setOffline(true);
+  expect(await late.evaluate(async () => (await fetch("/manifest.webmanifest")).ok)).toBe(true);
 });

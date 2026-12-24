@@ -42,6 +42,13 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(takeOver());
 });
 
+// clients.claim() above passes by a page that was asked for before this worker
+// was active but arrived after the claim: nothing would ever answer for it.
+// Such a page asks to be taken over once it has loaded (ServiceWorker.tsx).
+self.addEventListener("message", (event) => {
+  if (event.data === "claim") event.waitUntil(self.clients.claim());
+});
+
 /** The saved copy, whatever query or headers this request has. */
 async function saved(path) {
   const cache = await caches.open(CACHE);
