@@ -101,6 +101,15 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/contractors/*/verify").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/**").hasRole("ADMIN")
 
+                        // Anyone can self-register as a CUSTOMER, so "authenticated" is
+                        // not a permission. Catalogue writes are admin-only...
+                        .requestMatchers(HttpMethod.POST, "/api/v1/skills/**", "/api/v1/workers/**", "/api/v1/contractors/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/skills/**", "/api/v1/workers/**", "/api/v1/contractors/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/skills/**", "/api/v1/workers/**", "/api/v1/contractors/**").hasRole("ADMIN")
+                        // ...and the customers API exposes every customer's email, phone
+                        // and address. Customers get their own profile from /auth.
+                        .requestMatchers("/api/v1/customers/**").hasRole("ADMIN")
+
                         // Everything else (including /auth/logout, /dashboard, bookings, etc.)
                         .anyRequest().authenticated()
                 )
