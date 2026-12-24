@@ -50,14 +50,22 @@ public class AuditService {
                 clock.instant().truncatedTo(ChronoUnit.MICROS),
                 worker ? null : actor.userId(),
                 actor.role(),
-                worker ? pseudonym(actor.userId()) : null,
+                worker ? workerPseudonym(actor.userId()) : null,
                 action,
                 entityType,
                 entityId,
                 toJson(details)));
     }
 
-    private String pseudonym(Long userId) {
+    /**
+     * What stands in for a worker's id in the audit log. Callers that record a
+     * worker as the entity must pass this as entityId, never the raw id: one row
+     * holding both would identify all of that worker's rows.
+     */
+    public String workerPseudonym(Long userId) {
+        if (userId == null) {
+            throw new IllegalArgumentException("A worker pseudonym needs a user id");
+        }
         try {
             Mac mac = Mac.getInstance(HMAC);
             mac.init(pseudonymKey);

@@ -80,6 +80,16 @@ class AuditServiceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void workerPseudonymMatchesTheStoredActorPseudonym() {
+        String entityId = UUID.randomUUID().toString();
+
+        audit.record(new AuditActor(11L, "WORKER"), "CONSENT_GIVEN", "evidence", entityId, Map.of());
+
+        assertEquals(onlyRow("evidence", entityId).getActorPseudonym(), audit.workerPseudonym(11L));
+        assertThrows(IllegalArgumentException.class, () -> audit.workerPseudonym(null));
+    }
+
+    @Test
     void systemActorHasNoUser() {
         String entityId = UUID.randomUUID().toString();
 

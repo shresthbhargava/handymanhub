@@ -102,8 +102,12 @@ public class PinLoginService {
         userRepository.incrementFailedLogins(user.getId());
         Instant until = now.plus(LOCK_DURATION);
         if (userRepository.lockIfFailedLoginsReach(user.getId(), MAX_FAILURES, until) == 1) {
+            // A worker's raw id must not sit next to their pseudonym in the audit log.
+            String entityId = user.getRole() == User.Role.WORKER
+                    ? auditService.workerPseudonym(user.getId())
+                    : String.valueOf(user.getId());
             auditService.record(new AuditActor(user.getId(), user.getRole().name()),
-                    "LOGIN_LOCKED", "user", String.valueOf(user.getId()),
+                    "LOGIN_LOCKED", "user", entityId,
                     Map.of("lockedUntil", until.toString()));
         }
     }

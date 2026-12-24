@@ -3,6 +3,7 @@ package com.handymanhub.integration;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.handymanhub.AbstractIntegrationTest;
+import com.handymanhub.audit.AuditService;
 import com.handymanhub.audit.model.AuditEvent;
 import com.handymanhub.audit.repository.AuditEventRepository;
 import com.handymanhub.identity.User;
@@ -52,6 +53,7 @@ class PinLoginIntegrationTest extends AbstractIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired UserRepository users;
     @Autowired AuditEventRepository events;
+    @Autowired AuditService audit;
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired JwtService jwt;
     @Autowired MutableClock clock;
@@ -154,6 +156,27 @@ class PinLoginIntegrationTest extends AbstractIntegrationTest {
         JsonNode details = json.readTree(rows.get(0).getDetailsJson());
         assertEquals(1, details.size());
         assertEquals(start.plus(Duration.ofMinutes(15)).toString(), details.get("lockedUntil").asText());
+    }
+
+    // The audit table is INSERT-only, so a row pairing a worker's pseudonym with
+    // their id would identify all their rows, permanently.
+    @Test
+    void workerLockAuditNeverStoresTheRawId() throws Exception {
+        User worker = pinUser(User.Role.WORKER);
+        for (int i = 0; i < 5; i++) expectRejected(worker.getPhone(), WRONG_PIN);
+
+        String pseudonym = audit.workerPseudonym(worker.getId());
+        List<AuditEvent> rows = events.findByEntityTypeAndEntityIdOrderByIdAsc("user", pseudonym);
+        assertEquals(1, rows.size());
+        AuditEvent row = rows.get(0);
+        assertEquals("LOGIN_LOCKED", row.getAction());
+        assertNull(row.getActorUserId());
+        assertEquals(pseudonym, row.getActorPseudonym());
+        assertEquals(pseudonym, row.getEntityId());
+        assertEquals(Map.of("lockedUntil", start.plus(Duration.ofMinutes(15)).toString()),
+                json.readValue(row.getDetailsJson(), Map.class));
+        assertEquals(0, events.findByEntityTypeAndEntityIdOrderByIdAsc("user", String.valueOf(worker.getId()))
+                .stream().filter(e -> "WORKER".equals(e.getActorRole())).count());
     }
 
     @Test
@@ -260,7 +283,10 @@ class PinLoginIntegrationTest extends AbstractIntegrationTest {
     }
 
     private List<AuditEvent> lockEvents(User user) {
-        return events.findByEntityTypeAndEntityIdOrderByIdAsc("user", String.valueOf(user.getId()));
+        String entityId = user.getRole() == User.Role.WORKER
+                ? audit.workerPseudonym(user.getId())
+                : String.valueOf(user.getId());
+        return events.findByEntityTypeAndEntityIdOrderByIdAsc("user", entityId);
     }
 
     private User pinUser(User.Role role) {
