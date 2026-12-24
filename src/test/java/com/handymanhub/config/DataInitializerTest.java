@@ -66,4 +66,23 @@ class DataInitializerTest {
 
         verify(encoder, never()).encode("admin123");
     }
+
+    // With Flyway enabled, V7 already seeds skills/workers/customers but no users.
+    // Re-inserting them hit the unique key on skills.name and crashed startup.
+    @Test
+    void doesNotReseedTablesThatFlywayAlreadyPopulated() throws Exception {
+        when(userRepo.count()).thenReturn(0L);
+        when(skillRepo.count()).thenReturn(5L);
+        when(workerRepo.count()).thenReturn(3L);
+        when(customerRepo.count()).thenReturn(2L);
+        lenient().when(encoder.encode(any())).thenReturn("hashed");
+
+        new DataInitializer()
+                .seedData(userRepo, customerRepo, workerRepo, skillRepo, encoder, "", "")
+                .run();
+
+        verify(skillRepo, never()).save(any());
+        verify(workerRepo, never()).save(any());
+        verify(customerRepo, never()).save(any());
+    }
 }

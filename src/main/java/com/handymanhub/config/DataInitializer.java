@@ -50,41 +50,50 @@ public class DataInitializer {
             customerUser.setRole(User.Role.CUSTOMER);
             userRepo.save(customerUser);
 
-            Customer customer = new Customer();
-            customer.setName("Shresth");
-            customer.setEmail("shresthb@gmail.com");
-            customer.setPhone("9876501234");
-            customer.setPincode("462001");
-            customer.setAddress("123 Main Street, Bhopal");
-            customerRepo.save(customer);
-
-            String[][] skills = {
-                {"Plumbing", "Plumbing", "Pipe fitting, leakage repair, bathroom installations"},
-                {"Electrician", "Electrical", "Wiring, switchboard repair, appliance installation"},
-                {"Carpentry", "Civil", "Furniture repair, door/window fitting, woodwork"},
-                {"Painting", "Domestic", "Wall painting, waterproofing, interior design"}
-            };
-            for (String[] s : skills) {
-                Skill skill = new Skill();
-                skill.setName(s[0]);
-                skill.setCategory(s[1]);
-                skill.setDescription(s[2]);
-                skillRepo.save(skill);
+            // Each table is seeded only if it is empty. With Flyway enabled, V7 has
+            // already inserted skills, workers and customers (but no users), and
+            // re-inserting them used to crash startup on the unique skill name.
+            if (customerRepo.count() == 0) {
+                Customer customer = new Customer();
+                customer.setName("Shresth");
+                customer.setEmail("shresthb@gmail.com");
+                customer.setPhone("9876501234");
+                customer.setPincode("462001");
+                customer.setAddress("123 Main Street, Bhopal");
+                customerRepo.save(customer);
             }
 
-            String[][] workers = {
-                {"Ramu Kumar", "9876501234", "462001", "500"},
-                {"Suresh Yadav", "9876501235", "462001", "600"},
-                {"Amit Sharma", "9876501236", "462002", "450"}
-            };
-            for (String[] w : workers) {
-                Worker worker = new Worker();
-                worker.setName(w[0]);
-                worker.setPhone(w[1]);
-                worker.setPincode(w[2]);
-                worker.setDailyRate(new BigDecimal(w[3]));
-                worker.setAvailable(true);
-                workerRepo.save(worker);
+            if (skillRepo.count() == 0) {
+                String[][] skills = {
+                    {"Plumbing", "Plumbing", "Pipe fitting, leakage repair, bathroom installations"},
+                    {"Electrician", "Electrical", "Wiring, switchboard repair, appliance installation"},
+                    {"Carpentry", "Civil", "Furniture repair, door/window fitting, woodwork"},
+                    {"Painting", "Domestic", "Wall painting, waterproofing, interior design"}
+                };
+                for (String[] s : skills) {
+                    Skill skill = new Skill();
+                    skill.setName(s[0]);
+                    skill.setCategory(s[1]);
+                    skill.setDescription(s[2]);
+                    skillRepo.save(skill);
+                }
+            }
+
+            if (workerRepo.count() == 0) {
+                String[][] workers = {
+                    {"Ramu Kumar", "9876501234", "462001", "500"},
+                    {"Suresh Yadav", "9876501235", "462001", "600"},
+                    {"Amit Sharma", "9876501236", "462002", "450"}
+                };
+                for (String[] w : workers) {
+                    Worker worker = new Worker();
+                    worker.setName(w[0]);
+                    worker.setPhone(w[1]);
+                    worker.setPincode(w[2]);
+                    worker.setDailyRate(new BigDecimal(w[3]));
+                    worker.setAvailable(true);
+                    workerRepo.save(worker);
+                }
             }
         };
     }
