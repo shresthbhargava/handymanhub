@@ -31,7 +31,7 @@ public class PinLoginService {
 
     private static final Logger log = LoggerFactory.getLogger(PinLoginService.class);
 
-    private static final Set<User.Role> PIN_ROLES =
+    static final Set<User.Role> PIN_ROLES =
             Set.of(User.Role.WORKER, User.Role.MENTOR, User.Role.ASSESSOR);
     private static final int MAX_FAILURES = 5;
     private static final Duration LOCK_DURATION = Duration.ofMinutes(15);

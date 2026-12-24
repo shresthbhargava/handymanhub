@@ -1,5 +1,6 @@
 package com.handymanhub.identity.service;
 
+import com.handymanhub.shared.InvalidCredentialsException;
 import com.handymanhub.shared.ResourceNotFoundException;
 import com.handymanhub.identity.model.RefreshToken;
 import com.handymanhub.identity.User;
@@ -132,6 +133,13 @@ public class RefreshTokenService {
         log.info("Refresh token revoked for user id={}", token.getUser().getId());
     }
 
+    /** Ends every session the user has, e.g. when their phone is lost. */
+    @Transactional
+    public void revokeAllFor(Long userId) {
+        refreshTokenRepository.revokeAllByUserId(userId);
+        log.info("All refresh tokens revoked for user id={}", userId);
+    }
+
     // ── VERIFY (public) ─────────────────────────────────────────
     // Called by AuthService BEFORE rotation — it needs the User object
     // to generate a new access token. Rotation deletes the old token,
@@ -154,7 +162,7 @@ public class RefreshTokenService {
 
         // 2. Check if it was revoked (user logged out, or we detected fraud)
         if (token.isRevoked()) {
-            throw new IllegalArgumentException("Refresh token has been revoked");
+            throw new InvalidCredentialsException("Refresh token has been revoked");
         }
 
         // 3. Check if it expired

@@ -105,7 +105,8 @@ public class AuthController {
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "New tokens issued"),
-            @ApiResponse(responseCode = "400", description = "Invalid, expired, or revoked refresh token")
+            @ApiResponse(responseCode = "400", description = "Invalid or expired refresh token"),
+            @ApiResponse(responseCode = "401", description = "Revoked refresh token")
     })
     @PostMapping("/refresh")
     public ResponseEntity<AuthResponseDto> refresh(

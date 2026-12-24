@@ -40,4 +40,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("UPDATE User u SET u.failedLogins = 0 "
             + "WHERE u.id = :id AND (u.lockedUntil IS NULL OR u.lockedUntil <= :now)")
     int resetFailedLoginsUnlessLocked(@Param("id") Long id, @Param("now") Instant now);
+
+    @Modifying
+    @Query("UPDATE User u SET u.pinHash = :pinHash, u.failedLogins = 0, u.lockedUntil = NULL "
+            + "WHERE u.id = :id")
+    void resetPin(@Param("id") Long id, @Param("pinHash") String pinHash);
 }
