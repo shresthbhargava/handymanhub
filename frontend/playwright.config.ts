@@ -19,7 +19,11 @@ export default defineConfig({
   webServer: {
     command: "npm run build && npx --yes serve@14 out -l 3000",
     url: "http://localhost:3000",
-    env: { NEXT_PUBLIC_API_BASE_URL: "http://localhost:8081" },
+    env: {
+      NEXT_PUBLIC_API_BASE_URL: "http://localhost:8081",
+      // moto: where the presigned photo URLs point.
+      NEXT_PUBLIC_MEDIA_ORIGIN: "http://127.0.0.1:9000",
+    },
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,
   },
