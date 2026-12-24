@@ -77,10 +77,14 @@ describe("exports", () => {
     expect(revoke).toHaveBeenCalledWith("blob:test/1");
   });
 
-  it("a503MeansTheExportIsNotConfigured", () => {
+  it("onlyTheServersMissingKeyAnswerMeansNotConfigured", () => {
     expect(exportProblem(new ApiError(503, { message: "PILOT_EXPORT_KEY is not configured" }))).toBe(
       "exportNotConfigured",
     );
+    // Another 503 (a gateway, a restart) is not about the key.
+    expect(exportProblem(new ApiError(503, { message: "Could not delete media; retry" }))).toBe("exportUnavailable");
+    expect(exportProblem(new ApiError(503, "<html>Service Unavailable</html>"))).toBe("exportUnavailable");
+    expect(exportProblem(new ApiError(503, null))).toBe("exportUnavailable");
     expect(exportProblem(new ApiError(403, null))).toBe("forbidden");
     expect(exportProblem(new TypeError("Failed to fetch"))).toBe("network");
     expect(exportProblem(new ApiError(500, null))).toBe("network");

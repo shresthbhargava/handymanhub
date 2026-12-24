@@ -292,6 +292,7 @@
     "downloading": "Preparing the file…",
     "downloaded": "Downloaded {file}.",
     "exportNotConfigured": "Export is not set up on the server. Ask whoever runs it to set PILOT_EXPORT_KEY.",
+    "exportUnavailable": "The server could not make the file just now. Try again in a few minutes.",
     "forWorker": "Worker: {name}",
     "noWorkerChosen": "No worker chosen. Open this from the workers list.",
     "noScores": "There is no work to explain yet.",

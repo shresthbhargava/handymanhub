@@ -4,7 +4,8 @@ import { problemsFrom, type Problem } from "./onboarding";
 
 /** The server allows an id that is text or a whole number, and compares them as text. */
 export type RubricId = string | number;
-export type RubricRow = { id: RubricId; textEn: string; textHi: string };
+/** Any other keys an item was given through the API are carried through untouched. */
+export type RubricRow = { id: RubricId; textEn: string; textHi: string; [other: string]: unknown };
 /** The rows being edited, and the number the next new id gets. */
 export type RubricDraft = { rows: RubricRow[]; next: number };
 
@@ -19,7 +20,7 @@ export function readRubric(rubricJson: string | null): RubricRow[] {
     if (!Array.isArray(items)) return [];
     return items
       .filter((item) => usableId(item?.id))
-      .map((item) => ({ id: item.id, textEn: text(item.textEn), textHi: text(item.textHi) }));
+      .map((item) => ({ ...item, id: item.id, textEn: text(item.textEn), textHi: text(item.textHi) }));
   } catch {
     return [];
   }
@@ -68,9 +69,9 @@ export function rubricProblems(rows: RubricRow[]): Problem[] {
   return problems;
 }
 
-/** The rows as the server stores them. */
+/** The rows as the server stores them, with any keys the editor doesn't know. */
 export function rubricJsonOf(rows: RubricRow[]): string {
-  return JSON.stringify(rows.map(({ id, textEn, textHi }) => ({ id, textEn: textEn.trim(), textHi: textHi.trim() })));
+  return JSON.stringify(rows.map((row) => ({ ...row, textEn: row.textEn.trim(), textHi: row.textHi.trim() })));
 }
 
 /** False when the rows say what they said at the start, however they were edited in between. */

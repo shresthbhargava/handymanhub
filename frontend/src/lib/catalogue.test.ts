@@ -99,6 +99,22 @@ describe("rubricJsonOf and rubricChanged", () => {
     ]);
   });
 
+  it("keepsKeysItDoesNotKnowThroughAnEditedSave", () => {
+    // Written through the API: the editor shows only the texts, but must not drop the rest.
+    const json = '[{"id":"r1","weight":2,"textEn":"a","textHi":"अ","nos":{"pc":"PC1"}},{"id":"r2","textEn":"b","textHi":"ब"}]';
+    let draft = startRubric(json);
+    draft = updateRow(draft, 0, { textEn: "a, done well" });
+    draft = moveRow(addRow(draft), 2, -1);
+    draft = updateRow(updateRow(draft, 1, { textEn: "c" }), 1, { textHi: "स" });
+    expect(JSON.parse(rubricJsonOf(draft.rows))).toEqual([
+      { id: "r1", weight: 2, textEn: "a, done well", textHi: "अ", nos: { pc: "PC1" } },
+      { id: "r3", textEn: "c", textHi: "स" },
+      { id: "r2", textEn: "b", textHi: "ब" },
+    ]);
+    // Unedited, it reads as no change.
+    expect(rubricChanged(readRubric(json), startRubric(json).rows)).toBe(false);
+  });
+
   it("aChangeUndoneIsNoChange", () => {
     const initial = readRubric(JSON.stringify(RUBRIC));
     let draft = startRubric(JSON.stringify(RUBRIC));

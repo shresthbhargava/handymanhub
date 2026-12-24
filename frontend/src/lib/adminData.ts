@@ -52,9 +52,18 @@ export function saveBlob(blob: Blob, fileName: string): void {
   }
 }
 
-/** What to say about a failed export: a 503 is a deployment without PILOT_EXPORT_KEY. */
-export function exportProblem(e: unknown): "exportNotConfigured" | Problem {
-  if (e instanceof ApiError && e.status === 503) return "exportNotConfigured";
+/** The server's answer when PILOT_EXPORT_KEY is unset (Pseudonymiser.requireKey). */
+const NOT_CONFIGURED = /^PILOT_EXPORT_KEY is not configured/;
+
+/**
+ * What to say about a failed export. Only the server's own missing-key answer
+ * means "not set up"; any other 503 (a gateway, a restart) may pass.
+ */
+export function exportProblem(e: unknown): "exportNotConfigured" | "exportUnavailable" | Problem {
+  if (e instanceof ApiError && e.status === 503) {
+    const message = (e.body as { message?: unknown } | null)?.message;
+    return typeof message === "string" && NOT_CONFIGURED.test(message) ? "exportNotConfigured" : "exportUnavailable";
+  }
   return problemsFrom(e)[0];
 }
 

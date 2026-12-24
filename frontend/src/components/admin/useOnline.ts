@@ -26,7 +26,20 @@ export function useOnline<T>(userId: number, path: string) {
     };
   }, [api, userId, path, attempt]);
 
-  const setData = useCallback((data: T | null) => setLoaded({ path, data }), [path]);
+  /**
+   * A value, or an update of the latest data (not the data a render saw), so that
+   * two answers applied one after the other both stay. An update with nothing
+   * loaded for this path changes nothing.
+   */
+  const setData = useCallback(
+    (next: T | null | ((now: T) => T)) =>
+      setLoaded((shown) => {
+        if (typeof next !== "function") return { path, data: next };
+        if (shown?.path !== path || shown.data === null) return shown;
+        return { path, data: (next as (now: T) => T)(shown.data) };
+      }),
+    [path],
+  );
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   return { data: loaded?.path === path ? loaded.data : undefined, setData, reload };
 }

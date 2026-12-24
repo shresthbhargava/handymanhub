@@ -61,4 +61,30 @@ describe("useOnline", () => {
     await waitFor(() => expect(result.current.data).toBeNull());
     expect(request).toHaveBeenLastCalledWith("GET", "/a", undefined, { asUser: 7, timeoutMs: 30_000 });
   });
+
+  it("updatersApplyToTheLatestDataSoNoAnswerOverwritesAnother", async () => {
+    request.mockResolvedValueOnce([{ id: 1, name: "old" }]);
+    const { result } = renderHook(() => useOnline<{ id: number; name: string }[]>(7, "/a"));
+    await waitFor(() => expect(result.current.data).toHaveLength(1));
+    // Two saves answered one after the other, each with the setData of the same render.
+    const { setData } = result.current;
+    act(() => {
+      setData((now) => now.map((each) => (each.id === 1 ? { ...each, name: "edited" } : each)));
+      setData((now) => [...now, { id: 2, name: "added" }]);
+    });
+    expect(result.current.data).toEqual([
+      { id: 1, name: "edited" },
+      { id: 2, name: "added" },
+    ]);
+  });
+
+  it("anUpdaterForAnotherPathOrNoDataChangesNothing", async () => {
+    const pending = deferred<string[]>();
+    request.mockReturnValueOnce(pending.promise);
+    const { result } = renderHook(() => useOnline<string[]>(7, "/a"));
+    act(() => result.current.setData((now) => [...now, "x"]));
+    expect(result.current.data).toBeUndefined();
+    await act(async () => pending.resolve(["a"]));
+    expect(result.current.data).toEqual(["a"]);
+  });
 });

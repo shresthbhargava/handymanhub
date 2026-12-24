@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useRef, useState, type FormEvent } from "react";
+import { createContext, useContext, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AdminScreen } from "@/components/admin/AdminScreen";
 import { Alerts, Input, only, Select } from "@/components/admin/fields";
 import { LoadFailed } from "@/components/admin/LoadFailed";
@@ -42,13 +42,58 @@ function useName() {
   return (thing: Named) => (locale === "hi" ? thing.nameHi : thing.nameEn);
 }
 
+/**
+ * One save at a time on the whole page. While one is out, every other save
+ * control is disabled, and a tap that gets past them is refused here: two
+ * answers arriving in either order could otherwise leave old values showing.
+ */
+type Saving = { sending: boolean; claim: () => boolean; release: () => void };
+const SavingContext = createContext<Saving | null>(null);
+
+function SavingProvider({ children }: { children: ReactNode }) {
+  const [sending, setSending] = useState(false);
+  // State lags a double tap; this doesn't.
+  const claimed = useRef(false);
+  const saving = useMemo<Saving>(
+    () => ({
+      sending,
+      claim: () => {
+        if (claimed.current) return false;
+        claimed.current = true;
+        setSending(true);
+        return true;
+      },
+      release: () => {
+        claimed.current = false;
+        setSending(false);
+      },
+    }),
+    [sending],
+  );
+  return <SavingContext.Provider value={saving}>{children}</SavingContext.Provider>;
+}
+
+function useSaving(): Saving {
+  const saving = useContext(SavingContext);
+  if (!saving) throw new Error("useSaving needs a SavingProvider");
+  return saving;
+}
+
 function Catalogue({ userId }: { userId: number }) {
+  return (
+    <SavingProvider>
+      <Trades userId={userId} />
+    </SavingProvider>
+  );
+}
+
+function Trades({ userId }: { userId: number }) {
   const t = useTranslations("admin");
   const tCommon = useTranslations("common");
   const trades = useOnline<TradeResponse[]>(userId, "/api/v1/trades");
   const [tradeId, setTradeId] = useState("");
   // Changing trade while a task is being saved would lose its answer.
-  const [sending, setSending] = useState(false);
+  const { sending } = useSaving();
 
   if (trades.data === null) return <LoadFailed retry={trades.reload} />;
   if (!trades.data) return <p role="status">{tCommon("loading")}</p>;
@@ -66,11 +111,12 @@ function Catalogue({ userId }: { userId: number }) {
         </fieldset>
       )}
       {/* Keyed: nothing typed for one trade's tasks is left for another's. */}
-      {trade && <Tasks key={trade.id} userId={userId} trade={trade} onSending={setSending} />}
+      {trade && <Tasks key={trade.id} userId={userId} trade={trade} />}
       <TradeForm
         userId={userId}
         onCreated={(created) => {
-          trades.setData([...list, created]);
+          // Applied to the latest list, not the one this render saw.
+          trades.setData((now) => [...now, created]);
           setTradeId(String(created.id));
         }}
       />
@@ -78,7 +124,7 @@ function Catalogue({ userId }: { userId: number }) {
   );
 }
 
-function Tasks({ userId, trade, onSending }: { userId: number; trade: TradeResponse; onSending: (on: boolean) => void }) {
+function Tasks({ userId, trade }: { userId: number; trade: TradeResponse }) {
   const t = useTranslations("admin");
   const tCommon = useTranslations("common");
   const name = useName();
@@ -87,16 +133,11 @@ function Tasks({ userId, trade, onSending }: { userId: number; trade: TradeRespo
   // Kept untranslated, so that it follows a change of language.
   const [done, setDone] = useState<Done | null>(null);
   const [created, setCreated] = useState(0);
-  const [sending, setSending] = useState(false);
+  const { sending } = useSaving();
 
   if (tasks.data === null) return <LoadFailed retry={tasks.reload} />;
   if (!tasks.data) return <p role="status">{tCommon("loading")}</p>;
   const list = tasks.data;
-
-  const sendingChanged = (on: boolean) => {
-    setSending(on);
-    onSending(on);
-  };
 
   return (
     <section>
@@ -126,9 +167,8 @@ function Tasks({ userId, trade, onSending }: { userId: number; trade: TradeRespo
                 userId={userId}
                 tradeCode={trade.code}
                 task={task}
-                onSending={sendingChanged}
                 onSaved={(saved) => {
-                  tasks.setData(list.map((each) => (each.id === saved.id ? saved : each)));
+                  tasks.setData((now) => now.map((each) => (each.id === saved.id ? saved : each)));
                   setEditing(null);
                   setDone({ key: "saved", what: saved });
                 }}
@@ -155,9 +195,8 @@ function Tasks({ userId, trade, onSending }: { userId: number; trade: TradeRespo
         key={created}
         userId={userId}
         tradeCode={trade.code}
-        onSending={sendingChanged}
         onSaved={(saved) => {
-          tasks.setData([...list, saved]);
+          tasks.setData((now) => [...now, saved]);
           setCreated((n) => n + 1);
           setDone({ key: "added", what: saved });
         }}
@@ -166,30 +205,30 @@ function Tasks({ userId, trade, onSending }: { userId: number; trade: TradeRespo
   );
 }
 
-/** A send that a double tap can't start twice. */
-function useSend(userId: number, onSending: (on: boolean) => void) {
+/**
+ * A save, if no other is out on the page: null when refused. sending is this
+ * form's own; locked is true while any save on the page is out.
+ */
+function useSend(userId: number) {
   const { api } = useServices();
+  const saving = useSaving();
   const [sending, setSending] = useState(false);
-  const busy = useRef(false);
 
-  async function send<T>(method: string, path: string, body: unknown): Promise<T | Problem[]> {
-    if (busy.current) return [];
-    busy.current = true;
+  async function send<T>(method: string, path: string, body: unknown): Promise<T | Problem[] | null> {
+    if (!saving.claim()) return null;
     setSending(true);
-    onSending(true);
     try {
       return await api.request<T>(method, path, body, { asUser: userId, timeoutMs: 30_000 });
     } catch (e) {
       console.warn(`Could not ${method} ${path}`, e);
       return catalogueProblemsFrom(e);
     } finally {
-      busy.current = false;
       setSending(false);
-      onSending(false);
+      saving.release();
     }
   }
 
-  return { sending, send };
+  return { sending, locked: saving.sending, send };
 }
 
 const EMPTY_TASK: TaskFields = { code: "", nameEn: "", nameHi: "", difficulty: "", safetyCritical: false, nosCode: "" };
@@ -199,15 +238,14 @@ type TaskFormProps = {
   tradeCode: string;
   /** The task to edit; none to add one. */
   task?: TaskResponse;
-  onSending: (on: boolean) => void;
   onSaved: (task: TaskResponse) => void;
   onCancel?: () => void;
 };
 
-function TaskForm({ userId, tradeCode, task, onSending, onSaved, onCancel }: TaskFormProps) {
+function TaskForm({ userId, tradeCode, task, onSaved, onCancel }: TaskFormProps) {
   const t = useTranslations("admin");
   const creating = !task;
-  const { sending, send } = useSend(userId, onSending);
+  const { sending, locked, send } = useSend(userId);
   const [fields, setFields] = useState<TaskFields>(() =>
     task
       ? {
@@ -236,6 +274,7 @@ function TaskForm({ userId, tradeCode, task, onSending, onSaved, onCancel }: Tas
     const answer = task
       ? await send<TaskResponse>("PUT", `/api/v1/admin/tasks/${task.id}`, body)
       : await send<TaskResponse>("POST", `/api/v1/admin/trades/${encodeURIComponent(tradeCode)}/tasks`, body);
+    if (answer === null) return;
     if (Array.isArray(answer)) setProblems(answer);
     else onSaved(answer);
   }
@@ -245,72 +284,75 @@ function TaskForm({ userId, tradeCode, task, onSending, onSaved, onCancel }: Tas
 
   return (
     <form method="post" noValidate onSubmit={submit} className="task-form">
-      {creating && (
-        <Input
-          label={t("taskCode")}
-          value={fields.code}
-          maxLength={60}
-          autoCapitalize="characters"
-          onChange={(e) => set({ code: e.target.value.toUpperCase() })}
-          problems={only(problems, "code", "codeTaken")}
-        />
-      )}
-      <Input
-        label={t("nameEn")}
-        lang="en"
-        value={fields.nameEn}
-        maxLength={150}
-        onChange={(e) => set({ nameEn: e.target.value })}
-        problems={only(problems, "nameEn")}
-      />
-      <Input
-        label={t("nameHi")}
-        lang="hi"
-        value={fields.nameHi}
-        maxLength={150}
-        onChange={(e) => set({ nameHi: e.target.value })}
-        problems={only(problems, "nameHi")}
-      />
-      <Select
-        label={t("difficulty")}
-        value={fields.difficulty}
-        onChange={(difficulty) => set({ difficulty })}
-        problems={only(problems, "difficulty")}
-      >
-        <option value="">{t("problems.difficulty")}</option>
-        {[1, 2, 3, 4, 5].map((n) => (
-          <option key={n} value={n}>
-            {n}
-          </option>
-        ))}
-      </Select>
-      <div className="checklist">
-        <label>
-          <input
-            type="checkbox"
-            checked={fields.safetyCritical}
-            onChange={(e) => set({ safetyCritical: e.target.checked })}
+      {/* Nothing can change while a save is out: the form closes on its answer. */}
+      <fieldset className="plain" disabled={locked}>
+        {creating && (
+          <Input
+            label={t("taskCode")}
+            value={fields.code}
+            maxLength={60}
+            autoCapitalize="characters"
+            onChange={(e) => set({ code: e.target.value.toUpperCase() })}
+            problems={only(problems, "code", "codeTaken")}
           />
-          {t("safetyCritical")}
-        </label>
-      </div>
-      <Input
-        label={t("nosCode")}
-        value={fields.nosCode}
-        maxLength={30}
-        onChange={(e) => set({ nosCode: e.target.value })}
-        problems={only(problems, "nosCode")}
-      />
-      <RubricEditor draft={rubric} onChange={setRubric} problems={only(problems, ...RUBRIC)} />
-      <Alerts problems={problems.filter((p) => !FIELDS.includes(p))} />
-      <button type="submit" className="primary" disabled={sending}>
-        <span aria-hidden="true">💾</span> {t(sending ? "saving" : creating ? "createTask" : "save")}
-      </button>
-      {onCancel && (
-        <button type="button" onClick={onCancel} disabled={sending}>
-          <span aria-hidden="true">✖️</span> {t("cancel")}
+        )}
+        <Input
+          label={t("nameEn")}
+          lang="en"
+          value={fields.nameEn}
+          maxLength={150}
+          onChange={(e) => set({ nameEn: e.target.value })}
+          problems={only(problems, "nameEn")}
+        />
+        <Input
+          label={t("nameHi")}
+          lang="hi"
+          value={fields.nameHi}
+          maxLength={150}
+          onChange={(e) => set({ nameHi: e.target.value })}
+          problems={only(problems, "nameHi")}
+        />
+        <Select
+          label={t("difficulty")}
+          value={fields.difficulty}
+          onChange={(difficulty) => set({ difficulty })}
+          problems={only(problems, "difficulty")}
+        >
+          <option value="">{t("problems.difficulty")}</option>
+          {[1, 2, 3, 4, 5].map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </Select>
+        <div className="checklist">
+          <label>
+            <input
+              type="checkbox"
+              checked={fields.safetyCritical}
+              onChange={(e) => set({ safetyCritical: e.target.checked })}
+            />
+            {t("safetyCritical")}
+          </label>
+        </div>
+        <Input
+          label={t("nosCode")}
+          value={fields.nosCode}
+          maxLength={30}
+          onChange={(e) => set({ nosCode: e.target.value })}
+          problems={only(problems, "nosCode")}
+        />
+        <RubricEditor draft={rubric} onChange={setRubric} problems={only(problems, ...RUBRIC)} />
+        <Alerts problems={problems.filter((p) => !FIELDS.includes(p))} />
+        <button type="submit" className="primary">
+          <span aria-hidden="true">💾</span> {t(sending ? "saving" : creating ? "createTask" : "save")}
         </button>
-      )}
+        {onCancel && (
+          <button type="button" onClick={onCancel}>
+            <span aria-hidden="true">✖️</span> {t("cancel")}
+          </button>
+        )}
+      </fieldset>
     </form>
   );
 }
@@ -372,7 +414,7 @@ const EMPTY_TRADE: TradeFields = { code: "", nameEn: "", nameHi: "" };
 function TradeForm({ userId, onCreated }: { userId: number; onCreated: (trade: TradeResponse) => void }) {
   const t = useTranslations("admin");
   const name = useName();
-  const { sending, send } = useSend(userId, () => {});
+  const { sending, locked, send } = useSend(userId);
   const [fields, setFields] = useState(EMPTY_TRADE);
   const [problems, setProblems] = useState<Problem[]>([]);
   const [added, setAdded] = useState<Named | null>(null);
@@ -386,6 +428,7 @@ function TradeForm({ userId, onCreated }: { userId: number; onCreated: (trade: T
     if (found.length > 0) return;
     const body = { code: fields.code, nameEn: fields.nameEn.trim(), nameHi: fields.nameHi.trim() };
     const answer = await send<TradeResponse>("POST", "/api/v1/admin/trades", body);
+    if (answer === null) return;
     if (Array.isArray(answer)) return setProblems(answer);
     setFields(EMPTY_TRADE);
     setAdded(answer);
@@ -402,34 +445,36 @@ function TradeForm({ userId, onCreated }: { userId: number; onCreated: (trade: T
         </p>
       )}
       <form method="post" noValidate onSubmit={submit}>
-        <Input
-          label={t("tradeCode")}
-          value={fields.code}
-          maxLength={40}
-          autoCapitalize="characters"
-          onChange={(e) => set({ code: e.target.value.toUpperCase() })}
-          problems={only(problems, "code", "codeTaken")}
-        />
-        <Input
-          label={t("nameEn")}
-          lang="en"
-          value={fields.nameEn}
-          maxLength={100}
-          onChange={(e) => set({ nameEn: e.target.value })}
-          problems={only(problems, "nameEn")}
-        />
-        <Input
-          label={t("nameHi")}
-          lang="hi"
-          value={fields.nameHi}
-          maxLength={100}
-          onChange={(e) => set({ nameHi: e.target.value })}
-          problems={only(problems, "nameHi")}
-        />
-        <Alerts problems={problems.filter((p) => !FIELDS.includes(p))} />
-        <button type="submit" className="primary" disabled={sending}>
-          <span aria-hidden="true">➕</span> {t(sending ? "saving" : "createTrade")}
-        </button>
+        <fieldset className="plain" disabled={locked}>
+          <Input
+            label={t("tradeCode")}
+            value={fields.code}
+            maxLength={40}
+            autoCapitalize="characters"
+            onChange={(e) => set({ code: e.target.value.toUpperCase() })}
+            problems={only(problems, "code", "codeTaken")}
+          />
+          <Input
+            label={t("nameEn")}
+            lang="en"
+            value={fields.nameEn}
+            maxLength={100}
+            onChange={(e) => set({ nameEn: e.target.value })}
+            problems={only(problems, "nameEn")}
+          />
+          <Input
+            label={t("nameHi")}
+            lang="hi"
+            value={fields.nameHi}
+            maxLength={100}
+            onChange={(e) => set({ nameHi: e.target.value })}
+            problems={only(problems, "nameHi")}
+          />
+          <Alerts problems={problems.filter((p) => !FIELDS.includes(p))} />
+          <button type="submit" className="primary">
+            <span aria-hidden="true">➕</span> {t(sending ? "saving" : "createTrade")}
+          </button>
+        </fieldset>
       </form>
     </section>
   );

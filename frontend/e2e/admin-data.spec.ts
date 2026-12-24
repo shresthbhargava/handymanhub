@@ -240,6 +240,71 @@ test("editingNameKeepsTheRubric", async ({ page }) => {
   expect(sent).toHaveLength(1);
 });
 
+test("aSaveInFlightLocksEveryOtherSave", async ({ page }) => {
+  // Another task in the trade, so that there is another edit button to try.
+  const suffix = randomBytes(4).toString("hex").toUpperCase();
+  await api(
+    "POST",
+    `/api/v1/admin/trades/${pilot.trade.code}/tasks`,
+    { code: `E2E_OTHER_${suffix}`, nameEn: "Fit a switch", nameHi: `स्विच लगाना ${suffix}`, difficulty: 2, safetyCritical: false },
+    await adminToken(),
+  );
+  // The edit's answer waits until let go.
+  let letGo!: () => void;
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  await page.route(`**/api/v1/admin/tasks/${pilot.task.id}`, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const posts: string[] = [];
+  page.on("request", (r) => r.method() === "POST" && r.url().includes("/api/v1/admin/") && posts.push(r.url()));
+
+  const row = await openTask(page, pilot.task.nameHi);
+  await row.getByLabel(t.difficulty, { exact: true }).selectOption("5");
+  await row.getByRole("button", { name: t.save }).click();
+  await expect(row.getByRole("button", { name: t.saving })).toBeDisabled();
+
+  // While it is out, nothing else on the page can be saved or changed.
+  const r1 = rubricRow(row, "r1");
+  for (const control of [
+    r1.getByLabel(t.textEn),
+    r1.getByRole("button", { name: t.removeItem }),
+    row.getByRole("button", { name: t.addItem }),
+    row.getByRole("button", { name: t.cancel }),
+    row.getByLabel(t.nameEn, { exact: true }),
+    page.getByRole("listitem").filter({ hasText: `स्विच लगाना ${suffix}` }).getByRole("button", { name: t.editTask }),
+    page.getByLabel(t.taskCode, { exact: true }),
+    button(page, t.createTask),
+    page.getByLabel(t.tradeCode, { exact: true }),
+    button(page, t.createTrade),
+    page.getByLabel(t.trade, { exact: true }),
+  ]) {
+    await expect(control).toBeDisabled();
+  }
+
+  letGo();
+  await expect(page.getByText(fill(t.saved, pilot.task.nameHi))).toBeVisible();
+  await expect(row.getByText(fill(t.difficultyValue, "5"))).toBeVisible();
+
+  // Then a task added: the list keeps the edit as well as the new task.
+  const form = page.locator("form").filter({ has: page.getByLabel(t.taskCode, { exact: true }) });
+  const nameHi = `मीटर लगाना ${suffix}`;
+  await form.getByLabel(t.taskCode, { exact: true }).fill(`E2E_NEW_${suffix}`);
+  await form.getByLabel(t.nameEn, { exact: true }).fill("Fit a meter");
+  await form.getByLabel(t.nameHi, { exact: true }).fill(nameHi);
+  await form.getByLabel(t.difficulty, { exact: true }).selectOption("2");
+  await form.getByRole("button", { name: t.addItem }).click();
+  await rubricRow(form, "r1").getByLabel(t.textEn).fill("Sealed");
+  await rubricRow(form, "r1").getByLabel(t.textHi).fill("सील लगी");
+  await button(page, t.createTask).click();
+  await expect(page.getByText(fill(t.added, nameHi))).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: nameHi })).toHaveCount(1);
+  await expect(row.getByText(fill(t.difficultyValue, "5"))).toBeVisible();
+  await row.getByRole("button", { name: t.editTask }).click();
+  await expect(row.getByLabel(t.difficulty, { exact: true })).toHaveValue("5");
+  expect(posts.filter((url) => url.endsWith("/tasks"))).toHaveLength(1);
+});
+
 const COMPETENCY_HEADER =
   "worker_pid,trade_code,task_code,difficulty,safety_critical,task_score,n_eff,counted_evidence,practical_test_score,practical_test_date";
 const RATINGS_HEADER =
@@ -261,13 +326,15 @@ test("exportDownloadsBothCsvs", async ({ page }) => {
     [t.downloadCompetency, "competency", COMPETENCY_HEADER],
     [t.downloadRatings, "ratings", RATINGS_HEADER],
   ]) {
+    // Read on either side of the click: a run that crosses midnight may name the file either day.
+    const before = today();
     const asked = page.waitForRequest((r) => r.url().endsWith(`/api/v1/pilot/export/${name}.csv`));
     const download = page.waitForEvent("download");
     await button(page, label).click();
     // Fetched with the token, not opened as a link the browser would send without it.
     expect((await asked).headers().authorization).toMatch(/^Bearer /);
     const file = await download;
-    expect(file.suggestedFilename()).toBe(`hunarsetu-${name}-${today()}.csv`);
+    expect([before, today()].map((day) => `hunarsetu-${name}-${day}.csv`)).toContain(file.suggestedFilename());
     const text = readFileSync((await file.path())!, "utf8");
     expect(text.split("\r\n")[0]).toBe(header);
     expect(text.split("\r\n").length).toBeGreaterThan(2);

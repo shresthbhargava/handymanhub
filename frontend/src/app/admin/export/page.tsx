@@ -65,7 +65,9 @@ function Export({ userId }: { userId: number }) {
       {outcome && "problem" in outcome && (
         <p role="alert">
           <span aria-hidden="true">⚠️</span>{" "}
-          {outcome.problem === "exportNotConfigured" ? t(outcome.problem) : t(`problems.${outcome.problem}`)}
+          {outcome.problem === "exportNotConfigured" || outcome.problem === "exportUnavailable"
+            ? t(outcome.problem)
+            : t(`problems.${outcome.problem}`)}
         </p>
       )}
     </>
