@@ -215,18 +215,20 @@ export class Outbox {
    */
   private async step(item: OutboxItem, signedIn: () => Promise<boolean>): Promise<boolean> {
     const path = `/api/v1/evidence/${item.id}`;
+    // The client refuses to send with anyone else's token.
+    const asOwner = { asUser: item.ownerUserId };
 
     if (item.stage === "DRAFT_PENDING") {
       if (!(await signedIn())) return false;
       const { workerProfileId, taskId, deviceCapturedAt, note } = item;
-      await this.api.request("PUT", path, { workerProfileId, taskId, deviceCapturedAt, note });
+      await this.api.request("PUT", path, { workerProfileId, taskId, deviceCapturedAt, note }, asOwner);
       await this.advance(item.id, "PHOTOS_PENDING");
       return true;
     }
 
     if (item.stage === "SUBMIT_PENDING") {
       if (!(await signedIn())) return false;
-      await this.api.request("POST", `${path}/submit`);
+      await this.api.request("POST", `${path}/submit`, undefined, asOwner);
       await this.advance(item.id, "DONE");
       return true;
     }
@@ -244,11 +246,8 @@ export class Outbox {
     }
     if (!(await signedIn())) return false;
     // Reserving again gives a fresh URL: the last one may have expired.
-    const upload = await this.api.request<MediaUploadDto>("POST", `${path}/media-uploads`, {
-      mediaId: photo.mediaId,
-      contentType: "image/jpeg",
-      bytes: photo.bytes,
-    });
+    const reservation = { mediaId: photo.mediaId, contentType: "image/jpeg", bytes: photo.bytes };
+    const upload = await this.api.request<MediaUploadDto>("POST", `${path}/media-uploads`, reservation, asOwner);
     if (!(await signedIn())) return false;
     const response = await this.putBytes(upload.uploadUrl, stored.blob, upload.headers, upload.method);
     // Not an ApiError: storage's 403 means an expired URL, not a refusal by the API.

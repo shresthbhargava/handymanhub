@@ -1,9 +1,10 @@
 import "fake-indexeddb/auto";
 import { deleteDB } from "idb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ApiClient } from "../api/client";
+import { ApiClient } from "../api/client";
 import { ApiError } from "../api/errors";
 import { openDb } from "../db";
+import { SessionStore, setAccessToken } from "../session/session";
 import { Outbox, type OutboxItem, type Stage } from "./outbox";
 
 const ASHA = 7;
@@ -120,6 +121,7 @@ beforeEach(async () => {
   server = fakeServer();
   clock = START;
   user = ASHA;
+  setAccessToken(null);
 });
 
 afterEach(() => {
@@ -491,5 +493,41 @@ describe("Outbox", () => {
     await outbox.drain(ASHA);
 
     expect((await only(outbox)).stage).toBe("DONE");
+  });
+
+  it("otherTabsTokenNeverSendsThisOwnersEvidence", async () => {
+    const sent: string[] = [];
+    const tokens: Record<string, [string, number]> = { "pin-login": ["asha", ASHA], refresh: ["bela", BELA] };
+    const fetchImpl = (async (url: string, init: RequestInit) => {
+      const auth = /\/auth\/(.+)$/.exec(url)?.[1];
+      if (auth) {
+        const [token, userId] = tokens[auth];
+        return Response.json({ token, userId, refreshToken: `r-${token}`, role: "WORKER", name: token });
+      }
+      sent.push(new Headers(init.headers).get("Authorization")!);
+      const reserve = url.endsWith("/media-uploads");
+      return Response.json(reserve ? { uploadUrl: "http://storage.test/p", method: "PUT", headers: {} } : {});
+    }) as typeof fetch;
+    const session = new SessionStore();
+    const api = new ApiClient("http://api.test", session, fetchImpl);
+    const put = async () => new Response(null);
+    // This tab holds Asha's access token.
+    await api.pinLogin("9000000000", "1234");
+
+    // The user changes between the outbox's check and the send.
+    const racing = new Outbox(openDb, api, now, put, async () => BELA);
+    await capture(racing, { ownerUserId: BELA, photos: [jpeg(10)] });
+    await racing.drain(BELA);
+
+    expect(sent).toEqual([]);
+    expect(await only(racing, BELA)).toMatchObject({ stage: "DRAFT_PENDING", attempts: 0 });
+
+    // Another tab has logged Asha out and Bela in.
+    await session.save({ userId: BELA, role: "WORKER", name: "Bela", refreshToken: "r-old" });
+    const outbox = new Outbox(openDb, api, now, put);
+    await outbox.drain(BELA);
+
+    expect(sent).toEqual(["Bearer bela", "Bearer bela", "Bearer bela"]);
+    expect((await only(outbox, BELA)).stage).toBe("DONE");
   });
 });

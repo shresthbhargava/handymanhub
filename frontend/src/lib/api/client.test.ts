@@ -391,6 +391,75 @@ describe("refresh", () => {
   );
 });
 
+describe("asUser", () => {
+  const bela: Session = { userId: 8, role: "WORKER", name: "Bela", refreshToken: "r9" };
+  /** Logs Asha (7) in with a1; refreshing Bela's r9 gives a10. */
+  const twoUsers: Handler = (call) => {
+    if (call.path === "/api/v1/auth/pin-login") return json(200, authResponse(1));
+    if (call.path === REFRESH) return json(200, authResponse(10, 8));
+    return json(200, { ok: true });
+  };
+  const sent = (calls: Call[]) => calls.slice(1).map((c) => [c.path, c.headers.get("Authorization")]);
+
+  it("asUserMismatchNeverSendsWithTheOtherUsersToken", async () => {
+    const { client, calls, lost } = setup(twoUsers);
+    await client.pinLogin("9000000000", "1234");
+
+    const error = await failure(client.request("PUT", "/x", {}, { asUser: 8 }));
+
+    expect(error.status).toBe(401);
+    expect(classify(error)).toBe("auth");
+    expect(sent(calls)).toEqual([]);
+    expect(lost).not.toHaveBeenCalled();
+    expect(getAccessToken()).toBe("a1");
+  });
+
+  it("asUserRefreshesFromThatUsersStoredSessionInsteadOfTheHeldToken", async () => {
+    const { client, session, calls } = setup(twoUsers);
+    await client.pinLogin("9000000000", "1234");
+    await session.save(bela); // another tab
+
+    await client.request("PUT", "/x", {}, { asUser: 8 });
+    await client.request("PUT", "/y", {}, { asUser: 8 });
+
+    expect(sent(calls)).toEqual([
+      [REFRESH, null],
+      ["/x", "Bearer a10"],
+      ["/y", "Bearer a10"],
+    ]);
+  });
+
+  it("asUserSendsTheHeldTokenWhenItIsThatUsers", async () => {
+    const { client, session, calls } = setup(twoUsers);
+    await client.pinLogin("9000000000", "1234");
+    await session.save(bela);
+
+    await client.request("PUT", "/x", {}, { asUser: 7 });
+
+    expect(sent(calls)).toEqual([["/x", "Bearer a1"]]);
+  });
+
+  it("asUserIsNotReplayedOnceTheStoredSessionIsSomeoneElses", async () => {
+    const reply = deferred<Response>();
+    const started = deferred<void>();
+    const { client, session, calls, lost } = setup((call) => {
+      if (call.path !== "/x") return twoUsers(call);
+      started.resolve();
+      return reply.promise;
+    });
+    await client.pinLogin("9000000000", "1234");
+
+    const request = failure(client.request("PUT", "/x", {}, { asUser: 7 }));
+    await started.promise;
+    await session.save(bela);
+    reply.resolve(json(401, {}));
+
+    expect((await request).status).toBe(401);
+    expect(sent(calls)).toEqual([["/x", "Bearer a1"]]);
+    expect(lost).not.toHaveBeenCalled();
+  });
+});
+
 describe("login and logout", () => {
   it("refreshTokenIsStoredInIndexedDbNotLocalStorage", async () => {
     const { client, session, calls } = setup(() => json(200, authResponse(1)));

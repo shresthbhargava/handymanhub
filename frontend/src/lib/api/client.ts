@@ -1,4 +1,9 @@
-import { getAccessToken, setAccessToken, type SessionStore } from "../session/session";
+import {
+  getAccessToken,
+  getAccessTokenUserId,
+  setAccessToken,
+  type SessionStore,
+} from "../session/session";
 import { ApiError } from "./errors";
 import type { AuthResponse } from "./types";
 
@@ -7,6 +12,8 @@ export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://loca
 export type RequestOptions = {
   /** false for public calls: no Authorization header and no token refresh. */
   auth?: boolean;
+  /** Send only with this user's token, whoever else this phone has since logged in. */
+  asUser?: number;
   headers?: Record<string, string>;
 };
 
@@ -38,6 +45,7 @@ export class ApiClient {
   async request<T>(method: string, path: string, body?: unknown, opts: RequestOptions = {}): Promise<T> {
     const send = (token: string | null) => this.send(method, path, body, token, opts.headers);
     if (opts.auth === false) return read<T>(await send(null));
+    if (opts.asUser !== undefined) return this.requestAs<T>(opts.asUser, send);
 
     const owner = (await this.session.load())?.userId;
     const used = getAccessToken();
@@ -50,6 +58,25 @@ export class ApiClient {
     // Never replay one user's request as another, e.g. on a shared phone.
     if ((await this.session.load())?.userId !== owner) throw new ApiError(401, null);
     return read<T>(await send(getAccessToken()));
+  }
+
+  private async requestAs<T>(userId: number, send: (token: string) => Promise<Response>): Promise<T> {
+    // Read together with no await before the send, so the owner can't change in between.
+    const held = () => (getAccessTokenUserId() === userId ? getAccessToken() : null);
+    const used = held();
+    if (used) {
+      const response = await send(used);
+      if (response.status !== 401) return read<T>(response);
+    }
+    // Renew only if nobody has since, and only from this user's own stored session.
+    // Refusing is not a lost session, so no listener is told.
+    if (held() === used) {
+      if ((await this.session.load())?.userId !== userId) throw new ApiError(401, null);
+      await this.refresh();
+    }
+    const token = held();
+    if (!token) throw new ApiError(401, null);
+    return read<T>(await send(token));
   }
 
   pinLogin(phone: string, pin: string): Promise<AuthResponse> {
@@ -108,7 +135,7 @@ export class ApiClient {
   private async keep({ userId, role, name, refreshToken, token }: AuthResponse, era: number): Promise<void> {
     if (era !== this.era) return;
     await this.session.save({ userId, role, name, refreshToken });
-    if (era === this.era) setAccessToken(token);
+    if (era === this.era) setAccessToken(token, userId);
   }
 
   /** The shared refresh. A refresh left over from an earlier user is not joined. */

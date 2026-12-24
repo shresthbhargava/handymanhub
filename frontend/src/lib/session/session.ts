@@ -5,13 +5,21 @@ export type Session = { userId: number; role: Role; name: string; refreshToken: 
 
 // Memory only: never written to storage.
 let accessToken: string | null = null;
+// Whose it is. Another tab can change the stored session without changing this.
+let accessTokenUserId: number | null = null;
 
 export function getAccessToken(): string | null {
   return accessToken;
 }
 
-export function setAccessToken(token: string | null): void {
+export function getAccessTokenUserId(): number | null {
+  return accessTokenUserId;
+}
+
+/** A token set without its user is never sent for a request made `asUser`. */
+export function setAccessToken(token: string | null, userId: number | null = null): void {
   accessToken = token;
+  accessTokenUserId = token === null ? null : userId;
 }
 
 /** The signed-in user, kept in IndexedDB so the app can resume after a restart. */
