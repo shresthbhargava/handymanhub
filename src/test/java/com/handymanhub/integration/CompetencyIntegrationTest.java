@@ -211,7 +211,8 @@ class CompetencyIntegrationTest extends AbstractIntegrationTest {
         TestWorker worker = fixtures.worker(null);
         approved(worker, task, 5, 5);
 
-        for (String token : List.of(fixtures.assessor().token(), fixtures.customer().token())) {
+        // Mentors too: the terms carry other raters' mean rating (spec 5.2 blindness).
+        for (String token : List.of(fixtures.assessor().token(), fixtures.customer().token(), mentor.token())) {
             // An unknown listing too: the role is refused before anything is looked up.
             for (String url : List.of(competencyUrl(worker.workerListingId()), competencyUrl(Long.MAX_VALUE), CARD)) {
                 mvc.perform(get(url).header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
@@ -225,7 +226,7 @@ class CompetencyIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void otherWorkerAndOtherTradeMentorAre403() throws Exception {
+    void otherWorkerAndMentorsOfAnyTradeAre403() throws Exception {
         TestWorker worker = fixtures.worker(null);
         approved(worker, task, 5, 5);
         String url = competencyUrl(worker.workerListingId());
@@ -236,26 +237,25 @@ class CompetencyIntegrationTest extends AbstractIntegrationTest {
         TaskRef otherTask = fixtures.task(otherTrade.tradeId(), 3, false);
         flows.draft(worker.token(), null, otherTask.taskId(), DEVICE_TIME);
 
-        for (String token : List.of(other.token(), otherMentor.token())) {
+        // Same trade, never assigned: still refused.
+        TestStaff colleague = fixtures.mentor(trade.tradeId());
+
+        for (String token : List.of(other.token(), otherMentor.token(), colleague.token())) {
             mvc.perform(get(url).header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
             assertEquals(HttpStatus.FORBIDDEN, exchange(token, url).getStatusCode());
         }
     }
 
     @Test
-    void sameTradeMentorAndAdminCanRead() throws Exception {
+    void ownWorkerAndAdminCanRead() throws Exception {
         TestWorker worker = fixtures.worker(null);
         approved(worker, task, 5, 5);
         String url = competencyUrl(worker.workerListingId());
-        // Same trade is enough; this one was never assigned.
-        TestStaff colleague = fixtures.mentor(trade.tradeId());
         TestStaff admin = fixtures.admin();
 
-        for (String token : List.of(worker.token(), mentor.token(), colleague.token(), admin.token())) {
+        for (String token : List.of(worker.token(), admin.token())) {
             assertEquals(1, explanation(token, worker).get("trades").get(0).get("tasks").get(0).get("terms").size());
             assertEquals(HttpStatus.OK, exchange(token, url).getStatusCode());
-        }
-        for (String token : List.of(worker.token(), mentor.token(), admin.token())) {
             mvc.perform(get(competencyUrl(Long.MAX_VALUE)).header("Authorization", "Bearer " + token))
                     .andExpect(status().isNotFound());
         }

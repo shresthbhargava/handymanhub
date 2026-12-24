@@ -182,6 +182,24 @@ class CatalogueAdminIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void fractionalDifficultyIs400() throws Exception {
+        TradeRef trade = fixtures.trade();
+        TaskRef existing = fixtures.task(trade.tradeId(), 2, false);
+        String newCode = code();
+        Map<String, Object> create = task(newCode, 2, false);
+        create.put("difficulty", 4.9);
+        Map<String, Object> change = update(2, false);
+        change.put("difficulty", 4.9);
+
+        call(post(tasksOf(trade.code())), admin.token(), create).andExpect(status().isBadRequest());
+        call(put(TASKS + existing.taskId()), admin.token(), change).andExpect(status().isBadRequest());
+
+        assertEquals(2, catalogue.findTask(existing.taskId()).orElseThrow().difficulty());
+        // Nothing was written under the refused code, so it is still free.
+        call(post(tasksOf(trade.code())), admin.token(), task(newCode, 2, false)).andExpect(status().isCreated());
+    }
+
+    @Test
     void badCodesAndOverlongFieldsAre400() throws Exception {
         TradeRef trade = fixtures.trade();
         TaskRef existing = fixtures.task(trade.tradeId(), 2, false);

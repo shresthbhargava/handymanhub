@@ -449,7 +449,10 @@ class ConsentWithdrawalIntegrationTest extends AbstractIntegrationTest {
                 String.class, evidence.toString()));
         assertEquals(s.worker().phone(), userRow(s).get("phone"));
         assertNull(userRow(s).get("withdrawn_at"));
-        assertTrue(http.getForObject("/api/v1/workers/" + s.worker().workerListingId(), String.class)
+        // As the admin: no one else is shown a listing's phone.
+        assertTrue(mvc.perform(get("/api/v1/workers/" + s.worker().workerListingId())
+                        .header("Authorization", "Bearer " + s.admin().token()))
+                .andReturn().getResponse().getContentAsString()
                 .contains(s.worker().phone()));
         assertEquals(1, queueSize(s.second()));
         assertNotNull(store.fetch(key));

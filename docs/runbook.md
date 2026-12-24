@@ -6,7 +6,7 @@ For the person operating the pilot backend. All settings are environment variabl
 
 - Create the photo bucket, apply the database grant and pass the restore drill (below).
 - Onboard **at least two mentors per trade**, then the workers. A mentor never assesses their own capture, so with one mentor some items get no assessor.
-- Onboard a worker in two calls: `POST /api/v1/workers` (the listing), then `POST /api/v1/admin/workers` (login, consent, supervisor). Write down the `userId` and `workerProfileId` in the reply. The listing, with its name and phone number, is publicly readable.
+- Onboard a worker in two calls: `POST /api/v1/workers` (the listing), then `POST /api/v1/admin/workers` (login, consent, supervisor). Write down the `userId` and `workerProfileId` in the reply. The listing's name is publicly readable; its phone number is returned only to an admin. Create pilot listings **without a pincode**, which would be public.
 - Logins are limited to 5 requests per 15 minutes per IP address. Phones behind one Wi-Fi or hotspot share that limit; raise `RATE_LIMIT_MAX_REQUESTS` for a group session.
 
 ## Photo storage (Cloudflare R2)

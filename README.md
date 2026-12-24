@@ -144,7 +144,7 @@ A worker can never hold two overlapping bookings, even when requests arrive at t
 | GET | `/api/v1/assessments/queue` | Mentor; their own open assignments |
 | POST | `/api/v1/evidence/{id}/assessments` | Assigned mentor, never the capturer |
 | GET | `/api/v1/me/evidence` · `/me/skill-card` | Worker |
-| GET | `/api/v1/workers/{workerId}/competency` | That worker, a mentor of a trade they have evidence in, or admin |
+| GET | `/api/v1/workers/{workerId}/competency` | That worker or an admin; not mentors, who must not see other raters' ratings |
 | GET | `/api/v1/admin/assessment-backlog` | Admin |
 | POST | `/api/v1/pilot/practical-tests` | Assessor |
 | GET | `/api/v1/pilot/practical-tests?workerProfileId=` | Admin or assessor |
@@ -211,7 +211,7 @@ export AUDIT_PSEUDONYM_KEY=choose-a-value-and-keep-it
 ./mvnw test
 ```
 
-364 tests (unit and integration) run against in-memory H2; the 2 that talk to real object storage are skipped unless the `MEDIA_S3_*` variables are set. CI runs the same suite again on MySQL 8.4 with the real Flyway schema. To do that locally against a MySQL on port 3306:
+369 tests (unit and integration) run against in-memory H2; the 2 that talk to real object storage are skipped unless the `MEDIA_S3_*` variables are set. CI runs the same suite again on MySQL 8.4 with the real Flyway schema. To do that locally against a MySQL on port 3306:
 
 ```bash
 SPRING_DATASOURCE_URL='jdbc:mysql://127.0.0.1:3306/hh_test?useSSL=false&allowPublicKeyRetrieval=true' \
@@ -304,7 +304,8 @@ These are known and deliberate gaps, not hidden ones:
 - **The access token is still 24 h until the Phase 1B frontend refreshes tokens.** A PIN reset or consent withdrawal revokes refresh tokens, but an access token already issued works until it expires.
 - **The real R2 adapter is tested only when `MEDIA_S3_*` secrets are configured.** Without them CI checks its offline presigning, not real storage calls.
 - **A skill level needs about four assessed items in practice.** A level shows at `n_eff ≥ 3`, and `n_eff` reaches 3 only when three items weigh exactly the same; three real items give slightly less.
-- **Worker listings are public**, including pilot workers' names and phone numbers, until they withdraw.
+- **Worker listings are public**, including pilot workers' names, until they withdraw. Phone numbers are returned only to an admin (a listing's phone is that worker's login id). A pincode is public if the listing has one.
+- **Mentors cannot read a worker's competency** in Phase 1A: it would show them other raters' ratings.
 - **Unassigned evidence is not reassigned.** It happens when a trade has no eligible mentor; see the runbook.
 - **Workers can't act on bookings** through the API; an admin moves them through the lifecycle.
 - **Reviews are customer ratings**, separate from the mentor assessments behind the skill card.

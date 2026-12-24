@@ -332,6 +332,19 @@ class AssessmentIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void fractionalRatingOrConfidenceIs400() throws Exception {
+        TestStaff mentor = mentor();
+        UUID id = submit(fixtures.worker(null));
+
+        for (String field : List.of("rating", "confidence")) {
+            Map<String, Object> body = body("APPROVED", 3, null);
+            body.put(field, 4.9);
+            assess(mentor, id, body).andExpect(status().isBadRequest());
+        }
+        assertEquals(0, assessmentRows(id));
+    }
+
+    @Test
     void workerSeesTheOutcomeOnlyWhenAllRatersAreDone() throws Exception {
         TestStaff a = mentor();
         TestStaff b = mentor();

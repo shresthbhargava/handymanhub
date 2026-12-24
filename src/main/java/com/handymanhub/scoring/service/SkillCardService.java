@@ -2,7 +2,6 @@ package com.handymanhub.scoring.service;
 
 import com.handymanhub.catalogue.TaskInfo;
 import com.handymanhub.catalogue.TradeCatalogue;
-import com.handymanhub.identity.MentorRef;
 import com.handymanhub.identity.ProfileDirectory;
 import com.handymanhub.identity.User;
 import com.handymanhub.identity.WorkerRef;
@@ -41,8 +40,9 @@ public class SkillCardService {
 
     public SkillCardDto explanation(Long workerListingId, User actor) {
         // The role before any lookup, so a refused caller learns nothing about which listings exist.
+        // No mentors: each term carries the raters' mean, which would unblind a later rating.
         User.Role role = actor.getRole();
-        if (role != User.Role.WORKER && role != User.Role.MENTOR && role != User.Role.ADMIN) {
+        if (role != User.Role.WORKER && role != User.Role.ADMIN) {
             throw new AccessDeniedException("Not allowed to read competency");
         }
         WorkerRef worker = profiles.workerByListingId(workerListingId)
@@ -50,14 +50,7 @@ public class SkillCardService {
         if (role == User.Role.WORKER && !worker.userId().equals(actor.getId())) {
             throw new AccessDeniedException("Another worker's competency");
         }
-        List<TradeCompetency> trades = competency.forWorker(worker.workerProfileId());
-        if (role == User.Role.MENTOR) {
-            Long tradeId = profiles.mentorByUserId(actor.getId()).map(MentorRef::tradeId).orElse(null);
-            if (trades.stream().noneMatch(t -> t.tradeId().equals(tradeId))) {
-                throw new AccessDeniedException("No evidence from this worker in your trade");
-            }
-        }
-        return toDto(trades, true);
+        return toDto(competency.forWorker(worker.workerProfileId()), true);
     }
 
     private SkillCardDto toDto(List<TradeCompetency> trades, boolean withTerms) {

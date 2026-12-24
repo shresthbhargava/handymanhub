@@ -164,6 +164,17 @@ class BlindedPracticalTestsIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
+    // Jackson used to truncate 73.9 to 73, and -0.5 and 100.9 into range.
+    @Test
+    void fractionalScoreIs400() throws Exception {
+        for (double score : new double[] {73.9, -0.5, 100.9}) {
+            Map<String, Object> body = body(worker, task, 73, now);
+            body.put("score", score);
+            record(assessor.token(), body).andExpect(status().isBadRequest());
+        }
+        assertEquals(0, rows(worker));
+    }
+
     @Test
     void missingFieldsAndLongNotesAre400() throws Exception {
         for (String field : List.of("workerProfileId", "taskId", "score", "conductedAt")) {

@@ -106,14 +106,14 @@ public class ReviewService {
 
     @Transactional(readOnly = true)
     public Page<ReviewResponseDto> getByWorker(Long workerId, Pageable pageable) {
-        requireNotWithdrawn(workerId);
+        requireListed(workerId);
         return reviewRepository.findByWorkerId(workerId, pageable)
                 .map(this::toDto);
     }
 
     @Transactional(readOnly = true)
     public Double getAverageRating(Long workerId) {
-        requireNotWithdrawn(workerId);
+        requireListed(workerId);
         return reviewRepository.averageRatingByWorkerId(workerId);
     }
 
@@ -122,10 +122,11 @@ public class ReviewService {
         return reviewRepository.countByWorkerId(workerId);
     }
 
-    private void requireNotWithdrawn(Long workerId) {
-        if (workerRepository.existsByIdAndWithdrawnAtIsNotNull(workerId)) {
-            throw new ResourceNotFoundException("Worker", workerId);
-        }
+    // Unknown and withdrawn answer alike, so neither reveals that someone withdrew.
+    private void requireListed(Long workerId) {
+        workerRepository.findById(workerId)
+                .filter(worker -> worker.getWithdrawnAt() == null)
+                .orElseThrow(() -> new ResourceNotFoundException("Worker", workerId));
     }
 
     // ── DTO mapping ─────────────────────────────────────────────
