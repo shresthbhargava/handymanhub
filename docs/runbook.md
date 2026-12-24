@@ -54,6 +54,13 @@ To restore: stop the app; create an empty database; `mysql <db> < backup.sql`; a
 
 **Restore drill, before onboarding:** restore the latest backup into a scratch database, start an app against it with `MEDIA_STORE=memory` (so it cannot touch real photos), log in as admin, compare `SELECT COUNT(*)` for `users`, `evidence`, `assessments` and `audit_events` with the source, then drop the scratch database. Note the date and how long it took.
 
+## Access and browser settings
+
+| Variable | Default | What it does |
+|---|---|---|
+| `APP_CORS_ALLOWED_ORIGINS` | `http://localhost:3000` | Web origins that may call the API from a browser, comma-separated and exact (scheme, host and port; no path). Set it to the frontend's origin, or the browser refuses every call. To use Swagger UI behind a TLS proxy, add the API's own origin too. |
+| `JWT_EXPIRATION` | `900000` | Access token lifetime in milliseconds (15 minutes). A value already set on the host overrides the default, so remove an old `86400000`. |
+
 ## Rotating secrets
 
 | Secret | Effect |
@@ -67,7 +74,7 @@ To restore: stop the app; create an empty database; `mysql <db> < backup.sql`; a
 
 `POST /api/v1/admin/users/{userId}/pin` with `{"pin":"<6 digits>"}`. It sets the PIN, clears a lockout (5 wrong PINs lock for 15 minutes) and revokes the user's refresh tokens. To find a `userId`: `SELECT id, role FROM users WHERE phone = '<phone>';`.
 
-An access token already on the lost phone **keeps working until it expires** (`JWT_EXPIRATION`, 24 hours by default). Reset the PIN at once, then treat the account as exposed for that long. The only way to cut it off sooner is to rotate `JWT_SECRET`, which affects everyone. Never reset the PIN of a withdrawn account.
+An access token already on the lost phone **keeps working until it expires** (`JWT_EXPIRATION`, 15 minutes by default). Reset the PIN at once, then treat the account as exposed for that long. The only way to cut it off sooner is to rotate `JWT_SECRET`, which affects everyone. Never reset the PIN of a withdrawn account.
 
 ## Consent withdrawal
 
@@ -75,7 +82,7 @@ An access token already on the lost phone **keeps working until it expires** (`J
 2. `POST /api/v1/admin/workers/{workerProfileId}/consent-withdrawal` (204). To find the id: `SELECT wp.id FROM worker_profiles wp JOIN users u ON u.id = wp.user_id WHERE u.phone = '<phone>';` (do this first; the phone is erased).
 3. It removes their name, phone and PIN, hides their listing, revokes refresh tokens, withdraws their evidence and deletes its photos, cancels open assignments, and blanks assessment comments, rubric scores, practical-test notes and review comments. District, decisions, ratings and test scores remain, without a name.
 4. A **500 or 503 is safe to retry**: repeat the same call until it answers 204. Some photos may already be gone.
-5. Their access token works until it expires (as above), but new evidence is refused.
+5. Their access token is refused at once.
 6. After 10 minutes, repeat the call once more: it deletes any photo uploaded through a still-live upload URL.
 7. Add it to the withdrawal list kept for restores. Older backups and downloaded CSV exports still hold their data.
 

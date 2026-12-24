@@ -185,16 +185,16 @@ class ConsentWithdrawalIntegrationTest extends AbstractIntegrationTest {
         UUID draft = draft(s);
         withdraw(s).andExpect(status().isNoContent());
 
-        // The worker's access token is still alive until it expires.
+        // The token the worker already holds is refused at once; a mentor's still
+        // works, but not for this worker.
         put(s.worker().token(), null, s.task().taskId(), UUID.randomUUID())
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("Worker has no active consent"));
+                .andExpect(status().isUnauthorized());
         put(s.mentor().token(), s.worker().workerProfileId(), s.task().taskId(), UUID.randomUUID())
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.message").value("Worker has no active consent"));
         mvc.perform(post("/api/v1/evidence/" + draft + "/submit")
                         .header("Authorization", "Bearer " + s.worker().token()))
-                .andExpect(status().isConflict());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

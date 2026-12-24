@@ -56,7 +56,7 @@ Controller → Service → Repository → MySQL
 
 **Authentication**
 - `POST /auth/register` always creates a `CUSTOMER`. There is no public path to `ADMIN`.
-- Access token: HS256 JWT, 24 h by default (`JWT_EXPIRATION`).
+- Access token: HS256 JWT, 15 minutes by default (`JWT_EXPIRATION`). Consent withdrawal refuses it at once.
 - Refresh token: random value, stored only as a SHA-256 hash, 7 days, **rotated on every use** and revocable on logout.
 - `JWT_SECRET` is required. The app refuses to start without a hex key of at least 256 bits; there is no fallback.
 - Workers, mentors and assessors log in with phone and a 6-digit PIN. Five wrong PINs lock the account for 15 minutes. The coordinator creates these accounts.
@@ -67,6 +67,8 @@ Controller → Service → Repository → MySQL
 | Variable | Needed | What it does |
 |---|---|---|
 | `JWT_SECRET` | Required | Signs access tokens. |
+| `JWT_EXPIRATION` | Optional | Access token lifetime in milliseconds. Defaults to `900000` (15 minutes). |
+| `APP_CORS_ALLOWED_ORIGINS` | For a web frontend | Comma-separated exact origins that may call the API from a browser. Defaults to `http://localhost:3000`. |
 | `AUDIT_PSEUDONYM_KEY` | Required | Keys the pseudonym that stands in for a worker's id in the audit log; the app refuses to start without it. Keep it stable. |
 | `PILOT_EXPORT_KEY` | For the research export | Keys the export's pseudonyms. Without it the export answers 503 and everything else works. Generate with `openssl rand -hex 32` and keep it for the whole study: changing it changes every pseudonym. |
 | `MEDIA_STORE` (`media.store`) | Optional | `memory` (default; photos are lost on restart) or `s3`. The `railway` profile sets `s3`; the `prod` demo keeps `memory`. |
@@ -301,7 +303,7 @@ These are known and deliberate gaps, not hidden ones:
 - **Login ↔ customer link is by email**, not a foreign key. Worker logins are linked by foreign key.
 - **Contractor bookings are not checked for overlaps**; only individual workers are.
 - **The rate limiter is in-memory**, so it is per instance. Running several instances needs a shared store (e.g. Redis + Bucket4j).
-- **The access token is still 24 h until the Phase 1B frontend refreshes tokens.** A PIN reset or consent withdrawal revokes refresh tokens, but an access token already issued works until it expires.
+- **Access tokens last 15 minutes.** Consent withdrawal is effective immediately. A PIN reset revokes refresh tokens, but an access token already issued works until it expires.
 - **The real R2 adapter is tested only when `MEDIA_S3_*` secrets are configured.** Without them CI checks its offline presigning, not real storage calls.
 - **A skill level needs about four assessed items in practice.** A level shows at `n_eff ≥ 3`, and `n_eff` reaches 3 only when three items weigh exactly the same; three real items give slightly less.
 - **Worker listings are public**, including pilot workers' names, until they withdraw. Phone numbers are returned only to an admin (a listing's phone is that worker's login id). A pincode is public if the listing has one.

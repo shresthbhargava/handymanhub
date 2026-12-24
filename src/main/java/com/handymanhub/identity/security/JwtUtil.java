@@ -54,13 +54,15 @@ public class JwtUtil implements JwtService  {
     }
 
     public String generateToken(User user) {
+        // One clock reading, so exp - iat is exactly the configured lifetime.
+        long now = System.currentTimeMillis();
         return Jwts.builder()
                 .subject(String.valueOf(user.getId()))
                 .claim("role", user.getRole().name())
                 .claim("name", user.getName())
                 .claim("userId", user.getId())
-                .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + expiration))
+                .issuedAt(new Date(now))
+                .expiration(new Date(now + expiration))
                 .signWith(secretKey)
                 .compact();
     }

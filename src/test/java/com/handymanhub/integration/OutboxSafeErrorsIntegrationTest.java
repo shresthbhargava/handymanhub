@@ -7,6 +7,7 @@ import com.handymanhub.pilot.service.ConsentWithdrawalService;
 import com.handymanhub.support.PilotFixtures;
 import com.handymanhub.support.PilotFixtures.TaskRef;
 import com.handymanhub.support.PilotFixtures.TestWorker;
+import com.handymanhub.support.PilotFixtures.TradeRef;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -112,14 +113,20 @@ class OutboxSafeErrorsIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
+    // The withdrawn worker's own token is refused outright, so the retry that
+    // still reaches the item is a mentor's, for a capture they assisted.
     @Test
     void retryOfAWithdrawnItemSaysWithdrawn() throws Exception {
+        TradeRef trade = fixtures.trade();
+        task = fixtures.task(trade.tradeId(), 3, false);
+        String mentor = fixtures.mentor(trade.tradeId()).token();
         UUID id = UUID.randomUUID();
         Map<String, Object> body = body("2026-01-01T10:00:00Z");
-        send(id, body).andExpect(status().isCreated());
+        body.put("workerProfileId", worker.workerProfileId());
+        send(mentor, id, body).andExpect(status().isCreated());
         withdrawals.withdraw(users.findById(fixtures.admin().userId()).orElseThrow(), worker.workerProfileId());
 
-        send(id, body)
+        send(mentor, id, body)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("Evidence was withdrawn"));
     }
@@ -133,8 +140,12 @@ class OutboxSafeErrorsIntegrationTest extends AbstractIntegrationTest {
     }
 
     private ResultActions send(UUID id, Map<String, Object> body) throws Exception {
+        return send(worker.token(), id, body);
+    }
+
+    private ResultActions send(String token, UUID id, Map<String, Object> body) throws Exception {
         return mvc.perform(put("/api/v1/evidence/" + id)
-                .header("Authorization", "Bearer " + worker.token())
+                .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(body)));
     }
