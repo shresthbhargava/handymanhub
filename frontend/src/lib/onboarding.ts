@@ -29,7 +29,6 @@ export function savePendingListing(listingId: number): void {
 
 export function clearPendingListing(): void {
   try {
-    if (typeof sessionStorage === "undefined") return;
     sessionStorage.removeItem(PENDING_LISTING_KEY);
   } catch (e) {
     console.warn("Could not forget the listing", e);

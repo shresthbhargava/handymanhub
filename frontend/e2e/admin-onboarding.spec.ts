@@ -290,17 +290,30 @@ test("anUnreadableUnfinishedListingBlocksSubmitUntilRetried", async ({ page }) =
   expect(await listingsNamed(worker.name)).toEqual([expect.objectContaining({ phone: corrected.phone })]);
 });
 
-test("loggingOutForgetsTheUnfinishedListing", async ({ page }) => {
+// The retry still needs the listing after a new login; the banner is what keeps that safe.
+test("theUnfinishedListingIsStillThereAfterLoggingInAgain", async ({ page }) => {
+  const worker = { name: unique("Worker"), phone: pilot.mentors[0].phone, pin: digits(6) };
+  const sent = writes(page);
   await openOnboard(page);
-  await fillWorker(page, { name: unique("Worker"), phone: pilot.mentors[0].phone, pin: digits(6) });
+  await fillWorker(page, worker);
   await agreed(page).check();
   await button(page, t.createWorker).click();
   await expect(alert(page, t.problems.phoneTaken)).toBeVisible();
 
   await button(page, hi.common.logout).click();
-
   await expect(page).toHaveURL("/login/");
-  expect(await page.evaluate(() => sessionStorage.getItem("hunarsetu.pendingListing"))).toBeNull();
+  // The same tab, so the same sessionStorage.
+  await openOnboard(page);
+
+  await expect(page.getByText(fill(t.pendingListing, worker.name))).toBeVisible();
+  const corrected = { ...worker, phone: newPhone() };
+  await fillWorker(page, corrected);
+  await agreed(page).check();
+  await button(page, t.createWorker).click();
+
+  await expect(page.getByText(fill(t.created, worker.name))).toBeVisible();
+  expect(await listingsNamed(worker.name)).toEqual([expect.objectContaining({ phone: corrected.phone })]);
+  expect(sent().filter((call) => call === "POST /api/v1/workers")).toHaveLength(1);
 });
 
 test("consentMustBeTicked", async ({ page }) => {
