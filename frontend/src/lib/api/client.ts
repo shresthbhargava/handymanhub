@@ -34,6 +34,7 @@ export class ApiClient {
     const send = (token: string | null) => this.send(method, path, body, token, opts.headers);
     if (opts.auth === false) return read<T>(await send(null));
 
+    const owner = (await this.session.load())?.userId;
     const used = getAccessToken();
     if (used) {
       const response = await send(used);
@@ -41,6 +42,8 @@ export class ApiClient {
     }
     // If the token has changed since we sent it, someone else already renewed it.
     if (getAccessToken() === used) await this.refresh();
+    // Never replay one user's request as another, e.g. on a shared phone.
+    if ((await this.session.load())?.userId !== owner) throw new ApiError(401, null);
     return read<T>(await send(getAccessToken()));
   }
 
@@ -54,13 +57,15 @@ export class ApiClient {
 
   /** Always logs out on this phone; revoking on the server is best effort. */
   async logout(): Promise<void> {
-    // Let a running refresh finish, so that the token revoked is the newest one.
-    await this.refreshing?.catch(() => {});
+    // Revoking needs an access token, which a restarted app has to fetch first.
+    // Otherwise let a running refresh finish, so the newest token is revoked.
+    const restarted = !getAccessToken() && (await this.session.load()) !== null;
+    await (restarted ? this.refresh() : this.refreshing)?.catch(() => {});
     const stored = await this.session.load();
     const token = getAccessToken();
     // Cleared first: a slow or dead network must not leave the user logged in.
     await this.session.clear();
-    if (!stored) return;
+    if (!stored || !token) return;
     try {
       await this.send("POST", "/api/v1/auth/logout", { refreshToken: stored.refreshToken }, token);
     } catch {

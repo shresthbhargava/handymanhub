@@ -294,6 +294,30 @@ describe("refresh", () => {
     expect(lost).not.toHaveBeenCalled();
   });
 
+  it("requestFromPreviousUserIsNotReplayedAfterUserSwitch", async () => {
+    const reply = deferred<Response>();
+    const started = deferred<void>();
+    const { client, session, count, lost } = setup((call) => {
+      if (call.path === "/api/v1/auth/pin-login") return json(200, authResponse(9, 8));
+      started.resolve();
+      return reply.promise;
+    });
+    await session.save(asha);
+    setAccessToken("a1");
+
+    const fromAsha = failure(client.request("POST", "/x", { n: 1 }));
+    await started.promise;
+    await client.pinLogin("9000000001", "1234");
+    reply.resolve(json(401, {}));
+
+    expect(await fromAsha).toMatchObject({ name: "ApiError", status: 401 });
+    expect(count("/x")).toBe(1);
+    expect(count(REFRESH)).toBe(0);
+    expect(await session.load()).toMatchObject({ userId: 8 });
+    expect(getAccessToken()).toBe("a9");
+    expect(lost).not.toHaveBeenCalled();
+  });
+
   it.each([200, 401])(
     "aRefreshThatOutlivesANewLoginLeavesTheNewSessionAlone (%i)",
     async (status) => {
@@ -391,6 +415,38 @@ describe("login and logout", () => {
     await Promise.all([pending, loggedOut]);
 
     expect(calls.find((c) => c.path === LOGOUT)?.body).toEqual({ refreshToken: "r2" });
+    expect(await session.load()).toBeNull();
+    expect(getAccessToken()).toBeNull();
+  });
+
+  it("logoutAfterRestartRefreshesThenRevokes", async () => {
+    const { client, session, calls, lost } = setup((call) =>
+      call.path === REFRESH ? json(200, authResponse(2)) : new Response(null, { status: 204 }),
+    );
+    await session.save(asha);
+
+    await client.logout();
+
+    expect(calls.map((c) => c.path)).toEqual([REFRESH, LOGOUT]);
+    expect(calls[0].body).toEqual({ refreshToken: "r1" });
+    expect(calls[1].body).toEqual({ refreshToken: "r2" });
+    expect(calls[1].headers.get("Authorization")).toBe("Bearer a2");
+    expect(await session.load()).toBeNull();
+    expect(getAccessToken()).toBeNull();
+    expect(lost).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, Handler]>([
+    ["rejects", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["answers 401", () => json(401, {})],
+    ["answers 503", () => json(503, {})],
+  ])("logoutAfterRestartStillClearsWhenTheRefresh %s", async (_name, handler) => {
+    const { client, session, calls } = setup(handler);
+    await session.save(asha);
+
+    await client.logout();
+
+    expect(calls.map((c) => c.path)).toEqual([REFRESH]);
     expect(await session.load()).toBeNull();
     expect(getAccessToken()).toBeNull();
   });
