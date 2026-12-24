@@ -4,9 +4,11 @@ import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { API_BASE_URL, ApiClient } from "./api/client";
 import type { Role } from "./api/types";
+import { openDb } from "./db";
+import { Outbox } from "./outbox/outbox";
 import { SessionStore, type Session } from "./session/session";
 
-type Services = { api: ApiClient; session: SessionStore };
+type Services = { api: ApiClient; session: SessionStore; outbox: Outbox };
 
 const ServicesContext = createContext<Services | null>(null);
 
@@ -23,7 +25,9 @@ export function ServicesProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [services] = useState<Services>(() => {
     const session = new SessionStore();
-    return { session, api: new ApiClient(API_BASE_URL, session) };
+    const api = new ApiClient(API_BASE_URL, session);
+    // openDb is passed unopened: there is no IndexedDB while the pages are prerendered.
+    return { session, api, outbox: new Outbox(openDb, api) };
   });
 
   useEffect(() => services.api.onSessionLost(() => router.replace("/login/")), [services, router]);
