@@ -44,8 +44,14 @@ public class AuthService {
         this.refreshTokenService = refreshTokenService;
     }
 
+    // Only customers have a customer record. Workers, mentors, assessors and
+    // admins log in too, but creating a customer row for them would let them
+    // book and review as customers.
     private Long getOrCreateCustomer(User user) {
-        return customerLinker.linkCustomer(user);
+        if (user.getRole() == User.Role.CUSTOMER) {
+            return customerLinker.linkCustomer(user);
+        }
+        return null;
     }
 
     @Transactional

@@ -14,7 +14,7 @@ import java.util.List;
 @Table(name = "users")
 public class User implements UserDetails {
 
-    public enum Role { CUSTOMER, ADMIN }
+    public enum Role { CUSTOMER, WORKER, MENTOR, ASSESSOR, ADMIN }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
