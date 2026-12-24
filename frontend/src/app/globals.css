@@ -39,7 +39,8 @@ header strong {
 
 /* Every tap target is at least 48 × 48, with text no smaller than the body's. */
 button,
-input {
+input,
+select {
   min-width: 48px;
   min-height: 48px;
   font: inherit;
@@ -311,4 +312,57 @@ button[aria-pressed="true"] {
   width: 100%;
   height: calc(100% - 56px);
   object-fit: contain;
+}
+
+/* Admin */
+.menu,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.menu a {
+  flex: 1;
+  padding: 0.5rem 1rem;
+}
+
+.field {
+  margin-block-end: 1rem;
+}
+
+.field label {
+  display: block;
+}
+
+.field input,
+.field select {
+  display: block;
+  width: 100%;
+}
+
+.consent {
+  padding: 0 1rem;
+  border: 2px solid currentColor;
+  border-radius: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.confirm {
+  width: min(32rem, 100% - 2rem);
+}
+
+/* A name with two spaces must look like one that has to be typed with two. */
+.confirm h2,
+.confirm label {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.danger {
+  border: 3px solid #b91c1c;
+}
+
+.new-worker {
+  margin-block-end: 1rem;
 }

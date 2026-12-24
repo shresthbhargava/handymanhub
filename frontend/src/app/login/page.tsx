@@ -6,11 +6,9 @@ import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { ApiError } from "@/lib/api/errors";
 import type { AuthResponse } from "@/lib/api/types";
+import { normalizePhone, PHONE, PIN } from "@/lib/phone";
 import { ROLE_HOME, useServices } from "@/lib/services";
 
-// The backend's own rules (PinLoginRequestDto).
-const PHONE = /^[6-9]\d{9}$/;
-const PIN = /^\d{6}$/;
 
 const TABS = [
   { id: "pin", icon: "📱", label: "pinTab" },
@@ -39,7 +37,7 @@ export default function LoginPage() {
 
     let attempt: () => Promise<AuthResponse>;
     if (tab === "pin") {
-      const phone = field("phone").trim();
+      const phone = normalizePhone(field("phone"));
       const pin = field("pin");
       if (!PHONE.test(phone)) return setError("phoneInvalid");
       if (!PIN.test(pin)) return setError("pinInvalid");
@@ -90,7 +88,7 @@ export default function LoginPage() {
           <div key="pin" className="fields">
             <label>
               {t("phone")}
-              <input name="phone" type="tel" inputMode="numeric" autoComplete="username" maxLength={10} />
+              <input name="phone" type="tel" inputMode="numeric" autoComplete="username" maxLength={16} />
             </label>
             <label>
               {t("pin")}

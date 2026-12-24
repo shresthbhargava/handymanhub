@@ -1,0 +1,30 @@
+import { useCallback, useEffect, useState } from "react";
+import { useServices } from "@/lib/services";
+
+/**
+ * A GET for the admin's screens. Online only, and nothing is kept on the device:
+ * these lists hold other people's personal data.
+ * data is undefined while loading, and null when it couldn't be loaded.
+ */
+export function useOnline<T>(userId: number, path: string) {
+  const { api } = useServices();
+  const [data, setData] = useState<T | null>();
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let current = true;
+    api.request<T>("GET", path, undefined, { asUser: userId, timeoutMs: 30_000 }).then(
+      (loaded) => current && setData(loaded),
+      (e) => {
+        console.warn(`Could not load ${path}`, e);
+        if (current) setData(null);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [api, userId, path, attempt]);
+
+  const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  return { data, setData, reload };
+}
