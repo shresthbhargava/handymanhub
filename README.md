@@ -58,6 +58,7 @@ Controller → Service → Repository → MySQL
 - Refresh token: random value, stored only as a SHA-256 hash, 7 days, **rotated on every use** and revocable on logout.
 - `JWT_SECRET` is required. The app refuses to start without a hex key of at least 256 bits; there is no fallback.
 - `AUDIT_PSEUDONYM_KEY` is required. It keys the pseudonym that stands in for a worker's id in the audit log, so keep it stable; the app refuses to start without it.
+- `PILOT_EXPORT_KEY` keys the pseudonyms in the pilot's research export (`GET /api/v1/pilot/export/competency.csv` and `ratings.csv`, admin only). Without it those two answer 503 and everything else works. Keep it for the whole study: changing it changes every pseudonym.
 - Photo storage: `media.store` is `memory` by default (nothing is kept across restarts). The `prod` demo keeps that default. The `railway` profile uses `s3` and needs `MEDIA_S3_ENDPOINT`, `MEDIA_S3_BUCKET`, `MEDIA_S3_ACCESS_KEY_ID` and `MEDIA_S3_SECRET_ACCESS_KEY` (`MEDIA_S3_REGION` defaults to `auto`, as Cloudflare R2 expects); without an endpoint and bucket the app refuses to start.
 
 **Authorization.** Logging in is not the same as being allowed:
@@ -131,6 +132,8 @@ MYSQL_PASSWORD=change-me
 JWT_SECRET=<output of: openssl rand -hex 32>
 # Required. Keep it stable: changing it unlinks old audit rows from new ones
 AUDIT_PSEUDONYM_KEY=<output of: openssl rand -hex 32>
+# Optional: needed only for the pilot research export
+PILOT_EXPORT_KEY=<output of: openssl rand -hex 32>
 # Optional: creates an admin on first start with an empty database
 ADMIN_EMAIL=you@example.com
 ADMIN_PASSWORD=<a long random password>
@@ -171,7 +174,7 @@ export AUDIT_PSEUDONYM_KEY=choose-a-value-and-keep-it
 ./mvnw test
 ```
 
-315 tests (unit and integration) run against in-memory H2; the 2 that talk to real object storage are skipped unless the `MEDIA_S3_*` variables are set. CI runs the same suite again on MySQL 8.4 with the real Flyway schema. To do that locally against a MySQL on port 3306:
+329 tests (unit and integration) run against in-memory H2; the 2 that talk to real object storage are skipped unless the `MEDIA_S3_*` variables are set. CI runs the same suite again on MySQL 8.4 with the real Flyway schema. To do that locally against a MySQL on port 3306:
 
 ```bash
 SPRING_DATASOURCE_URL='jdbc:mysql://127.0.0.1:3306/hh_test?useSSL=false&allowPublicKeyRetrieval=true' \
@@ -230,7 +233,7 @@ src/main/java/com/handymanhub/
 ├── evidence/       Photos and notes of a worker's tasks
 ├── assessment/     Mentor assignments and assessments
 ├── scoring/        VCI competency scores, levels and their explanation
-└── pilot/          Blinded practical tests that validate the scores
+└── pilot/          Blinded practical tests and the pseudonymised research export
 src/main/resources/db/migration/   Flyway V1–V23
 .github/workflows/ci.yml           H2 + MySQL test jobs
 frontend/                          Git submodule (Next.js client)

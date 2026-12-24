@@ -28,3 +28,7 @@ audit:
 
 media:
   store: memory
+
+# Test-only key for the research export's pseudonyms
+pilot:
+  export-key: test-only-pilot-export-key

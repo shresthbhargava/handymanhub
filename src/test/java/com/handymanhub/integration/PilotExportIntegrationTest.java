@@ -1,0 +1,433 @@
+package com.handymanhub.integration;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.handymanhub.AbstractIntegrationTest;
+import com.handymanhub.audit.model.AuditEvent;
+import com.handymanhub.audit.repository.AuditEventRepository;
+import com.handymanhub.evidence.media.MediaStore;
+import com.handymanhub.identity.ConsentRegistry;
+import com.handymanhub.pilot.service.Pseudonymiser;
+import com.handymanhub.shared.NotConfiguredException;
+import com.handymanhub.support.ControllableSampler;
+import com.handymanhub.support.EvidenceFlows;
+import com.handymanhub.support.MutableClock;
+import com.handymanhub.support.PilotFixtures;
+import com.handymanhub.support.PilotFixtures.TaskRef;
+import com.handymanhub.support.PilotFixtures.TestStaff;
+import com.handymanhub.support.PilotFixtures.TestWorker;
+import com.handymanhub.support.PilotFixtures.TradeRef;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@AutoConfigureMockMvc
+class PilotExportIntegrationTest extends AbstractIntegrationTest {
+
+    private static final String COMPETENCY = "/api/v1/pilot/export/competency.csv";
+    private static final String RATINGS = "/api/v1/pilot/export/ratings.csv";
+    private static final String COMPETENCY_HEADER = "worker_pid,trade_code,task_code,difficulty,safety_critical,"
+            + "task_score,n_eff,counted_evidence,practical_test_score,practical_test_date";
+    private static final String RATINGS_HEADER = "evidence_pid,worker_pid,task_code,capture_mode,mentor_pid,"
+            + "assignment_reason,decision,rating,confidence,assessed_at,superseded";
+    private static final String COMMENT = "secret mentor comment";
+    private static final Set<String> NUMERIC_COLUMNS = Set.of("difficulty", "task_score", "n_eff",
+            "counted_evidence", "practical_test_score", "rating", "confidence");
+
+    @Autowired PilotFixtures fixtures;
+    @Autowired MediaStore store;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired MockMvc mvc;
+    @Autowired TestRestTemplate http;
+    @Autowired ObjectMapper json;
+    @Autowired MutableClock clock;
+    @Autowired ControllableSampler sampler;
+    @Autowired Pseudonymiser pseudonymiser;
+    @Autowired ConsentRegistry consents;
+    @Autowired AuditEventRepository auditEvents;
+
+    /** A supervised worker (so two raters) in a trade of its own. */
+    private record Scenario(TradeRef trade, TaskRef task, TestStaff mentor, TestStaff second,
+                            TestWorker worker, TestStaff admin) {}
+
+    private Scenario scenario() {
+        clock.set(Instant.now().truncatedTo(ChronoUnit.MICROS));
+        sampler.set(false);
+        TradeRef trade = fixtures.trade();
+        TaskRef task = fixtures.task(trade.tradeId(), 3, true);
+        TestStaff mentor = fixtures.mentor(trade.tradeId());
+        TestStaff second = fixtures.mentor(trade.tradeId());
+        TestWorker worker = fixtures.worker(mentor.mentorProfileId());
+        return new Scenario(trade, task, mentor, second, worker, fixtures.admin());
+    }
+
+    @Test
+    void exportIsAdminOnly() throws Exception {
+        Scenario s = scenario();
+        List<String> refused = List.of(s.mentor().token(), s.worker().token(),
+                fixtures.assessor().token(), fixtures.customer().token());
+
+        for (String url : List.of(COMPETENCY, RATINGS)) {
+            for (String token : refused) {
+                mvc.perform(get(url).header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
+                assertEquals(HttpStatus.FORBIDDEN, fetch(token, url).getStatusCode());
+            }
+            mvc.perform(get(url)).andExpect(status().isUnauthorized());
+            assertEquals(HttpStatus.UNAUTHORIZED, http.getForEntity(url, String.class).getStatusCode());
+        }
+        assertTrue(exportsBy(s.admin(), "competency.csv").isEmpty());
+    }
+
+    @Test
+    void headersAreExact() {
+        Scenario s = scenario();
+
+        for (String[] expected : new String[][] {
+                {COMPETENCY, "competency.csv", COMPETENCY_HEADER}, {RATINGS, "ratings.csv", RATINGS_HEADER}}) {
+            ResponseEntity<byte[]> response = fetch(s.admin().token(), expected[0]);
+
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+            assertEquals(new MediaType("text", "csv", StandardCharsets.UTF_8),
+                    response.getHeaders().getContentType());
+            assertEquals("attachment; filename=\"" + expected[1] + "\"",
+                    response.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION));
+            String body = new String(response.getBody(), StandardCharsets.UTF_8);
+            assertTrue(body.startsWith(expected[2] + "\r\n"), body);
+        }
+    }
+
+    @Test
+    void rowsCarryTheScoresRatingsAndPracticalTest() throws Exception {
+        Scenario s = scenario();
+        UUID evidence = submit(s);
+        approve(s.mentor(), evidence, 4, 5, null);
+        approve(s.second(), evidence, 5, 4, null);
+        TestStaff assessor = fixtures.assessor();
+        Instant conductedAt = clock.instant().minus(Duration.ofDays(1)).truncatedTo(ChronoUnit.SECONDS);
+        mvc.perform(post("/api/v1/pilot/practical-tests")
+                        .header("Authorization", "Bearer " + assessor.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("workerProfileId", s.worker().workerProfileId(),
+                                "taskId", s.task().taskId(), "score", 72,
+                                "conductedAt", conductedAt.toString(), "notes", "=private note"))))
+                .andExpect(status().isCreated());
+
+        List<Map<String, String>> scores = ownCompetency(s);
+        List<Map<String, String>> ratings = ownRatings(s);
+
+        assertEquals(1, scores.size());
+        Map<String, String> score = scores.get(0);
+        assertEquals(s.trade().code(), score.get("trade_code"));
+        assertEquals(s.task().code(), score.get("task_code"));
+        assertEquals("3", score.get("difficulty"));
+        assertEquals("true", score.get("safety_critical"));
+        assertTrue(score.get("task_score").matches("0\\.\\d{6}"), score.get("task_score"));
+        assertTrue(score.get("n_eff").matches("\\d+\\.\\d{6}"), score.get("n_eff"));
+        assertEquals("1", score.get("counted_evidence"));
+        assertEquals("72", score.get("practical_test_score"));
+        assertEquals(conductedAt.toString(), score.get("practical_test_date"));
+
+        assertEquals(2, ratings.size());
+        Map<String, String> primary = byMentor(ratings, s.mentor());
+        assertEquals("PRIMARY", primary.get("assignment_reason"));
+        assertEquals(s.task().code(), primary.get("task_code"));
+        assertEquals("SELF", primary.get("capture_mode"));
+        assertEquals("APPROVED", primary.get("decision"));
+        assertEquals("4", primary.get("rating"));
+        assertEquals("5", primary.get("confidence"));
+        assertEquals(clock.instant().toString(), primary.get("assessed_at"));
+        assertEquals("false", primary.get("superseded"));
+        assertEquals("SECOND_RATER", byMentor(ratings, s.second()).get("assignment_reason"));
+    }
+
+    @Test
+    void noRawIdsNamesOrPhonesAppear() throws Exception {
+        Scenario s = scenario();
+        UUID evidence = submit(s);
+        approve(s.mentor(), evidence, 4, 5, COMMENT);
+        flows().assess(s.second().token(), evidence, Map.of("decision", "NEEDS_MORE", "confidence", 3,
+                        "comment", COMMENT, "rubricScores", Map.of("secretRubric", 1)))
+                .andExpect(status().isCreated());
+        TestStaff assessor = fixtures.assessor();
+
+        Set<String> ids = Stream.of(s.worker().userId(), s.worker().workerProfileId(),
+                        s.worker().workerListingId(), s.mentor().userId(), s.mentor().mentorProfileId(),
+                        s.second().userId(), s.second().mentorProfileId(), s.admin().userId(), assessor.userId())
+                .map(String::valueOf).collect(java.util.stream.Collectors.toSet());
+
+        for (String url : List.of(COMPETENCY, RATINGS)) {
+            String body = download(s.admin(), url);
+            for (String secret : List.of(evidence.toString(), "Test Worker", "Test Mentor", "Test Admin",
+                    "Test Assessor", s.worker().phone(), s.mentor().phone(), s.second().phone(), COMMENT,
+                    "secretRubric", "a note", "evidence/")) {
+                assertFalse(body.contains(secret), url + " leaks " + secret);
+            }
+            List<Map<String, String>> rows = rows(body);
+            assertFalse(rows.isEmpty());
+            for (Map<String, String> row : rows) {
+                row.forEach((column, cell) -> {
+                    if (column.endsWith("_pid")) {
+                        assertTrue(cell.matches("^[0-9a-f]{16}$"), column + " = " + cell);
+                    }
+                    if (!NUMERIC_COLUMNS.contains(column)) {
+                        assertFalse(ids.contains(cell), column + " = " + cell);
+                    }
+                });
+            }
+        }
+    }
+
+    @Test
+    void theSameWorkerHasTheSamePseudonymInBothFiles() throws Exception {
+        Scenario s = scenario();
+        UUID evidence = submit(s);
+        approve(s.mentor(), evidence, 4, 5, null);
+
+        Map<String, String> score = ownCompetency(s).get(0);
+        Map<String, String> rating = ownRatings(s).get(0);
+
+        assertEquals(score.get("worker_pid"), rating.get("worker_pid"));
+        assertEquals(pseudonymiser.of("worker", s.worker().workerProfileId()), rating.get("worker_pid"));
+        assertEquals(pseudonymiser.of("mentor", s.mentor().mentorProfileId()), rating.get("mentor_pid"));
+        assertEquals(pseudonymiser.of("evidence", evidence), rating.get("evidence_pid"));
+    }
+
+    @Test
+    void aDifferentKeyGivesDifferentPseudonyms() {
+        Pseudonymiser first = new Pseudonymiser("key-one");
+        Pseudonymiser second = new Pseudonymiser("key-two");
+
+        // printf 'worker:42' | openssl dgst -sha256 -hmac key-one | cut -c1-16
+        assertEquals("4b72bbcbe6a34994", first.of("worker", 42L));
+        assertNotEquals(first.of("worker", 42L), second.of("worker", 42L));
+        assertNotEquals(first.of("worker", 42L), first.of("mentor", 42L));
+        for (String blank : new String[] {null, "", "  "}) {
+            Pseudonymiser unset = new Pseudonymiser(blank);
+            NotConfiguredException e = assertThrows(NotConfiguredException.class, () -> unset.of("worker", 1L));
+            assertEquals("PILOT_EXPORT_KEY is not configured", e.getMessage());
+        }
+    }
+
+    @Test
+    void supersededRatingsAreIncludedAndFlagged() throws Exception {
+        Scenario s = scenario();
+        UUID evidence = submit(s);
+        long first = approve(s.mentor(), evidence, 2, 3, null);
+        clock.set(clock.instant().plusSeconds(60));
+        flows().assess(s.mentor().token(), evidence,
+                        Map.of("decision", "APPROVED", "rating", 5, "confidence", 4, "supersedesId", first))
+                .andExpect(status().isCreated());
+
+        List<Map<String, String>> ratings = ownRatings(s);
+
+        assertEquals(List.of("2", "5"), ratings.stream().map(r -> r.get("rating")).toList());
+        assertEquals(List.of("true", "false"), ratings.stream().map(r -> r.get("superseded")).toList());
+        assertEquals(List.of("PRIMARY", "PRIMARY"),
+                ratings.stream().map(r -> r.get("assignment_reason")).toList());
+    }
+
+    @Test
+    void workersWithoutActiveConsentAreExcluded() throws Exception {
+        Scenario s = scenario();
+        approve(s.mentor(), submit(s), 4, 5, null);
+        assertEquals(1, ownCompetency(s).size());
+        assertEquals(1, ownRatings(s).size());
+
+        consents.withdraw(s.worker().userId());
+
+        assertEquals(List.of(), ownCompetency(s));
+        assertEquals(List.of(), ownRatings(s));
+    }
+
+    @Test
+    void withdrawnEvidenceHasNoRatingRows() throws Exception {
+        Scenario s = scenario();
+        UUID evidence = submit(s);
+        approve(s.mentor(), evidence, 4, 5, null);
+
+        jdbc.update("UPDATE evidence SET status = 'WITHDRAWN' WHERE id = ?", evidence.toString());
+
+        assertEquals(List.of(), ownRatings(s));
+    }
+
+    @Test
+    void everyDownloadIsAudited() throws Exception {
+        Scenario s = scenario();
+        approve(s.mentor(), submit(s), 4, 5, null);
+
+        int competencyRows = rows(download(s.admin(), COMPETENCY)).size();
+        int ratingRows = rows(download(s.admin(), RATINGS)).size();
+        download(s.admin(), RATINGS);
+
+        List<AuditEvent> competency = exportsBy(s.admin(), "competency.csv");
+        assertEquals(1, competency.size());
+        assertEquals("EXPORT_DOWNLOADED", competency.get(0).getAction());
+        assertEquals("ADMIN", competency.get(0).getActorRole());
+        assertEquals(json.readTree("{\"rows\":" + competencyRows + "}"),
+                json.readTree(competency.get(0).getDetailsJson()));
+        List<AuditEvent> ratings = exportsBy(s.admin(), "ratings.csv");
+        assertEquals(2, ratings.size());
+        assertEquals(json.readTree("{\"rows\":" + ratingRows + "}"),
+                json.readTree(ratings.get(0).getDetailsJson()));
+    }
+
+    /** A second application context, started without the key. */
+    @Nested
+    @TestPropertySource(properties = "pilot.export-key=")
+    class WithoutAKey {
+
+        @Autowired PilotFixtures ownFixtures;
+        @Autowired MockMvc ownMvc;
+        @Autowired TestRestTemplate ownHttp;
+        @Autowired AuditEventRepository ownAuditEvents;
+
+        @Test
+        void missingKeyIs503() throws Exception {
+            TestStaff admin = ownFixtures.admin();
+
+            for (String url : List.of(COMPETENCY, RATINGS)) {
+                ownMvc.perform(get(url).header("Authorization", "Bearer " + admin.token()))
+                        .andExpect(status().isServiceUnavailable());
+                HttpHeaders headers = new HttpHeaders();
+                headers.setBearerAuth(admin.token());
+                ResponseEntity<String> real =
+                        ownHttp.exchange(url, HttpMethod.GET, new HttpEntity<>(headers), String.class);
+                assertEquals(HttpStatus.SERVICE_UNAVAILABLE, real.getStatusCode());
+                assertTrue(real.getBody().contains("PILOT_EXPORT_KEY is not configured"), real.getBody());
+            }
+            for (String file : List.of("competency.csv", "ratings.csv")) {
+                assertTrue(ownAuditEvents.findByEntityTypeAndEntityIdOrderByIdAsc("pilot_export", file).stream()
+                        .noneMatch(e -> admin.userId().equals(e.getActorUserId())));
+            }
+        }
+    }
+
+    private EvidenceFlows flows() {
+        return new EvidenceFlows(mvc, json, store);
+    }
+
+    private UUID submit(Scenario s) throws Exception {
+        return flows().submit(s.worker().token(), null, s.task().taskId(), "2001-02-03T04:05:06Z");
+    }
+
+    /** Returns the assessment's id. */
+    private long approve(TestStaff by, UUID evidenceId, int rating, int confidence, String comment)
+            throws Exception {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("decision", "APPROVED");
+        body.put("rating", rating);
+        body.put("confidence", confidence);
+        body.put("comment", comment);
+        String response = flows().assess(by.token(), evidenceId, body)
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return json.readTree(response).get("id").asLong();
+    }
+
+    private ResponseEntity<byte[]> fetch(String token, String url) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(token);
+        return http.exchange(url, HttpMethod.GET, new HttpEntity<>(headers), byte[].class);
+    }
+
+    private String download(TestStaff admin, String url) {
+        ResponseEntity<byte[]> response = fetch(admin.token(), url);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        return new String(response.getBody(), StandardCharsets.UTF_8);
+    }
+
+    // The export covers the whole shared database: these pick out this test's rows.
+    private List<Map<String, String>> ownCompetency(Scenario s) {
+        return ownRows(s, COMPETENCY);
+    }
+
+    private List<Map<String, String>> ownRatings(Scenario s) {
+        return ownRows(s, RATINGS);
+    }
+
+    private List<Map<String, String>> ownRows(Scenario s, String url) {
+        String pid = pseudonymiser.of("worker", s.worker().workerProfileId());
+        return rows(download(s.admin(), url)).stream().filter(r -> pid.equals(r.get("worker_pid"))).toList();
+    }
+
+    private Map<String, String> byMentor(List<Map<String, String>> ratings, TestStaff mentor) {
+        String pid = pseudonymiser.of("mentor", mentor.mentorProfileId());
+        return ratings.stream().filter(r -> pid.equals(r.get("mentor_pid"))).findFirst().orElseThrow();
+    }
+
+    private List<AuditEvent> exportsBy(TestStaff admin, String file) {
+        return auditEvents.findByEntityTypeAndEntityIdOrderByIdAsc("pilot_export", file).stream()
+                .filter(e -> admin.userId().equals(e.getActorUserId()))
+                .toList();
+    }
+
+    /** RFC 4180: the header row names the cells of the others. */
+    private static List<Map<String, String>> rows(String csv) {
+        List<List<String>> records = new ArrayList<>();
+        List<String> record = new ArrayList<>();
+        StringBuilder cell = new StringBuilder();
+        boolean quoted = false;
+        for (int i = 0; i < csv.length(); i++) {
+            char c = csv.charAt(i);
+            if (quoted) {
+                if (c != '"') {
+                    cell.append(c);
+                } else if (i + 1 < csv.length() && csv.charAt(i + 1) == '"') {
+                    cell.append('"');
+                    i++;
+                } else {
+                    quoted = false;
+                }
+            } else if (c == '"') {
+                quoted = true;
+            } else if (c == ',' || c == '\r') {
+                record.add(cell.toString());
+                cell.setLength(0);
+                if (c == '\r') {
+                    assertEquals('\n', csv.charAt(++i));
+                    records.add(record);
+                    record = new ArrayList<>();
+                }
+            } else {
+                cell.append(c);
+            }
+        }
+        assertTrue(record.isEmpty() && cell.isEmpty() && !quoted, "unterminated last record");
+        List<String> header = records.get(0);
+        return records.stream().skip(1).map(values -> {
+            assertEquals(header.size(), values.size());
+            Map<String, String> row = new LinkedHashMap<>();
+            for (int i = 0; i < header.size(); i++) {
+                row.put(header.get(i), values.get(i));
+            }
+            return row;
+        }).toList();
+    }
+}

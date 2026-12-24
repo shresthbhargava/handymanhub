@@ -5,12 +5,14 @@ import com.handymanhub.assessment.model.AssessmentAssignment;
 import com.handymanhub.assessment.model.AssignmentStatus;
 import com.handymanhub.assessment.repository.AssessmentAssignmentRepository;
 import com.handymanhub.assessment.repository.AssessmentRepository;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -48,5 +50,21 @@ public class AssessmentQueries {
                             a.getConfidence(), a.getCreatedAt()))
                     .toList());
         }));
+    }
+
+    /** Every assessment there is, live and superseded, oldest first. For the research export. */
+    public List<RecordedRating> allRatings() {
+        Map<UUID, Map<Long, String>> reasons = assignments.findAll().stream()
+                .collect(Collectors.groupingBy(AssessmentAssignment::getEvidenceId,
+                        Collectors.toMap(AssessmentAssignment::getMentorProfileId, a -> a.getReason().name())));
+        List<Assessment> all = assessments.findAll(Sort.by("createdAt", "id"));
+        Set<Long> superseded = all.stream().map(Assessment::getSupersedesId).filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        return all.stream()
+                .map(a -> new RecordedRating(a.getEvidenceId(), a.getMentorProfileId(),
+                        reasons.getOrDefault(a.getEvidenceId(), Map.of()).get(a.getMentorProfileId()),
+                        a.getDecision(), a.getRating(), a.getConfidence(), a.getCreatedAt(),
+                        superseded.contains(a.getId())))
+                .toList();
     }
 }

@@ -129,6 +129,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/pilot/practical-tests").hasRole("ASSESSOR")
                         .requestMatchers("/api/v1/pilot/practical-tests").hasAnyRole("ADMIN", "ASSESSOR")
 
+                        // The research export names no one, but covers everyone.
+                        .requestMatchers("/api/v1/pilot/export/**").hasRole("ADMIN")
+
                         // Who may read or write one item is checked in EvidenceService.
                         .requestMatchers("/api/v1/evidence/**").hasAnyRole("WORKER", "MENTOR", "ADMIN")
 

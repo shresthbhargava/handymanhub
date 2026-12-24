@@ -57,6 +57,12 @@ media:
     access-key-id: ${MEDIA_S3_ACCESS_KEY_ID:}
     secret-access-key: ${MEDIA_S3_SECRET_ACCESS_KEY:}
 
+pilot:
+  # Keys the pseudonyms in the research export; without it the export answers 503
+  # and everything else works. Changing it changes every pseudonym, so keep it for
+  # the whole study. Generate one with: openssl rand -hex 32
+  export-key: ${PILOT_EXPORT_KEY:}
+
 consent:
   # The consent wording workers agree to now. Each version needs
   # consent/<version>.hi.md and .en.md on the classpath.

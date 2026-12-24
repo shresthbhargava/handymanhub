@@ -37,6 +37,11 @@ public class ProfileDirectory {
         return workerProfiles.findByWorkerId(workerListingId).map(ProfileDirectory::toRef);
     }
 
+    /** Every worker, with or without consent: callers that publish anything must check it. */
+    public List<WorkerRef> allWorkerProfiles() {
+        return workerProfiles.findAll().stream().map(ProfileDirectory::toRef).toList();
+    }
+
     public Optional<MentorRef> mentorByUserId(Long userId) {
         return mentorProfiles.findByUserId(userId).map(ProfileDirectory::toRef);
     }
