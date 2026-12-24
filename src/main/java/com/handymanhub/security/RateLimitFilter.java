@@ -139,18 +139,15 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     // ── Extract the real client IP ───────────────────────────────
-    // On Render (or any reverse proxy), the client IP is in
-    // X-Forwarded-For header, not in request.getRemoteAddr().
-    // request.getRemoteAddr() would give you the proxy's IP,
-    // and ALL users would share the same rate limit bucket.
-    // X-Forwarded-For format: "real-ip, proxy1-ip, proxy2-ip"
-    // We take the first one — that's the original client.
+    // Never read X-Forwarded-For here: it is a request header, so the client
+    // controls it. Keying on its first value let an attacker rotate it and
+    // brute-force login with no limit.
+    //
+    // Behind a proxy (Render/Railway), set server.forward-headers-strategy=native.
+    // Tomcat's RemoteIpValve then rewrites getRemoteAddr() by reading
+    // X-Forwarded-For from the RIGHT and trusting only private-range proxy hops,
+    // so values a client prepends are ignored.
     private String resolveClientIp(HttpServletRequest request) {
-        String xForwardedFor = request.getHeader("X-Forwarded-For");
-        if (xForwardedFor != null && !xForwardedFor.isBlank()) {
-            return xForwardedFor.split(",")[0].trim();
-        }
-        // Fallback for local development (no proxy)
         return request.getRemoteAddr();
     }
 
