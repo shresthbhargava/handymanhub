@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { isUnsent } from "@/lib/outbox/outbox";
+import { clearNotice } from "@/lib/review";
 import { useServices, useStoredSession } from "@/lib/services";
 import { LanguageToggle } from "./LanguageToggle";
 
@@ -20,6 +21,7 @@ export function AppHeader() {
     if (items.some(isUnsent) && !window.confirm(tOutbox("unsentWarning"))) return;
     // Resolves once this phone has forgotten the user, even with no signal.
     await api.logout();
+    clearNotice();
     router.replace("/login/");
   }
 

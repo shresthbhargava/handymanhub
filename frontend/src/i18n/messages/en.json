@@ -152,7 +152,8 @@
       "alreadyAssessed": "You have already reviewed this item.",
       "notAssigned": "This item is no longer assigned to you.",
       "ownCapture": "You cannot review proof you added yourself.",
-      "refused": "This item can no longer be reviewed."
+      "refused": "This item can no longer be reviewed.",
+      "notSent": "One of your decisions may not have been sent. Open that item in the queue and send it again."
     }
   }
 }

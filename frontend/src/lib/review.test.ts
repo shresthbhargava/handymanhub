@@ -4,6 +4,9 @@ import type { QueueItemDto } from "./api/types";
 import {
   needsComment,
   needsRating,
+  clearNotice,
+  setNotice,
+  takeNotice,
   parseRubric,
   problemsOf,
   requestOf,
@@ -111,5 +114,17 @@ describe("what a refusal says", () => {
     expect(sendProblem(error(400, "rubricScores is too large"))).toBe("rejected");
     expect(sendProblem(error(500, "boom"))).toBe("network");
     expect(sendProblem(new TypeError("offline"))).toBe("network");
+  });
+});
+
+describe("the queue's notice", () => {
+  it("isOnlyForTheMentorItWasSetForAndShownOnce", () => {
+    setNotice(1, "withdrawn");
+    expect(takeNotice(2)).toBeNull();
+    expect(takeNotice(1)).toBe("withdrawn");
+    expect(takeNotice(1)).toBeNull();
+    setNotice(1, "sent");
+    clearNotice();
+    expect(takeNotice(1)).toBeNull();
   });
 });

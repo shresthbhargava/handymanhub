@@ -25,6 +25,7 @@ import {
   returnNotice,
   sendProblem,
   setNotice,
+  type Notice,
   type ReviewDraft,
 } from "@/lib/review";
 import { useServices, useStoredSession } from "@/lib/services";
@@ -49,8 +50,16 @@ function Review() {
   return session ? <Item key={id} userId={session.userId} evidenceId={id} /> : <Loading />;
 }
 
-function BackToQueue() {
+function BackToQueue({ disabled }: { disabled: boolean }) {
   const t = useTranslations("mentor");
+  // A link can't be disabled.
+  if (disabled) {
+    return (
+      <button type="button" className="back" disabled>
+        <span aria-hidden="true">⬅️</span> {t("back")}
+      </button>
+    );
+  }
   return (
     <Link href="/mentor/" className="button">
       <span aria-hidden="true">⬅️</span> {t("back")}
@@ -67,6 +76,7 @@ function Item({ userId, evidenceId }: { userId: number; evidenceId: string }) {
   // undefined while loading; null when the queue couldn't be loaded.
   const [item, setItem] = useState<QueueItemDto | "missing" | null | undefined>(() => cachedItem(userId, evidenceId));
   const [attempt, setAttempt] = useState(0);
+  const [sending, setSending] = useState(false);
   const loaded = item !== undefined;
 
   useEffect(() => {
@@ -88,7 +98,7 @@ function Item({ userId, evidenceId }: { userId: number; evidenceId: string }) {
 
   return (
     <main>
-      <BackToQueue />
+      <BackToQueue disabled={sending} />
       {item === null ? (
         <>
           <p role="alert">
@@ -107,7 +117,7 @@ function Item({ userId, evidenceId }: { userId: number; evidenceId: string }) {
       ) : item === "missing" ? (
         <p role="alert">{t("missing")}</p>
       ) : (
-        <ReviewForm userId={userId} item={item} />
+        <ReviewForm userId={userId} item={item} sending={sending} setSending={setSending} />
       )}
     </main>
   );
@@ -121,7 +131,14 @@ const DECISIONS: { value: Decision; icon: string; label: "approve" | "needsMore"
 
 const EMPTY: ReviewDraft = { decision: null, rating: null, confidence: null, comment: "", checks: {} };
 
-function ReviewForm({ userId, item }: { userId: number; item: QueueItemDto }) {
+type FormProps = {
+  userId: number;
+  item: QueueItemDto;
+  sending: boolean;
+  setSending: (sending: boolean) => void;
+};
+
+function ReviewForm({ userId, item, sending, setSending }: FormProps) {
   const t = useTranslations("mentor");
   const router = useRouter();
   const { locale } = useLocale();
@@ -130,10 +147,17 @@ function ReviewForm({ userId, item }: { userId: number; item: QueueItemDto }) {
   const [draft, setDraft] = useState(EMPTY);
   // What the last tap on Send found wrong; cleared by the next change.
   const [problems, setProblems] = useState<ReturnType<typeof sendProblem>[]>([]);
-  const [sending, setSending] = useState(false);
   // State lags a double tap; this doesn't.
   const sendingNow = useRef(false);
   const rubric = parseRubric(item.task.rubricJson);
+  // The phone's back button can leave this screen while a decision is on its way.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   function change(changes: Partial<ReviewDraft>) {
     setProblems([]);
@@ -145,9 +169,11 @@ function ReviewForm({ userId, item }: { userId: number; item: QueueItemDto }) {
     return cachedItem(userId, item.evidenceId)?.photoUrls ?? null;
   }
 
-  function leave() {
+  /** The item is finished with. The queue says how, wherever the mentor has got to. */
+  function finish(notice: Notice) {
     forgetItem(item.evidenceId);
-    router.replace("/mentor/");
+    setNotice(userId, notice);
+    if (mounted.current) router.replace("/mentor/");
   }
 
   async function send() {
@@ -165,17 +191,15 @@ function ReviewForm({ userId, item }: { userId: number; item: QueueItemDto }) {
     } catch (e) {
       console.warn("Could not send the assessment", e);
       const notice = returnNotice(e);
-      if (notice) {
-        setNotice(notice);
-        return leave();
-      }
+      if (notice) return finish(notice);
+      // Nobody is left to read it here.
+      if (!mounted.current) return setNotice(userId, "notSent");
       setProblems([sendProblem(e)]);
       sendingNow.current = false;
       setSending(false);
       return;
     }
-    setNotice("sent");
-    leave();
+    finish("sent");
   }
 
   const scale = (field: "rating" | "confidence", icon: string) => (

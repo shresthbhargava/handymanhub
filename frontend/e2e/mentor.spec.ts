@@ -223,6 +223,32 @@ test("aDecisionTheServerAlreadyHasReturnsToTheQueue", async ({ page }) => {
   await expect(queue(page).getByText(hi.mentor.queueEmpty)).toBeVisible();
 });
 
+test("leavingDuringASendStillReportsAFailure", async ({ page }) => {
+  await submit();
+  await logIn(page);
+  await openReview(page);
+  let fail = () => {};
+  const failed = new Promise<void>((resolve) => (fail = resolve));
+  await page.route("**/assessments", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await failed;
+    await route.abort();
+  });
+
+  await button(page, hi.mentor.approve).click();
+  await score(page, hi.mentor.rating, 4).click();
+  await score(page, hi.mentor.confidence, 4).click();
+  await button(page, hi.mentor.submit).click();
+
+  await expect(button(page, hi.mentor.back)).toBeDisabled();
+  // The phone's own back button can't be disabled.
+  await page.goBack();
+  await expect(rows(page)).toHaveCount(1);
+  fail();
+  await expect(page.getByText(hi.mentor.notices.notSent)).toBeVisible();
+  await expect(page).toHaveURL("/mentor/");
+});
+
 test("anOfflineQueueOffersARetry", async ({ page }) => {
   await submit();
   await page.route("**/api/v1/assessments/queue", (route) => route.abort());

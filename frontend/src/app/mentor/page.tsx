@@ -9,7 +9,7 @@ import { OutboxStatus, useOutbox } from "@/components/OutboxStatus";
 import { RequireRole } from "@/components/RequireRole";
 import { useLocale } from "@/i18n/I18nProvider";
 import type { QueueItemDto } from "@/lib/api/types";
-import { fetchQueue, peekNotice, setNotice } from "@/lib/review";
+import { fetchQueue, onNotice, takeNotice, type Notice } from "@/lib/review";
 import { useServices, useStoredSession } from "@/lib/services";
 import { loadTaskCatalogue, type CatalogueTask } from "@/lib/tasks";
 import { useDateTime } from "@/lib/useDateTime";
@@ -36,9 +36,18 @@ function Home({ userId }: { userId: number }) {
   const { api } = useServices();
   const { items: unsent, activeId } = useOutbox(userId);
   const [tasks, setTasks] = useState<CatalogueTask[]>([]);
-  // Shown once: read now, then forgotten.
-  const [notice] = useState(peekNotice);
-  useEffect(() => setNotice(null), []);
+  const [notice, setShown] = useState<Notice | null>(null);
+
+  // Shown once. A send left behind on the review screen may report only later.
+  useEffect(() => {
+    const show = () => {
+      const next = takeNotice(userId);
+      if (next) setShown(next);
+    };
+    const unsubscribe = onNotice(show);
+    show();
+    return unsubscribe;
+  }, [userId]);
 
   useEffect(() => {
     let current = true;

@@ -244,6 +244,10 @@ a.row {
   display: block;
 }
 
+button.back {
+  width: 100%;
+}
+
 .thumbnails .photo {
   padding: 0.25rem;
 }

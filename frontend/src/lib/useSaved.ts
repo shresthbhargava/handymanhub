@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { openDb } from "./db";
 import { useServices } from "./services";
 
 /** data is undefined while loading, and null when there is nothing to show. */
@@ -11,7 +10,7 @@ export type Saved<T> = { data: T | null | undefined; offline: boolean };
  * returns or reloadKey changes; nothing is asked while reloadKey is undefined.
  */
 export function useSaved<T>(userId: number, path: string, reloadKey: number | undefined): Saved<T> {
-  const { api } = useServices();
+  const { api, session } = useServices();
   const [state, setState] = useState<Saved<T>>({ data: undefined, offline: false });
   const [reconnects, setReconnects] = useState(0);
 
@@ -24,12 +23,9 @@ export function useSaved<T>(userId: number, path: string, reloadKey: number | un
   useEffect(() => {
     if (reloadKey === undefined) return;
     let current = true;
-    const key = `saved:${userId}:${path}`;
 
     async function load() {
-      const saved: T | undefined = await openDb()
-        .then((db) => db.get("session", key))
-        .catch(() => undefined);
+      const saved = await session.loadSaved<T>(userId, path).catch(() => undefined);
       if (!current) return;
       if (saved !== undefined) setState((shown) => (shown.data === undefined ? { data: saved, offline: false } : shown));
       try {
@@ -37,8 +33,8 @@ export function useSaved<T>(userId: number, path: string, reloadKey: number | un
         const data = await api.request<T>("GET", path, undefined, { asUser: userId, timeoutMs: 30_000 });
         if (!current) return;
         setState({ data, offline: false });
-        await openDb()
-          .then((db) => db.put("session", data, key))
+        await session
+          .keepSaved(userId, path, data)
           .catch((e) => console.warn("Could not save for offline use", e));
       } catch (e) {
         console.warn(`Could not load ${path}`, e);
@@ -50,7 +46,7 @@ export function useSaved<T>(userId: number, path: string, reloadKey: number | un
     return () => {
       current = false;
     };
-  }, [api, userId, path, reloadKey, reconnects]);
+  }, [api, session, userId, path, reloadKey, reconnects]);
 
   return state;
 }

@@ -61,7 +61,7 @@ export function requestOf(draft: ReviewDraft, rubric: RubricItem[]): AssessmentR
 
 const messageOf = (e: ApiError) => (e.body as { message?: unknown } | null)?.message;
 
-export type Notice = "sent" | "withdrawn" | "alreadyAssessed" | "notAssigned" | "ownCapture" | "refused";
+export type Notice = "sent" | "notSent" | "withdrawn" | "alreadyAssessed" | "notAssigned" | "ownCapture" | "refused";
 
 /** Why this item can't be assessed any more (409 or 403), else null. */
 export function returnNotice(e: unknown): Notice | null {
@@ -108,13 +108,34 @@ export function cachedItem(userId: number, evidenceId: string): QueueItemDto | u
   return cache?.userId === userId ? cache.items.find((item) => item.evidenceId === evidenceId) : undefined;
 }
 
-// Something to tell the mentor on the queue screen they are sent back to.
-let notice: Notice | null = null;
+// Something to tell a mentor on their queue screen, and whose it is, as the cache is.
+let notice: { userId: number; notice: Notice } | null = null;
+const listeners = new Set<() => void>();
 
-export const peekNotice = () => notice;
-export const setNotice = (next: Notice | null) => {
-  notice = next;
-};
+export function setNotice(userId: number, next: Notice): void {
+  notice = { userId, notice: next };
+  listeners.forEach((listener) => listener());
+}
+
+/** This mentor's notice, which is then forgotten. */
+export function takeNotice(userId: number): Notice | null {
+  if (notice?.userId !== userId) return null;
+  const taken = notice.notice;
+  notice = null;
+  return taken;
+}
+
+export function clearNotice(): void {
+  notice = null;
+}
+
+/** Calls cb when a notice is set: it may arrive after the queue screen is up. */
+export function onNotice(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => {
+    listeners.delete(cb);
+  };
+}
 
 /** Done with this item: it leaves the cache. */
 export function forgetItem(evidenceId: string): void {

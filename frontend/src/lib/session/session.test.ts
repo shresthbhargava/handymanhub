@@ -50,3 +50,18 @@ describe("SessionStore", () => {
     expect(getAccessToken()).toBeNull();
   });
 });
+
+describe("SessionStore.clear", () => {
+  it("clearDeletesEverySavedKey", async () => {
+    const db = await openDb();
+    const store = new SessionStore();
+    await store.save(asha);
+    const saved = ["saved:7:/api/v1/me/evidence", "saved:8:/api/v1/pilot/workers", "saved:"];
+    // The task list is public, and "saved" alone is not one of the keys.
+    for (const key of [...saved, "tasks", "saved", "savee"]) await db.put("session", [], key);
+
+    await store.clear();
+
+    expect(await db.getAllKeys("session")).toEqual(["saved", "savee", "tasks"]);
+  });
+});
