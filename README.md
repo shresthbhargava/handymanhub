@@ -171,7 +171,7 @@ export AUDIT_PSEUDONYM_KEY=choose-a-value-and-keep-it
 ./mvnw test
 ```
 
-304 tests (unit and integration) run against in-memory H2; the 2 that talk to real object storage are skipped unless the `MEDIA_S3_*` variables are set. CI runs the same suite again on MySQL 8.4 with the real Flyway schema. To do that locally against a MySQL on port 3306:
+315 tests (unit and integration) run against in-memory H2; the 2 that talk to real object storage are skipped unless the `MEDIA_S3_*` variables are set. CI runs the same suite again on MySQL 8.4 with the real Flyway schema. To do that locally against a MySQL on port 3306:
 
 ```bash
 SPRING_DATASOURCE_URL='jdbc:mysql://127.0.0.1:3306/hh_test?useSSL=false&allowPublicKeyRetrieval=true' \
@@ -229,8 +229,9 @@ src/main/java/com/handymanhub/
 ├── audit/          Append-only log of who did what
 ├── evidence/       Photos and notes of a worker's tasks
 ├── assessment/     Mentor assignments and assessments
-└── scoring/        VCI competency scores, levels and their explanation
-src/main/resources/db/migration/   Flyway V1–V22
+├── scoring/        VCI competency scores, levels and their explanation
+└── pilot/          Blinded practical tests that validate the scores
+src/main/resources/db/migration/   Flyway V1–V23
 .github/workflows/ci.yml           H2 + MySQL test jobs
 frontend/                          Git submodule (Next.js client)
 ```

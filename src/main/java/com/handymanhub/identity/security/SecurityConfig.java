@@ -124,6 +124,11 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/assessments/**").hasRole("MENTOR")
                         .requestMatchers("/api/v1/me/evidence").hasRole("WORKER")
 
+                        // Blinded practical tests: only assessors record them; no
+                        // worker, mentor or customer reads them, by any method.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/pilot/practical-tests").hasRole("ASSESSOR")
+                        .requestMatchers("/api/v1/pilot/practical-tests").hasAnyRole("ADMIN", "ASSESSOR")
+
                         // Who may read or write one item is checked in EvidenceService.
                         .requestMatchers("/api/v1/evidence/**").hasAnyRole("WORKER", "MENTOR", "ADMIN")
 
