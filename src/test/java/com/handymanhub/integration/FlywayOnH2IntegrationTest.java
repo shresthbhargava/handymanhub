@@ -19,8 +19,14 @@ import static org.junit.jupiter.api.Assertions.*;
 // Own database: the other integration tests share handymanhub_test, and their
 // cached contexts keep it open with Hibernate-built tables, which Flyway would
 // then trip over depending on which test class ran first.
+// The whole datasource is pinned, not just the URL: CI's MySQL job sets the
+// driver and dialect through environment variables, and this test is about H2.
 @TestPropertySource(properties = {
         "spring.datasource.url=jdbc:h2:mem:flyway_migrations_test;MODE=MySQL",
+        "spring.datasource.driver-class-name=org.h2.Driver",
+        "spring.datasource.username=sa",
+        "spring.datasource.password=",
+        "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect",
         "spring.flyway.enabled=true",
         "spring.jpa.hibernate.ddl-auto=validate"})
 class FlywayOnH2IntegrationTest extends AbstractIntegrationTest {
