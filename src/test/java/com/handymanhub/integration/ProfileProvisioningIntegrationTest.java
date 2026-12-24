@@ -38,7 +38,7 @@ class ProfileProvisioningIntegrationTest extends AbstractIntegrationTest {
     User customerUser;
     Long existingWorkerId;
     Long otherWorkerId;
-    Long electricianTradeId;
+    Long tradeId;
 
     @BeforeEach
     void setUp() {
@@ -48,20 +48,18 @@ class ProfileProvisioningIntegrationTest extends AbstractIntegrationTest {
         customerUser = user(User.Role.CUSTOMER);
         existingWorkerId = workerListing();
         otherWorkerId = workerListing();
-        electricianTradeId = tradeRepository.findByCode("ELECTRICIAN")
-                .map(Trade::getId)
-                .orElseGet(() -> {
-                    Trade t = new Trade();
-                    t.setCode("ELECTRICIAN");
-                    t.setNameEn("Electrician");
-                    t.setNameHi("बिजली मिस्त्री");
-                    return tradeRepository.save(t).getId();
-                });
+        // A trade of its own: the integration tests share one database, and
+        // touching the catalogue's ELECTRICIAN seed rows broke CatalogueIntegrationTest.
+        Trade t = new Trade();
+        t.setCode("PP_" + UUID.randomUUID().toString().substring(0, 8));
+        t.setNameEn("Test trade");
+        t.setNameHi("परीक्षण");
+        tradeId = tradeRepository.save(t).getId();
     }
 
     @Test
     void linksAWorkerLoginToItsListing() {
-        MentorProfile m = provisioning.createMentorProfile(mentorUser.getId(), electricianTradeId, 12);
+        MentorProfile m = provisioning.createMentorProfile(mentorUser.getId(), tradeId, 12);
         WorkerProfile w = provisioning.linkWorker(workerUser.getId(), existingWorkerId, m.getId(), "Sehore", "hi");
 
         assertEquals(existingWorkerId, w.getWorkerId());
@@ -90,7 +88,7 @@ class ProfileProvisioningIntegrationTest extends AbstractIntegrationTest {
         assertEquals("User " + customerUser.getId() + " is not a WORKER", notWorker.getMessage());
 
         var notMentor = assertThrows(IllegalArgumentException.class,
-                () -> provisioning.createMentorProfile(workerUser.getId(), electricianTradeId, 5));
+                () -> provisioning.createMentorProfile(workerUser.getId(), tradeId, 5));
         assertEquals("User " + workerUser.getId() + " is not a MENTOR", notMentor.getMessage());
     }
 
@@ -123,12 +121,12 @@ class ProfileProvisioningIntegrationTest extends AbstractIntegrationTest {
     @Test
     void mentorProfileRulesHold() {
         var negative = assertThrows(IllegalArgumentException.class,
-                () -> provisioning.createMentorProfile(mentorUser.getId(), electricianTradeId, -1));
+                () -> provisioning.createMentorProfile(mentorUser.getId(), tradeId, -1));
         assertEquals("Years of experience cannot be negative", negative.getMessage());
 
-        provisioning.createMentorProfile(mentorUser.getId(), electricianTradeId, 8);
+        provisioning.createMentorProfile(mentorUser.getId(), tradeId, 8);
         var twice = assertThrows(IllegalArgumentException.class,
-                () -> provisioning.createMentorProfile(mentorUser.getId(), electricianTradeId, 8));
+                () -> provisioning.createMentorProfile(mentorUser.getId(), tradeId, 8));
         assertEquals("User " + mentorUser.getId() + " already has a mentor profile", twice.getMessage());
     }
 

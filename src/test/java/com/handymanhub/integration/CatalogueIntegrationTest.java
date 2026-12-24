@@ -33,17 +33,26 @@ class CatalogueIntegrationTest extends AbstractIntegrationTest {
 
     // The fast suite builds its schema from the entities (no Flyway), so the V16
     // seed rows are not there; insert the same rows. The MySQL CI job runs V16.
+    // Each row is checked on its own: the database is shared between test
+    // classes, so "the trade exists" does not mean its tasks do.
     @BeforeEach
     void seedPilotTradeIfMissing() {
-        if (tradeRepository.findByCode("ELECTRICIAN").isPresent()) return;
-        Trade t = new Trade();
-        t.setCode("ELECTRICIAN");
-        t.setNameEn("Electrician");
-        t.setNameHi("बिजली मिस्त्री");
-        Long tradeId = tradeRepository.save(t).getId();
-        taskRepository.save(task(tradeId, "ELEC_MCB_REPLACE", "Diagnose and replace a faulty MCB", MCB_HI, 4, true));
-        taskRepository.save(task(tradeId, "ELEC_CEILING_FAN", "Install ceiling fan with regulator",
-                "रेगुलेटर के साथ छत का पंखा लगाना", 3, false));
+        Long tradeId = tradeRepository.findByCode("ELECTRICIAN")
+                .map(Trade::getId)
+                .orElseGet(() -> {
+                    Trade t = new Trade();
+                    t.setCode("ELECTRICIAN");
+                    t.setNameEn("Electrician");
+                    t.setNameHi("बिजली मिस्त्री");
+                    return tradeRepository.save(t).getId();
+                });
+        if (taskRepository.findByCode("ELEC_MCB_REPLACE").isEmpty()) {
+            taskRepository.save(task(tradeId, "ELEC_MCB_REPLACE", "Diagnose and replace a faulty MCB", MCB_HI, 4, true));
+        }
+        if (taskRepository.findByCode("ELEC_CEILING_FAN").isEmpty()) {
+            taskRepository.save(task(tradeId, "ELEC_CEILING_FAN", "Install ceiling fan with regulator",
+                    "रेगुलेटर के साथ छत का पंखा लगाना", 3, false));
+        }
     }
 
     @Test
