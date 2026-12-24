@@ -124,6 +124,34 @@ class BlindedPracticalTestsIntegrationTest extends AbstractIntegrationTest {
         assertEquals(created.getBody().get("id"), listed.getBody().get(0).get("id"));
     }
 
+    // A second assessor must not be anchored by the first's marks; the coordinator sees them all.
+    @Test
+    void eachAssessorSeesOnlyTheirOwnTestsOverRealHttp() {
+        TestStaff other = fixtures.assessor();
+        ResponseEntity<JsonNode> mine = http.exchange(URL, HttpMethod.POST,
+                entity(assessor.token(), body(worker, task, 64, now.minusSeconds(60))), JsonNode.class);
+        ResponseEntity<JsonNode> theirs = http.exchange(URL, HttpMethod.POST,
+                entity(other.token(), body(worker, task, 81, now)), JsonNode.class);
+        assertEquals(HttpStatus.CREATED, mine.getStatusCode());
+        assertEquals(HttpStatus.CREATED, theirs.getStatusCode());
+        String url = URL + "?workerProfileId=" + worker.workerProfileId();
+
+        for (var expected : List.of(Map.entry(assessor, mine), Map.entry(other, theirs))) {
+            ResponseEntity<JsonNode> listed = http.exchange(url, HttpMethod.GET,
+                    entity(expected.getKey().token(), null), JsonNode.class);
+            assertEquals(HttpStatus.OK, listed.getStatusCode());
+            assertEquals(1, listed.getBody().size());
+            assertEquals(expected.getValue().getBody(), listed.getBody().get(0));
+        }
+
+        ResponseEntity<JsonNode> all = http.exchange(url, HttpMethod.GET,
+                entity(fixtures.admin().token(), null), JsonNode.class);
+        assertEquals(HttpStatus.OK, all.getStatusCode());
+        assertEquals(2, all.getBody().size());
+        assertEquals(mine.getBody(), all.getBody().get(0));
+        assertEquals(theirs.getBody(), all.getBody().get(1));
+    }
+
     @Test
     void mentorsWorkersAndCustomersCannotRead() throws Exception {
         record(assessor.token(), body(worker, task, 73, now)).andExpect(status().isCreated());

@@ -166,6 +166,9 @@ function TestForm({ userId, workers, catalogue, workerId, taskId, onWorker, onTa
   const [score, setScore] = useState("");
   // Now, to the minute: cut down, so the default is never ahead of the clock.
   const [conductedAt, setConductedAt] = useState(() => localMinute(new Date()));
+  // Until the assessor sets the time, it follows the clock: a page left open
+  // for an hour must not date the next test an hour early.
+  const [timeSet, setTimeSet] = useState(false);
   const [notes, setNotes] = useState("");
   const [problems, setProblems] = useState<AssessorProblem[]>([]);
   const [saved, setSaved] = useState<PilotWorker | null>(null);
@@ -181,7 +184,10 @@ function TestForm({ userId, workers, catalogue, workerId, taskId, onWorker, onTa
     event.preventDefault();
     if (busy.current) return;
     setSaved(null);
-    const checked = checkPracticalTest({ workerProfileId: workerId, taskId, score, conductedAt, notes }, new Date());
+    const now = new Date();
+    const when = timeSet ? conductedAt : localMinute(now);
+    setConductedAt(when);
+    const checked = checkPracticalTest({ workerProfileId: workerId, taskId, score, conductedAt: when, notes }, now);
     if ("problems" in checked) return setProblems(checked.problems);
     const worker = workers.find((each) => each.workerProfileId === checked.request.workerProfileId) ?? null;
     busy.current = true;
@@ -195,6 +201,8 @@ function TestForm({ userId, workers, catalogue, workerId, taskId, onWorker, onTa
       // Ready for the same worker's next task, or the next worker on this one.
       setScore("");
       setNotes("");
+      setConductedAt(localMinute(new Date()));
+      setTimeSet(false);
       setSaved(worker);
       onRecorded();
     } catch (e) {
@@ -296,6 +304,7 @@ function TestForm({ userId, workers, catalogue, workerId, taskId, onWorker, onTa
             aria-invalid={invalid(...WHEN)}
             onChange={(e) => {
               setConductedAt(e.target.value);
+              setTimeSet(true);
               changed();
             }}
           />
@@ -333,7 +342,7 @@ function TestForm({ userId, workers, catalogue, workerId, taskId, onWorker, onTa
 
 type PastTestsProps = { userId: number; worker: PilotWorker; catalogue: TaskCatalogue; recorded: number };
 
-/** The worker's practical tests, newest first: the marks assessors gave, never the competency score. */
+/** The worker's practical tests by this assessor, newest first: their own marks, never the competency score. */
 function PastTests({ userId, worker, catalogue, recorded }: PastTestsProps) {
   const t = useTranslations("assessor");
   const tCommon = useTranslations("common");
@@ -368,10 +377,13 @@ function PastTests({ userId, worker, catalogue, recorded }: PastTestsProps) {
       );
     }
     if (tests.data === undefined) return <p role="status">{tCommon("loading")}</p>;
-    if (tests.data.length === 0) return <p>{t("noPast")}</p>;
+    // Only this assessor's own. The server sends no other, but if it ever did,
+    // another assessor's marks would anchor this one's.
+    const own = tests.data.filter((test) => test.assessorUserId === userId);
+    if (own.length === 0) return <p>{t("noPast")}</p>;
     return (
       <ul className="rows">
-        {newestFirst(tests.data).map((test) => {
+        {newestFirst(own).map((test) => {
           const task = catalogue.tasks.find((each) => each.id === test.taskId);
           return (
             <li key={test.id}>

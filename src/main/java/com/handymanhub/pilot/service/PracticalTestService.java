@@ -70,12 +70,17 @@ public class PracticalTestService {
         return toDto(test);
     }
 
-    /** Oldest test first. */
+    /**
+     * Oldest test first. The admin sees every assessor's tests; anyone else only
+     * their own, so that one assessor's marks can't anchor the next one's.
+     */
     @Transactional(readOnly = true)
-    public List<PracticalTestDto> ofWorker(Long workerProfileId) {
-        return tests.findByWorkerProfileIdOrderByConductedAtAscIdAsc(workerProfileId).stream()
-                .map(PracticalTestService::toDto)
-                .toList();
+    public List<PracticalTestDto> ofWorker(User viewer, Long workerProfileId) {
+        List<PracticalTest> found = viewer.getRole() == User.Role.ADMIN
+                ? tests.findByWorkerProfileIdOrderByConductedAtAscIdAsc(workerProfileId)
+                : tests.findByWorkerProfileIdAndAssessorUserIdOrderByConductedAtAscIdAsc(
+                        workerProfileId, viewer.getId());
+        return found.stream().map(PracticalTestService::toDto).toList();
     }
 
     private static PracticalTestDto toDto(PracticalTest t) {

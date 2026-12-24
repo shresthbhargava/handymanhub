@@ -355,7 +355,8 @@
       "conflict": "The result could not be saved. Open the page again.",
       "forbidden": "You are not allowed to do this.",
       "notFound": "This was not found. Open the page again.",
-      "unsure": "There was no clear answer, so the result may or may not have been saved. Check the past tests below before sending it again."
+      "unsure": "There was no clear answer, so the result may or may not have been saved. Check the past tests below before sending it again.",
+      "loginAgain": "You need to log in again. This mark was not saved: write it down, log in and send it again."
     },
     "pastFailed": "Could not load the past tests. Check your connection and try again."
   }

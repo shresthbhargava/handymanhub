@@ -5,7 +5,7 @@ import type { PracticalTestDto } from "../src/lib/api/types";
 import en from "../src/i18n/messages/en.json" with { type: "json" };
 // Hindi is the default, so these are the strings a first visit shows.
 import hi from "../src/i18n/messages/hi.json" with { type: "json" };
-import { ADMIN, api, assess, pinToken, seedPilot, submitEvidence } from "./fixtures";
+import { ADMIN, api, assess, pinToken, seedAssessor, seedPilot, submitEvidence } from "./fixtures";
 
 const PHOTO = new URL("./assets/small-1.jpg", import.meta.url);
 const ZONE = "Asia/Kolkata";
@@ -119,10 +119,20 @@ test("assessorRecordsATestAndSeesItListed", async ({ page }) => {
     { workerProfileId: pilot.worker.workerProfileId, taskId: pilot.task.id, score: 41, conductedAt: istInstant(earlier), notes: "पहली जाँच" },
     await pinToken(pilot.assessor),
   );
-  // Held back a moment, so that the form can be seen locked and tapped again.
+  // Another assessor's test of the same worker and task: never shown here, or it would anchor this one.
+  const otherNotes = `दूसरे जाँचकर्ता की टिप्पणी ${randomInt(1_000_000)}`;
+  await api(
+    "POST",
+    "/api/v1/pilot/practical-tests",
+    { workerProfileId: pilot.worker.workerProfileId, taskId: pilot.task.id, score: 59, conductedAt: istInstant(`${dayInZone(3)}T10:00`), notes: otherNotes },
+    await pinToken(await seedAssessor()),
+  );
+  // Held until released, so that the form can be seen locked and tapped again.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
   await page.route("**/api/v1/pilot/practical-tests", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
-    await new Promise((resolve) => setTimeout(resolve, 800));
+    await held;
     await route.fallback();
   });
   const sent = testsSent(page);
@@ -167,6 +177,7 @@ test("assessorRecordsATestAndSeesItListed", async ({ page }) => {
   await submitButton(page).dblclick();
   await expect(page.getByRole("button", { name: t.saving, exact: true })).toBeDisabled();
   await expect(field(page, t.worker)).toBeDisabled();
+  release();
   await expect(page.getByText(format(t.saved, { name: label() }))).toBeVisible();
   expect(sent).toHaveLength(1);
   expect(sent[0].postDataJSON()).toEqual({
@@ -184,6 +195,10 @@ test("assessorRecordsATestAndSeesItListed", async ({ page }) => {
   await expect(notes).toHaveValue("");
   await expect(field(page, t.worker)).toHaveValue(String(pilot.worker.workerProfileId));
   await expect(field(page, t.task)).toHaveValue(String(pilot.task.id));
+  // The time is back to now, for the next test.
+  await expect(when).not.toHaveValue(conducted);
+  const reset = Date.now() - new Date(istInstant(await when.inputValue())).getTime();
+  expect(Math.abs(reset)).toBeLessThan(3 * 60 * 1000);
 
   // Listed again from the server, newest first.
   const rows = pastSection(page).getByRole("listitem");
@@ -193,6 +208,10 @@ test("assessorRecordsATestAndSeesItListed", async ({ page }) => {
   await expect(rows.nth(0)).toContainText(format(t.pastNotes, { notes: "तार ठीक से जोड़े" }));
   await expect(rows.nth(0)).toContainText(format(t.pastWhen, { time: "" }).trim());
   await expect(rows.nth(1)).toContainText(format(t.pastMarks, { score: 41 }));
+  // Nothing of the other assessor's test, anywhere.
+  const text = await pageText(page);
+  expect(text).not.toContain(otherNotes);
+  expect(text).not.toContain(format(t.pastMarks, { score: 59 }));
 
   const stored = await api<PracticalTestDto[]>(
     "GET",
@@ -200,7 +219,16 @@ test("assessorRecordsATestAndSeesItListed", async ({ page }) => {
     undefined,
     await pinToken(pilot.assessor),
   );
+  // The server sends this assessor only their own; the admin sees all three.
   expect(stored.map((each) => each.score)).toEqual([41, 73]);
+  const { token: adminToken } = await api<{ token: string }>("POST", "/api/v1/auth/login", ADMIN);
+  const all = await api<PracticalTestDto[]>(
+    "GET",
+    `/api/v1/pilot/practical-tests?workerProfileId=${pilot.worker.workerProfileId}`,
+    undefined,
+    adminToken,
+  );
+  expect(all.map((each) => each.score)).toEqual([41, 59, 73]);
   expect(new Date(stored[1].conductedAt).toISOString()).toBe(istInstant(conducted));
 
   // The namesake has none of them.

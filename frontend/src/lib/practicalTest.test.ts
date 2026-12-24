@@ -156,6 +156,9 @@ describe("practicalProblemsFrom", () => {
     [error(400, { fieldErrors: { score: "must be less than or equal to 100" } }), ["scoreRange"]],
     [error(400, { fieldErrors: { notes: "size", workerProfileId: "null" } }), ["notesLong", "worker"]],
     [error(400, { fieldErrors: { taskId: "null", conductedAt: "null", other: "x" } }), ["task", "when", "invalid"]],
+    // The session is gone: nothing was saved, and saying "maybe" would let the mark be abandoned.
+    [error(401, null), ["loginAgain"]],
+    [error(401, { message: "Invalid token" }), ["loginAgain"]],
     [error(403, { message: "Forbidden" }), ["forbidden"]],
     [error(404, null), ["notFound"]],
     [error(409, { message: "Worker has no active consent" }), ["noConsent"]],

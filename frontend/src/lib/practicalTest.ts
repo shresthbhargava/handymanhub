@@ -103,8 +103,9 @@ const MESSAGES: [RegExp, AssessorProblem][] = [
 ];
 
 /**
- * The message keys (assessor.problems.*) for a failed save. A refusal (4xx)
- * saved nothing; with no answer, or a server error, the result may have landed.
+ * The message keys (assessor.problems.*) for a failed save. A refusal (4xx,
+ * 401 included) saved nothing; with no answer, or a server error, the result
+ * may have landed.
  */
 export function practicalProblemsFrom(e: unknown): AssessorProblem[] {
   if (!(e instanceof ApiError)) return ["unsure"];
@@ -117,6 +118,8 @@ export function practicalProblemsFrom(e: unknown): AssessorProblem[] {
     if (known) return [known[1]];
     return [e.status === 400 ? "invalid" : "conflict"];
   }
+  // Refused before it was looked at: nothing was saved.
+  if (e.status === 401) return ["loginAgain"];
   if (e.status === 403) return ["forbidden"];
   if (e.status === 404) return ["notFound"];
   return ["unsure"];

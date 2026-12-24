@@ -109,6 +109,14 @@ export async function seedPilot() {
   };
 }
 
+/** One more assessor, for tests that need two. */
+export async function seedAssessor(): Promise<Person> {
+  const { token } = await api<{ token: string }>("POST", "/api/v1/auth/login", ADMIN);
+  const assessor = person("Assessor");
+  await api("POST", "/api/v1/admin/assessors", assessor, token);
+  return assessor;
+}
+
 type Pilot = Awaited<ReturnType<typeof seedPilot>>;
 
 /** One submitted item with one photo, sent as the worker's phone would send it. */
