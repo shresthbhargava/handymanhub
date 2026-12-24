@@ -34,8 +34,7 @@ services:
      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD}
      SPRING_FLYWAY_ENABLED: true
      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (openssl rand -hex 32)}
-     # Dev placeholder; set a real value in .env for anything but local development.
-     AUDIT_PSEUDONYM_KEY: ${AUDIT_PSEUDONYM_KEY:-dev-only-audit-pseudonym-key-change-me}
+     AUDIT_PSEUDONYM_KEY: ${AUDIT_PSEUDONYM_KEY:?Set AUDIT_PSEUDONYM_KEY in .env (openssl rand -hex 32)}
     depends_on:
       mysql:
         condition: service_healthy

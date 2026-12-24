@@ -127,7 +127,7 @@ MYSQL_DATABASE=handymanhub_db
 MYSQL_USER=hman_user
 MYSQL_PASSWORD=change-me
 JWT_SECRET=<output of: openssl rand -hex 32>
-# Optional with Docker Compose (it has a dev placeholder); set it for real data
+# Required. Keep it stable: changing it unlinks old audit rows from new ones
 AUDIT_PSEUDONYM_KEY=<output of: openssl rand -hex 32>
 # Optional: creates an admin on first start with an empty database
 ADMIN_EMAIL=you@example.com
