@@ -1,0 +1,70 @@
+"use client";
+
+import { NextIntlClientProvider } from "next-intl";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import en from "./messages/en.json";
+import hi from "./messages/hi.json";
+
+export type Locale = "hi" | "en";
+
+const STORAGE_KEY = "hunarsetu.locale";
+const MESSAGES = { hi, en };
+
+const listeners = new Set<() => void>();
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  // Another tab changed the language.
+  window.addEventListener("storage", listener);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener("storage", listener);
+  };
+}
+
+function storedLocale(): Locale {
+  return localStorage.getItem(STORAGE_KEY) === "en" ? "en" : "hi";
+}
+
+function setLocale(locale: Locale) {
+  localStorage.setItem(STORAGE_KEY, locale);
+  listeners.forEach((listener) => listener());
+}
+
+const LocaleContext = createContext<{
+  locale: Locale;
+  setLocale: (locale: Locale) => void;
+} | null>(null);
+
+export function useLocale() {
+  const value = useContext(LocaleContext);
+  if (!value) throw new Error("useLocale needs an I18nProvider");
+  return value;
+}
+
+export function I18nProvider({ children }: { children: ReactNode }) {
+  // The exported HTML is Hindi; a stored "en" applies once the page hydrates.
+  const locale = useSyncExternalStore(subscribe, storedLocale, () => "hi" as const);
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
+
+  return (
+    <LocaleContext.Provider value={{ locale, setLocale }}>
+      <NextIntlClientProvider
+        locale={locale}
+        messages={MESSAGES[locale]}
+        timeZone="Asia/Kolkata"
+      >
+        {children}
+      </NextIntlClientProvider>
+    </LocaleContext.Provider>
+  );
+}

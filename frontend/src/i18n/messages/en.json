@@ -1,0 +1,12 @@
+{
+  "common": {
+    "appName": "HunarSetu",
+    "tagline": "Evidence of your skill"
+  },
+  "login": {
+    "title": "Log in"
+  },
+  "score": {
+    "experimental": "Experimental — not a certification"
+  }
+}

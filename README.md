@@ -284,7 +284,7 @@ src/main/java/com/handymanhub/
 src/main/resources/db/migration/   Flyway V1–V24
 .github/workflows/ci.yml           H2 + MySQL test jobs
 docs/runbook.md                    Operating the pilot
-frontend/                          Git submodule (Next.js client)
+frontend/                          Next.js client (static export)
 ```
 
 ---
