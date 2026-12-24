@@ -185,6 +185,51 @@ class ProfileEndpointsIntegrationTest extends AbstractIntegrationTest {
                 json.readTree(response.getBody()).get("workerProfileId").asLong());
     }
 
+    @Test
+    void pilotWorkersOverRealHttp() throws Exception {
+        TestWorker worker = fixtures.worker(null);
+
+        JsonNode all = getOverHttp(WORKERS, fixtures.assessor().token());
+
+        List<JsonNode> mine = only(all,
+                row -> row.get("workerProfileId").asLong() == worker.workerProfileId());
+        assertEquals(1, mine.size());
+        JsonNode row = mine.get(0);
+        assertEquals(List.of("workerProfileId", "userId", "workerListingId", "name", "district",
+                "supervisingMentorProfileId"), fieldNames(row));
+        assertEquals(worker.userId(), row.get("userId").asLong());
+        assertEquals(worker.workerListingId(), row.get("workerListingId").asLong());
+        assertEquals("Test Worker", row.get("name").asText());
+        assertEquals("Test District", row.get("district").asText());
+        assertTrue(row.get("supervisingMentorProfileId").isNull());
+    }
+
+    @Test
+    void mentorsOverRealHttp() throws Exception {
+        TradeRef trade = fixtures.trade();
+        TestStaff mentor = fixtures.mentor(trade.tradeId());
+
+        JsonNode all = getOverHttp(MENTORS, fixtures.admin().token());
+
+        List<JsonNode> mine = only(all,
+                row -> row.get("mentorProfileId").asLong() == mentor.mentorProfileId());
+        assertEquals(1, mine.size());
+        JsonNode row = mine.get(0);
+        assertEquals(List.of("mentorProfileId", "userId", "name", "tradeId"), fieldNames(row));
+        assertEquals(mentor.userId(), row.get("userId").asLong());
+        assertEquals("Test Mentor", row.get("name").asText());
+        assertEquals(trade.tradeId(), row.get("tradeId").asLong());
+    }
+
+    private JsonNode getOverHttp(String path, String token) throws Exception {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(token);
+        ResponseEntity<String> response = http.exchange(path, HttpMethod.GET,
+                new HttpEntity<>(headers), String.class);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        return json.readTree(response.getBody());
+    }
+
     private void rename(Long userId, String name) {
         User user = users.findById(userId).orElseThrow();
         user.setName(name);
