@@ -6,14 +6,16 @@ spring:
     password:
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     database-platform: org.hibernate.dialect.H2Dialect
     show-sql: false
   h2:
     console:
       enabled: false
+  # Schema comes from the Flyway migrations, as in every other profile; Hibernate
+  # only checks that the entities match it.
   flyway:
-    enabled: false
+    enabled: true
 
 server:
   # Trust X-Forwarded-For only from private-range proxy hops (Tomcat RemoteIpValve).

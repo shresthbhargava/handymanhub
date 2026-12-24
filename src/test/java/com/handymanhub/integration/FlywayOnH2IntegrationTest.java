@@ -1,0 +1,47 @@
+package com.handymanhub.integration;
+
+import com.handymanhub.AbstractIntegrationTest;
+import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.FlywayException;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.test.context.TestPropertySource;
+
+import javax.sql.DataSource;
+import java.sql.Connection;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+// The demo profile runs on H2 in MySQL mode, so the migrations must run there too,
+// and Hibernate must accept the schema they produce.
+@TestPropertySource(properties = {"spring.flyway.enabled=true", "spring.jpa.hibernate.ddl-auto=validate"})
+class FlywayOnH2IntegrationTest extends AbstractIntegrationTest {
+
+    @Autowired Flyway flyway;
+
+    @Test
+    void allMigrationsApplyOnH2AndMatchTheEntities() {
+        // Starting the context ran migrate + Hibernate validate; reaching here means both passed.
+        assertEquals("15", flyway.info().current().getVersion().getVersion());
+    }
+
+    // A database that Hibernate built (the old ddl-auto: update deployments) has
+    // tables but no Flyway history. Startup must fail loudly there, not baseline
+    // over a schema that is not the one the migrations describe.
+    @Test
+    void flywayRefusesANonEmptySchemaWithoutHistory() throws Exception {
+        // DB_CLOSE_DELAY=-1 keeps the in-memory database alive after the setup
+        // connection closes; without it Flyway would connect to a fresh, empty one.
+        DataSource ds = new DriverManagerDataSource(
+                "jdbc:h2:mem:legacy_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "");
+        try (Connection c = ds.getConnection()) {
+            c.createStatement().execute("CREATE TABLE workers (id BIGINT)");
+        }
+        Flyway legacy = Flyway.configure().dataSource(ds).locations("classpath:db/migration").load();
+
+        FlywayException e = assertThrows(FlywayException.class, legacy::migrate);
+        assertTrue(e.getMessage().contains("non-empty schema"), e.getMessage());
+    }
+}
