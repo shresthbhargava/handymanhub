@@ -26,6 +26,12 @@ public class TradeCatalogue {
     }
 
     @Transactional(readOnly = true)
+    public Optional<TradeInfo> findTrade(Long tradeId) {
+        return tradeRepository.findById(tradeId)
+                .map(t -> new TradeInfo(t.getId(), t.getCode(), t.getNameEn(), t.getNameHi()));
+    }
+
+    @Transactional(readOnly = true)
     public Optional<TaskInfo> findTask(Long taskId) {
         return taskRepository.findById(taskId)
                 .map(t -> new TaskInfo(t.getId(), t.getTradeId(), t.getCode(), t.getNameEn(), t.getNameHi(),

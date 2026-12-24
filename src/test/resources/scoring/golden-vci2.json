@@ -1,0 +1,31 @@
+{
+  "formulaVersion": "vci-2",
+  "now": "2026-12-24T00:00:00Z",
+  "task": { "difficulty": 3, "safetyCritical": false },
+  "items": [
+    { "evidenceId": "00000000-0000-0000-0000-000000000001", "submittedAt": "2026-12-24T00:00:00Z", "assignedRaters": 2,
+      "ratings": [ { "decision": "APPROVED", "rating": 5, "confidence": 5 },
+                   { "decision": "APPROVED", "rating": 4, "confidence": 3 } ] },
+    { "evidenceId": "00000000-0000-0000-0000-000000000002", "submittedAt": "2025-12-24T00:00:00Z", "assignedRaters": 1,
+      "ratings": [ { "decision": "APPROVED", "rating": 5, "confidence": 5 } ] },
+    { "evidenceId": "00000000-0000-0000-0000-000000000003", "submittedAt": "2026-12-24T00:00:00Z", "assignedRaters": 1,
+      "ratings": [ { "decision": "APPROVED", "rating": 4, "confidence": 4 } ] },
+    { "evidenceId": "00000000-0000-0000-0000-000000000004", "submittedAt": "2026-12-24T00:00:00Z", "assignedRaters": 1,
+      "ratings": [ { "decision": "APPROVED", "rating": 4, "confidence": 4 } ] }
+  ],
+  "expected": {
+    "score": 0.766355,
+    "nEff": 3.875576,
+    "countedEvidence": 4,
+    "levelShown": true,
+    "terms": [
+      { "ageDays": 0,   "recency": 1,   "confidence": 0.8, "weight": 2.4, "rating": 0.875 },
+      { "ageDays": 365, "recency": 0.5, "confidence": 1,   "weight": 1.5, "rating": 1 },
+      { "ageDays": 0,   "recency": 1,   "confidence": 0.8, "weight": 2.4, "rating": 0.75 },
+      { "ageDays": 0,   "recency": 1,   "confidence": 0.8, "weight": 2.4, "rating": 0.75 }
+    ],
+    "tradeScore": 0.766355,
+    "level": "LEVEL_3",
+    "safetyCapped": false
+  }
+}

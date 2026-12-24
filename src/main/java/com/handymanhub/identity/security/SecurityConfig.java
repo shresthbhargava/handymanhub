@@ -96,6 +96,12 @@ public class SecurityConfig {
                         // Actuator info is less sensitive but still not for anonymous users.
                         // Falls through to anyRequest().authenticated() if you want it protected.
 
+                        // A worker's scores: before the public worker listings below, which
+                        // would also match. Every method, so HEAD is covered too. Whose
+                        // scores is checked in SkillCardService.
+                        .requestMatchers("/api/v1/workers/*/competency").hasAnyRole("WORKER", "MENTOR", "ADMIN")
+                        .requestMatchers("/api/v1/me/skill-card").hasRole("WORKER")
+
                         // Public read endpoints (anyone can browse)
                         .requestMatchers(HttpMethod.GET, "/api/v1/skills/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/workers/**").permitAll()

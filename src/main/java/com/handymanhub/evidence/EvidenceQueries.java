@@ -46,6 +46,14 @@ public class EvidenceQueries {
                 .toList();
     }
 
+    /** What the worker has submitted and not withdrawn, oldest submission first. */
+    public List<SubmittedEvidence> submittedEvidenceOf(Long workerProfileId) {
+        return evidence.findByWorkerProfileIdAndStatusOrderBySubmittedAtAscIdAsc(workerProfileId,
+                        EvidenceStatus.SUBMITTED).stream()
+                .map(e -> new SubmittedEvidence(e.getId(), e.getTaskId(), e.getSubmittedAt()))
+                .toList();
+    }
+
     /** Download URLs, valid for ttl, of the item's verified photos; unverified uploads are never handed out. */
     public List<URI> photoUrls(UUID id, Duration ttl) {
         return media.findByEvidenceIdOrderByCreatedAtAscIdAsc(id).stream()

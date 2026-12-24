@@ -32,6 +32,11 @@ public class ProfileDirectory {
         return workerProfiles.findById(workerProfileId).map(ProfileDirectory::toRef);
     }
 
+    /** By the id of the worker's marketplace listing. */
+    public Optional<WorkerRef> workerByListingId(Long workerListingId) {
+        return workerProfiles.findByWorkerId(workerListingId).map(ProfileDirectory::toRef);
+    }
+
     public Optional<MentorRef> mentorByUserId(Long userId) {
         return mentorProfiles.findByUserId(userId).map(ProfileDirectory::toRef);
     }

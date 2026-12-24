@@ -10,13 +10,13 @@ import com.handymanhub.assessment.EvidenceRatings;
 import com.handymanhub.assessment.RaterAssessment;
 import com.handymanhub.evidence.media.MediaStore;
 import com.handymanhub.support.ControllableSampler;
+import com.handymanhub.support.EvidenceFlows;
 import com.handymanhub.support.MutableClock;
 import com.handymanhub.support.PilotFixtures;
 import com.handymanhub.support.PilotFixtures.TaskRef;
 import com.handymanhub.support.PilotFixtures.TestStaff;
 import com.handymanhub.support.PilotFixtures.TestWorker;
 import com.handymanhub.support.PilotFixtures.TradeRef;
-import com.handymanhub.support.TestPhotos;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,7 +52,6 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @AutoConfigureMockMvc
@@ -61,6 +60,7 @@ class AssessmentIntegrationTest extends AbstractIntegrationTest {
 
     private static final String QUEUE = "/api/v1/assessments/queue";
     private static final String MINE = "/api/v1/me/evidence";
+    private static final String DEVICE_TIME = "2001-02-03T04:05:06Z";
 
     @Autowired PilotFixtures fixtures;
     @Autowired MediaStore store;
@@ -494,10 +494,7 @@ class AssessmentIntegrationTest extends AbstractIntegrationTest {
     }
 
     private ResultActions assess(TestStaff mentor, UUID evidenceId, Map<String, Object> body) throws Exception {
-        return mvc.perform(post(url(evidenceId))
-                .header("Authorization", "Bearer " + mentor.token())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsString(body)));
+        return flows().assess(mentor.token(), evidenceId, body);
     }
 
     private JsonNode create(TestStaff mentor, UUID evidenceId, Map<String, Object> body) throws Exception {
@@ -551,34 +548,15 @@ class AssessmentIntegrationTest extends AbstractIntegrationTest {
     }
 
     private UUID submit(String token, Long workerProfileId) throws Exception {
-        UUID id = draft(token, workerProfileId);
-        UUID mediaId = UUID.randomUUID();
-        byte[] bytes = TestPhotos.jpeg(8, 8);
-        mvc.perform(post("/api/v1/evidence/" + id + "/media-uploads")
-                        .header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(
-                                Map.of("mediaId", mediaId, "contentType", "image/jpeg", "bytes", bytes.length))))
-                .andExpect(status().isCreated());
-        store.put("evidence/" + id + "/" + mediaId, bytes, "image/jpeg");
-        mvc.perform(post("/api/v1/evidence/" + id + "/submit").header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk());
-        return id;
+        return flows().submit(token, workerProfileId, task.taskId(), DEVICE_TIME);
     }
 
     private UUID draft(String token, Long workerProfileId) throws Exception {
-        UUID id = UUID.randomUUID();
-        Map<String, Object> body = new HashMap<>();
-        body.put("workerProfileId", workerProfileId);
-        body.put("taskId", task.taskId());
-        body.put("note", "a note");
-        body.put("deviceCapturedAt", "2001-02-03T04:05:06Z");
-        mvc.perform(put("/api/v1/evidence/" + id)
-                        .header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(body)))
-                .andExpect(status().isCreated());
-        return id;
+        return flows().draft(token, workerProfileId, task.taskId(), DEVICE_TIME);
+    }
+
+    private EvidenceFlows flows() {
+        return new EvidenceFlows(mvc, json, store);
     }
 
     private ResponseEntity<JsonNode> exchange(String token, String url, HttpMethod method, Object body) {
