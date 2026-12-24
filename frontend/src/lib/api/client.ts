@@ -4,7 +4,7 @@ import {
   setAccessToken,
   type SessionStore,
 } from "../session/session";
-import { ApiError } from "./errors";
+import { ApiError, classify } from "./errors";
 import type { AuthResponse } from "./types";
 
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8081";
@@ -173,7 +173,12 @@ export class ApiClient {
     } catch (e) {
       // Only these mean the refresh token is no good. Anything else (no signal,
       // a busy server) must not log an offline worker out.
-      if (!(e instanceof ApiError) || ![400, 401, 403].includes(e.status)) throw e;
+      if (!(e instanceof ApiError) || ![400, 401, 403].includes(e.status)) {
+        // Nor may it pass for a refusal of the caller's request: a 404 from a
+        // misrouted deploy says nothing about what was being sent.
+        if (classify(e) === "permanent") throw new ApiError(503, (e as ApiError).body);
+        throw e;
+      }
       if (await stillCurrent()) {
         await this.session.clear();
         this.notifySessionLost();

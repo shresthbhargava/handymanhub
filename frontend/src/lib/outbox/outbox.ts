@@ -1,6 +1,6 @@
 import type { IDBPDatabase } from "idb";
 import type { ApiClient } from "../api/client";
-import { ApiError, classify } from "../api/errors";
+import { ApiError, classify, TransientError } from "../api/errors";
 import type { MediaUploadDto } from "../api/types";
 import { SessionStore } from "../session/session";
 
@@ -39,6 +39,40 @@ type PutBytes = (
   headers: Record<string, string>,
   method?: string,
 ) => Promise<Response>;
+
+// The backend's limits. A capture that breaks one could never be sent.
+const MAX_PHOTOS = 4;
+const MAX_PHOTO_BYTES = 2_097_152;
+const MAX_NOTE_LENGTH = 500;
+const PHOTO_TYPE = "image/jpeg";
+
+export type EnqueueRejection =
+  | "NO_PHOTOS"
+  | "TOO_MANY_PHOTOS"
+  | "PHOTO_EMPTY"
+  | "PHOTO_TOO_LARGE"
+  | "PHOTO_NOT_JPEG"
+  | "NOTE_TOO_LONG";
+
+/** The capture was not stored. The screen translates `code`. */
+export class EnqueueRejected extends Error {
+  constructor(readonly code: EnqueueRejection) {
+    super(`Capture rejected: ${code}`);
+    this.name = "EnqueueRejected";
+  }
+}
+
+function rejectionOf({ photos, note }: EnqueueInput): EnqueueRejection | null {
+  if (photos.length === 0) return "NO_PHOTOS";
+  if (photos.length > MAX_PHOTOS) return "TOO_MANY_PHOTOS";
+  for (const { size, type } of photos) {
+    if (size === 0) return "PHOTO_EMPTY";
+    if (size > MAX_PHOTO_BYTES) return "PHOTO_TOO_LARGE";
+    if (type !== PHOTO_TYPE) return "PHOTO_NOT_JPEG";
+  }
+  if (note && note.length > MAX_NOTE_LENGTH) return "NOTE_TOO_LONG";
+  return null;
+}
 
 const MAX_BACKOFF_MS = 5 * 60_000;
 const KEEP_DONE_MS = 7 * 24 * 60 * 60_000;
@@ -86,8 +120,14 @@ export class Outbox {
     };
   }
 
-  /** Stores the item and its photos together, or nothing at all. Returns the evidence id. */
-  async enqueue({ photos, ...input }: EnqueueInput): Promise<string> {
+  /**
+   * Stores the item and its photos together, or nothing at all. Returns the
+   * evidence id. Throws EnqueueRejected for what the server would refuse.
+   */
+  async enqueue(capture: EnqueueInput): Promise<string> {
+    const rejection = rejectionOf(capture);
+    if (rejection) throw new EnqueueRejected(rejection);
+    const { photos, ...input } = capture;
     const at = this.now();
     const item: OutboxItem = {
       ...input,
@@ -246,12 +286,12 @@ export class Outbox {
     }
     if (!(await signedIn())) return false;
     // Reserving again gives a fresh URL: the last one may have expired.
-    const reservation = { mediaId: photo.mediaId, contentType: "image/jpeg", bytes: photo.bytes };
+    const reservation = { mediaId: photo.mediaId, contentType: PHOTO_TYPE, bytes: photo.bytes };
     const upload = await this.api.request<MediaUploadDto>("POST", `${path}/media-uploads`, reservation, asOwner);
     if (!(await signedIn())) return false;
     const response = await this.putBytes(upload.uploadUrl, stored.blob, upload.headers, upload.method);
     // Not an ApiError: storage's 403 means an expired URL, not a refusal by the API.
-    if (!response.ok) throw new Error(`Photo upload failed with status ${response.status}`);
+    if (!response.ok) throw new TransientError(`Photo upload failed with status ${response.status}`);
     await this.update(item.id, (current) => {
       for (const p of current.photos) if (p.mediaId === photo.mediaId) p.uploaded = true;
     });

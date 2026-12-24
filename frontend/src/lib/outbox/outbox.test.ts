@@ -2,10 +2,16 @@ import "fake-indexeddb/auto";
 import { deleteDB } from "idb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
-import { ApiError } from "../api/errors";
+import { ApiError, classify } from "../api/errors";
 import { openDb } from "../db";
 import { SessionStore, setAccessToken } from "../session/session";
 import { Outbox, type OutboxItem, type Stage } from "./outbox";
+
+// Passes through; lets a test see how a failure was classified.
+vi.mock("../api/errors", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../api/errors")>();
+  return { ...actual, classify: vi.fn(actual.classify) };
+});
 
 const ASHA = 7;
 const BELA = 8;
@@ -224,8 +230,11 @@ describe("Outbox", () => {
     const id = await capture(outbox, { photos: [jpeg(10)] });
     server.storageStatus = [403];
 
+    vi.mocked(classify).mockClear();
     await outbox.drain(ASHA);
 
+    // Not "network": coming back online does not renew a URL.
+    expect(vi.mocked(classify).mock.results.map((r) => r.value)).toEqual(["transient"]);
     const after = await only(outbox);
     expect(after).toMatchObject({ stage: "PHOTOS_PENDING", attempts: 1, nextAttemptAt: START + 10_000 });
     expect(after.photos[0].uploaded).toBe(false);
@@ -382,12 +391,58 @@ describe("Outbox", () => {
   it("enqueueIsAtomic", async () => {
     const outbox = makeOutbox();
     // The second blob can't be stored, as when the phone runs out of space.
-    const unstorable = { size: 1, nope: () => {} } as unknown as Blob;
+    const unstorable = { size: 1, type: "image/jpeg", nope: () => {} } as unknown as Blob;
 
-    await expect(capture(outbox, { photos: [jpeg(10), unstorable] })).rejects.toThrow();
+    await expect(capture(outbox, { photos: [jpeg(10), unstorable] })).rejects.toMatchObject({
+      name: "DataCloneError",
+    });
 
     expect(await outbox.list(ASHA)).toEqual([]);
     expect(await blobCount()).toBe(0);
+  });
+
+  it("enqueueRejectsWhatTheServerWouldRefuse", async () => {
+    const outbox = makeOutbox();
+    const cases: [string, Partial<Parameters<Outbox["enqueue"]>[0]>][] = [
+      ["NO_PHOTOS", { photos: [] }],
+      ["TOO_MANY_PHOTOS", { photos: [1, 2, 3, 4, 5].map(jpeg) }],
+      ["PHOTO_TOO_LARGE", { photos: [jpeg(10), jpeg(2_097_153)] }],
+      ["PHOTO_EMPTY", { photos: [jpeg(0)] }],
+      ["PHOTO_NOT_JPEG", { photos: [new Blob(["x"], { type: "image/png" })] }],
+      ["NOTE_TOO_LONG", { note: "a".repeat(501) }],
+    ];
+    for (const [code, input] of cases) {
+      await expect(capture(outbox, input), code).rejects.toMatchObject({ name: "EnqueueRejected", code });
+    }
+    expect(await outbox.list(ASHA)).toEqual([]);
+    expect(await blobCount()).toBe(0);
+
+    // The limits themselves are allowed.
+    const photos = [1, 2, 3, 2_097_152].map(jpeg);
+    await capture(outbox, { photos, note: "a".repeat(500) });
+    expect((await only(outbox)).photos).toHaveLength(4);
+  });
+
+  it("refreshMisrouteNeverFailsTheItems", async () => {
+    for (const status of [404, 405, 409, 422]) {
+      await deleteDB("hunarsetu");
+      const fetchImpl = (async () => Response.json({ message: "no such route" }, { status })) as typeof fetch;
+      const session = new SessionStore();
+      await session.save({ userId: ASHA, role: "WORKER", name: "Asha", refreshToken: "r1" });
+      const api = new ApiClient("http://api.test", session, fetchImpl);
+      const outbox = new Outbox(openDb, api, now);
+      await capture(outbox);
+      clock += 1;
+      await capture(outbox);
+
+      await outbox.drain(ASHA);
+
+      const items = await outbox.list(ASHA);
+      expect(items.map((i) => i.stage), `${status}`).toEqual(["DRAFT_PENDING", "DRAFT_PENDING"]);
+      // The run stopped to try again later.
+      expect(items.map((i) => i.attempts), `${status}`).toEqual([1, 0]);
+      expect(await session.load(), `${status}`).not.toBeNull();
+    }
   });
 
   it("doneItemsArePrunedAfterSevenDays", async () => {
