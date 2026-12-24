@@ -25,11 +25,16 @@ class TokenSubjectIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void tokenFromBeforeTheChangeGets401() {
-        // A real account, so only the subject format can be what gets it rejected.
+        // A replica of a pre-change token for a real account: email subject, plus
+        // that user's real id in the userId claim, which must not be trusted.
         String email = uniqueEmail();
-        register(email);
+        Long userId = register(email);
         String oldStyle = Jwts.builder()
                 .subject(email)
+                .claim("role", "CUSTOMER")
+                .claim("name", "Token Subject")
+                .claim("userId", userId)
+                .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + 3_600_000L))
                 .signWith(Keys.hmacShaKeyFor(HexFormat.of().parseHex(secret)))
                 .compact();
@@ -55,11 +60,12 @@ class TokenSubjectIntegrationTest extends AbstractIntegrationTest {
         return "token-subject-" + UUID.randomUUID() + "@example.com";
     }
 
-    private void register(String email) {
-        ResponseEntity<String> response = restTemplate.postForEntity("/api/v1/auth/register",
+    private Long register(String email) {
+        ResponseEntity<AuthResponseDto> response = restTemplate.postForEntity("/api/v1/auth/register",
                 Map.of("email", email, "password", "StrongPass123!", "name", "Token Subject"),
-                String.class);
+                AuthResponseDto.class);
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
+        return response.getBody().getUserId();
     }
 
     private ResponseEntity<String> getBookings(String token) {

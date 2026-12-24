@@ -70,8 +70,13 @@ class JwtUtilTest {
 
     @Test
     void tokenWithNonNumericSubjectIsInvalid() {
+        // Shaped like a pre-change token, with the target user's own id as a claim.
         String token = Jwts.builder()
                 .subject("a@b.com")
+                .claim("role", "CUSTOMER")
+                .claim("name", "A")
+                .claim("userId", 42L)
+                .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + ONE_HOUR))
                 .signWith(testKey())
                 .compact();
