@@ -366,3 +366,71 @@ button[aria-pressed="true"] {
 .new-worker {
   margin-block-end: 1rem;
 }
+
+/* Admin data */
+fieldset.plain {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.id {
+  overflow-wrap: anywhere;
+}
+
+.rows li.overdue {
+  border-inline-start: 6px solid #b91c1c;
+  padding-inline-start: 0.5rem;
+}
+
+.unassigned {
+  padding: 0 1rem 1rem;
+  border-radius: 0.5rem;
+  color: #b91c1c;
+}
+
+@media (prefers-color-scheme: dark) {
+  .unassigned {
+    color: #fca5a5;
+  }
+}
+
+.unassigned a.button {
+  border-color: #b91c1c;
+}
+
+.rubric-item {
+  margin-block: 0.75rem;
+}
+
+.task-form .checklist,
+.task-form .actions button {
+  margin-block-end: 0.5rem;
+}
+
+.task-form > button + button {
+  width: 100%;
+  margin-block-start: 0.5rem;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+table.terms {
+  border-collapse: collapse;
+  min-width: 100%;
+}
+
+.terms th,
+.terms td {
+  padding: 0.5rem;
+  border: 1px solid currentColor;
+  text-align: start;
+  vertical-align: top;
+}
+
+.terms td .experimental {
+  margin: 0.25rem 0 0;
+  min-width: 10rem;
+}

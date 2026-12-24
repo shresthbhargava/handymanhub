@@ -1,0 +1,66 @@
+import { ApiError } from "./api/errors";
+import type { AssessmentBacklogDto, MentorSummary } from "./api/types";
+import { problemsFrom, type Problem } from "./onboarding";
+
+// ---- Assessment backlog ----
+
+/** The runbook's section on unassigned evidence. The anchor is kept stable for it. */
+export const RUNBOOK_UNASSIGNED =
+  "https://github.com/shresthbhargava/handymanhub/blob/main/docs/runbook.md#unassigned-evidence";
+
+type Open = AssessmentBacklogDto["open"][number];
+
+/**
+ * Overdue first, as the server's flag says (only it knows the time), then soonest due.
+ * The sort is stable, so ties keep the server's order.
+ */
+export function overdueFirst(items: Open[]): Open[] {
+  return [...items].sort((a, b) => Number(b.overdue) - Number(a.overdue) || Date.parse(a.dueAt) - Date.parse(b.dueAt));
+}
+
+/** A mentor missing from the list (one added since it was loaded) is shown by their id. */
+export function mentorName(mentors: MentorSummary[], mentorProfileId: number): string {
+  return mentors.find((m) => m.mentorProfileId === mentorProfileId)?.name ?? String(mentorProfileId);
+}
+
+// ---- Exports ----
+
+export type ExportKind = "competency" | "ratings";
+
+/** hunarsetu-<kind>-<yyyy-mm-dd>.csv, by the phone's own date. */
+export function exportFileName(kind: ExportKind, now = new Date()): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `hunarsetu-${kind}-${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}.csv`;
+}
+
+/** How long the browser gets to start reading the file before its URL goes. */
+const REVOKE_AFTER_MS = 1_000;
+
+/** Saves the file through a link to it, then lets the browser free it. */
+export function saveBlob(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  link.hidden = true;
+  document.body.append(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), REVOKE_AFTER_MS);
+  }
+}
+
+/** What to say about a failed export: a 503 is a deployment without PILOT_EXPORT_KEY. */
+export function exportProblem(e: unknown): "exportNotConfigured" | Problem {
+  if (e instanceof ApiError && e.status === 503) return "exportNotConfigured";
+  return problemsFrom(e)[0];
+}
+
+// ---- Competency ----
+
+export const decimals = (value: number, digits: number) => value.toFixed(digits);
+
+/** Whole days old; never below 0, whatever the clocks did. */
+export const ageInDays = (days: number) => String(Math.max(0, Math.floor(days)));

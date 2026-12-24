@@ -80,6 +80,12 @@ describe("parseRubric", () => {
     expect(parseRubric(JSON.stringify(RUBRIC))).toEqual(RUBRIC);
     for (const bad of [null, "", "not json", "{}", "[1]", "[null]"]) expect(parseRubric(bad)).toEqual([]);
   });
+
+  it("readsAWholeNumberIdAsText", () => {
+    // The server allows integer ids, and keys rubricScores by their text.
+    const json = '[{"id":1,"textEn":"a","textHi":"अ"},{"id":1.5,"textEn":"b","textHi":"ब"}]';
+    expect(parseRubric(json)).toEqual([{ id: "1", textEn: "a", textHi: "अ" }]);
+  });
 });
 
 describe("sortByDue", () => {

@@ -44,12 +44,27 @@ export class ApiClient {
     };
   }
 
-  async request<T>(method: string, path: string, body?: unknown, opts: RequestOptions = {}): Promise<T> {
-    if (opts.timeoutMs === undefined) return this.perform<T>(method, path, body, opts);
+  request<T>(method: string, path: string, body?: unknown, opts: RequestOptions = {}): Promise<T> {
+    return this.call(method, path, body, opts, read<T>);
+  }
+
+  /** A GET whose body is a file, such as a CSV, with the same token handling as request. */
+  download(path: string, opts: RequestOptions = {}): Promise<Blob> {
+    return this.call("GET", path, undefined, opts, readBlob);
+  }
+
+  private async call<T>(
+    method: string,
+    path: string,
+    body: unknown,
+    opts: RequestOptions,
+    read: Reader<T>,
+  ): Promise<T> {
+    if (opts.timeoutMs === undefined) return this.perform(method, path, body, opts, read);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), opts.timeoutMs);
     try {
-      return await this.perform<T>(method, path, body, opts, controller.signal);
+      return await this.perform(method, path, body, opts, read, controller.signal);
     } finally {
       clearTimeout(timer);
     }
@@ -60,39 +75,41 @@ export class ApiClient {
     path: string,
     body: unknown,
     opts: RequestOptions,
+    read: Reader<T>,
     signal?: AbortSignal,
   ): Promise<T> {
     const send = (token: string | null) => this.send(method, path, body, token, opts.headers, signal);
     // A request stops waiting at its deadline, but the refresh carries on:
     // cutting it off could lose the rotated token and log the user out.
     const refresh = () => unlessAborted(this.refresh(), signal);
-    if (opts.auth === false) return read<T>(await send(null));
-    if (opts.asUser !== undefined) return this.requestAs<T>(opts.asUser, send, refresh);
+    if (opts.auth === false) return read(await send(null));
+    if (opts.asUser !== undefined) return this.requestAs(opts.asUser, send, refresh, read);
 
     const owner = (await this.session.load())?.userId;
     const used = getAccessToken();
     if (used) {
       const response = await send(used);
-      if (response.status !== 401) return read<T>(response);
+      if (response.status !== 401) return read(response);
     }
     // If the token has changed since we sent it, someone else already renewed it.
     if (getAccessToken() === used) await refresh();
     // Never replay one user's request as another, e.g. on a shared phone.
     if ((await this.session.load())?.userId !== owner) throw new ApiError(401, null);
-    return read<T>(await send(getAccessToken()));
+    return read(await send(getAccessToken()));
   }
 
   private async requestAs<T>(
     userId: number,
     send: (token: string) => Promise<Response>,
     refresh: () => Promise<unknown>,
+    read: Reader<T>,
   ): Promise<T> {
     // Read together with no await before the send, so the owner can't change in between.
     const held = () => (getAccessTokenUserId() === userId ? getAccessToken() : null);
     const used = held();
     if (used) {
       const response = await send(used);
-      if (response.status !== 401) return read<T>(response);
+      if (response.status !== 401) return read(response);
     }
     // Renew only if nobody has since, and only from this user's own stored session.
     // Refusing is not a lost session, so no listener is told.
@@ -102,7 +119,7 @@ export class ApiClient {
     }
     const token = held();
     if (!token) throw new ApiError(401, null);
-    return read<T>(await send(token));
+    return read(await send(token));
   }
 
   pinLogin(phone: string, pin: string): Promise<AuthResponse> {
@@ -257,6 +274,8 @@ function unlessAborted<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T>
   });
 }
 
+type Reader<T> = (response: Response) => Promise<T>;
+
 /** The parsed body of a successful response (undefined if empty), else an ApiError. */
 async function read<T>(response: Response): Promise<T> {
   const text = await response.text();
@@ -270,4 +289,10 @@ function parseIfJson(text: string): unknown {
   } catch {
     return text;
   }
+}
+
+/** The body of a successful response as a Blob, else an ApiError as read gives. */
+async function readBlob(response: Response): Promise<Blob> {
+  if (!response.ok) return read<never>(response);
+  return response.blob();
 }

@@ -33,12 +33,17 @@ export function problemsOf({ decision, rating, confidence, comment }: ReviewDraf
 
 export type RubricItem = { id: string; textEn: string; textHi: string };
 
-/** The task's checklist; empty if it has none that can be read. */
+/**
+ * The task's checklist; empty if it has none that can be read. A whole-number id
+ * is read as text: the server allows one, and keys rubricScores by its text.
+ */
 export function parseRubric(rubricJson: string | null): RubricItem[] {
   try {
     const items: unknown = JSON.parse(rubricJson ?? "[]");
     if (!Array.isArray(items)) return [];
-    return items.filter((item): item is RubricItem => typeof item?.id === "string");
+    return items
+      .filter((item) => typeof item?.id === "string" || Number.isInteger(item?.id))
+      .map((item) => ({ ...item, id: String(item.id) }));
   } catch {
     return [];
   }

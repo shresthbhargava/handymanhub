@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useRef, useState, type FormEvent } from "react";
 import { AdminScreen } from "@/components/admin/AdminScreen";
@@ -127,6 +128,9 @@ function Workers({ userId }: { userId: number }) {
               <p>{worker.district}</p>
               <p>{t("currentSupervisor", { name: supervisor?.name ?? t("noSupervisor") })}</p>
               <div className="actions">
+                <Link href={`/admin/competency/?workerId=${worker.workerListingId}`} className="button">
+                  <span aria-hidden="true">📊</span> {t("competency")}
+                </Link>
                 {button(worker, "supervisor", "🧑‍🏫", "changeSupervisor")}
                 {button(worker, "pin", "🔑", "resetPin")}
                 {button(worker, "withdraw", "🗑️", "withdraw")}

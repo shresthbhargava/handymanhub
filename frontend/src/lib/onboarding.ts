@@ -75,6 +75,12 @@ const FIELDS: Record<string, Problem> = {
   mentorProfileId: "supervisor",
   "consent.method": "method",
   "consent.version": "consentStale",
+  // The catalogue's forms
+  code: "code",
+  nameEn: "nameEn",
+  nameHi: "nameHi",
+  difficulty: "difficulty",
+  nosCode: "nosCode",
 };
 
 // The server's messages are English, for developers: they only pick ours.
@@ -84,6 +90,8 @@ const MESSAGES: [RegExp, Problem][] = [
   [/^Consent version/, "consentStale"],
   [/^Trade not found/, "tradeId"],
   [/^Mentor profile not found/, "supervisor"],
+  [/^(Trade|Task) code already exists$/, "codeTaken"],
+  [/^rubricJson/, "rubricInvalid"],
 ];
 
 /** The message keys (admin.problems.*) for a failed request. */

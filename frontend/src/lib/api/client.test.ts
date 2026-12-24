@@ -161,6 +161,46 @@ describe("request", () => {
   });
 });
 
+describe("download", () => {
+  it("returnsTheBodyAsABlobSentWithTheToken", async () => {
+    const { client, calls } = setup(
+      () => new Response("a,b\r\n1,2\r\n", { status: 200, headers: { "Content-Type": "text/csv" } }),
+    );
+    setAccessToken("a1");
+
+    const blob = await client.download("/api/v1/pilot/export/ratings.csv");
+
+    expect(await blob.text()).toBe("a,b\r\n1,2\r\n");
+    expect(calls).toHaveLength(1);
+    expect(calls[0].method).toBe("GET");
+    expect(calls[0].headers.get("Authorization")).toBe("Bearer a1");
+  });
+
+  it("refreshesLikeAnyRequest", async () => {
+    const { client, session, calls } = setup((call) =>
+      call.path === REFRESH
+        ? json(200, authResponse(2))
+        : call.headers.get("Authorization") === "Bearer a2"
+          ? new Response("x", { status: 200 })
+          : json(401, { message: "expired" }),
+    );
+    await session.save(asha);
+    setAccessToken("a1", 7);
+
+    expect(await (await client.download("/f.csv", { asUser: 7 })).text()).toBe("x");
+    expect(calls.map((c) => c.path)).toEqual(["/f.csv", REFRESH, "/f.csv"]);
+  });
+
+  it("throwsApiErrorWithTheParsedBody", async () => {
+    const { client } = setup(() => json(503, { message: "PILOT_EXPORT_KEY is not configured" }));
+    setAccessToken("a1");
+    const e = await failure(client.download("/f.csv"));
+    expect(e).toBeInstanceOf(ApiError);
+    expect(e.status).toBe(503);
+    expect(e.body).toEqual({ message: "PILOT_EXPORT_KEY is not configured" });
+  });
+});
+
 describe("refresh", () => {
   it("refreshesOnceThenRetries", async () => {
     const { client, session, calls } = setup(expiredToken);
