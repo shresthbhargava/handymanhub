@@ -28,10 +28,16 @@ class S3MediaStoreIntegrationTest {
     static void open() {
         store = new S3MediaStore(
                 System.getenv("MEDIA_S3_ENDPOINT"),
-                System.getenv().getOrDefault("MEDIA_S3_REGION", "auto"),
+                region(),
                 System.getenv("MEDIA_S3_BUCKET"),
                 System.getenv("MEDIA_S3_ACCESS_KEY_ID"),
                 System.getenv("MEDIA_S3_SECRET_ACCESS_KEY"));
+    }
+
+    // Blank counts as unset: CI passes an absent secret as an empty string.
+    private static String region() {
+        String region = System.getenv("MEDIA_S3_REGION");
+        return region == null || region.isBlank() ? "auto" : region;
     }
 
     @AfterAll
