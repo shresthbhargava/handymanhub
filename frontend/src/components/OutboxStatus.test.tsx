@@ -49,6 +49,20 @@ afterEach(() => {
 });
 
 describe("drain triggers", () => {
+  it("wakesNetworkWaitingItemsBeforeTheFirstDrain", async () => {
+    outbox.items = [];
+    let woken!: () => void;
+    outbox.wakeNetworkWaiting.mockReturnValueOnce(new Promise<void>((resolve) => (woken = resolve)));
+
+    render(<Triggers />);
+
+    expect(outbox.wakeNetworkWaiting).toHaveBeenCalledWith(7);
+    // A drain begun before the wake is stored would still find the item backing off.
+    expect(outbox.drain).not.toHaveBeenCalled();
+    await act(async () => woken());
+    expect(outbox.drain).toHaveBeenCalledWith(7);
+  });
+
   it("drainsOnMountThenOnlineAndEvery30sOnlyWhileSomethingIsPending", async () => {
     vi.useFakeTimers();
     outbox.items = [item("a", {})];
@@ -56,6 +70,7 @@ describe("drain triggers", () => {
     await tick();
     expect(vi.getTimerCount()).toBe(1);
     outbox.drain.mockClear();
+    outbox.wakeNetworkWaiting.mockClear();
 
     await tick(30_000);
     expect(outbox.drain).toHaveBeenCalledTimes(1);

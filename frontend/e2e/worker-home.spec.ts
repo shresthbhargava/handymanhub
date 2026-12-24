@@ -60,7 +60,8 @@ test("afterTwoApprovalsTheItemShowsTheMeanRating", async ({ page }) => {
   await expect(row).toContainText(pilot.task.nameHi);
   await expect(row).toContainText(hi.results.approved.replace("{rating}", "4"));
   await expect(row).toContainText("4/5");
-  await expect(work(page).getByText(hi.score.experimental)).toBeVisible();
+  // In the row, so that it is on screen with the rating however long the list is.
+  await expect(row.getByText(hi.score.experimental)).toBeVisible();
   // One item of the three needed: a third of the bar, and still no level.
   await expect(card(page).getByRole("heading", { name: pilot.trade.nameHi })).toBeVisible();
   await expect(card(page).getByText(hi.score.notEnough)).toBeVisible();

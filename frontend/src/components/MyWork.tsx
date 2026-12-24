@@ -33,7 +33,6 @@ export function MyWork({ work, taskName }: Props) {
   const t = useTranslations("results");
   const tHome = useTranslations("home");
   const items = work.data;
-  const rated = items?.some((item) => resultOf(item) === "approved");
 
   return (
     <section aria-labelledby="my-work-title">
@@ -53,6 +52,7 @@ export function MyWork({ work, taskName }: Props) {
                   ? t("approved", { rating: String(Math.round(item.outcome!.meanRating! * 10) / 10) })
                   : t(result)}
               </p>
+              {result === "approved" && <ExperimentalLabel />}
               {comments.length > 0 && (
                 <>
                   <p>{t("comments")}</p>
@@ -65,7 +65,6 @@ export function MyWork({ work, taskName }: Props) {
           );
         })}
       </ul>
-      {rated && <ExperimentalLabel />}
     </section>
   );
 }

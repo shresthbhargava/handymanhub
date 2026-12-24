@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { isUnsent, type OutboxItem } from "@/lib/outbox/outbox";
 import { useServices } from "@/lib/services";
 
@@ -10,6 +10,8 @@ const RETRY_MS = 30_000;
 /**
  * The owner's queue, and what keeps it moving: it is sent when this mounts, as
  * soon as the network returns, and every 30 s while something is waiting.
+ * Opening the app or the network returning is a fresh attempt, so neither waits
+ * out a backoff that the lack of network caused.
  * items is undefined until it has been read.
  */
 export function useOutbox(ownerUserId: number) {
@@ -17,6 +19,19 @@ export function useOutbox(ownerUserId: number) {
   const [items, setItems] = useState<OutboxItem[]>();
   const [activeId, setActiveId] = useState<string | null>(null);
   const pending = items?.some(isUnsent) ?? false;
+
+  const drain = useCallback(
+    () => outbox.drain(ownerUserId).catch((e) => console.warn("Sending stopped", e)),
+    [outbox, ownerUserId],
+  );
+  const wakeAndDrain = useCallback(
+    () =>
+      outbox
+        .wakeNetworkWaiting(ownerUserId)
+        .catch((e) => console.warn("Could not wake the outbox", e))
+        .then(drain),
+    [outbox, ownerUserId, drain],
+  );
 
   useEffect(() => {
     let mounted = true;
@@ -29,29 +44,23 @@ export function useOutbox(ownerUserId: number) {
     };
     const unsubscribe = outbox.subscribe(read);
     read();
-    outbox.drain(ownerUserId).catch((e) => console.warn("Sending stopped", e));
+    void wakeAndDrain();
     return () => {
       mounted = false;
       unsubscribe();
     };
-  }, [outbox, ownerUserId]);
+  }, [outbox, ownerUserId, wakeAndDrain]);
 
   useEffect(() => {
     if (!pending) return;
-    const drain = () => outbox.drain(ownerUserId).catch((e) => console.warn("Sending stopped", e));
-    const online = () => {
-      outbox
-        .wakeNetworkWaiting(ownerUserId)
-        .catch((e) => console.warn("Could not wake the outbox", e))
-        .then(drain);
-    };
+    const online = () => void wakeAndDrain();
     window.addEventListener("online", online);
     const timer = setInterval(drain, RETRY_MS);
     return () => {
       window.removeEventListener("online", online);
       clearInterval(timer);
     };
-  }, [outbox, ownerUserId, pending]);
+  }, [pending, drain, wakeAndDrain]);
 
   return { items, activeId };
 }

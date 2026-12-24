@@ -28,11 +28,13 @@ export function SkillCard({ card }: { card: Saved<SkillCardDto> }) {
             <h3>{locale === "hi" ? trade.nameHi : trade.nameEn}</h3>
             <p className="level">{enough ? t(`level.${trade.level}`) : t("notEnough")}</p>
             <progress aria-label={t("strength")} max={1} value={Math.min(1, best / ENOUGH_N_EFF)} />
-            {enough && <p>{t("evidenceCount", { count: trade.evidenceCount })}</p>}
+            <p>{t("evidenceCount", { count: trade.evidenceCount })}</p>
+            {/* In each block, so that it is on screen with that level. */}
+            <ExperimentalLabel />
           </div>
         );
       })}
-      <ExperimentalLabel />
+      {!trades?.length && <ExperimentalLabel />}
     </section>
   );
 }
