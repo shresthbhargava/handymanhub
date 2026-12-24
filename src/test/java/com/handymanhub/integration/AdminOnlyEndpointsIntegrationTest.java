@@ -1,9 +1,11 @@
 package com.handymanhub.integration;
 
+import com.handymanhub.marketplace.model.Customer;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.handymanhub.AbstractIntegrationTest;
-import com.handymanhub.model.User;
-import com.handymanhub.repository.UserRepository;
+import com.handymanhub.identity.User;
+import com.handymanhub.identity.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

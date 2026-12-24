@@ -1,11 +1,11 @@
 package com.handymanhub.integration;
 
 import com.handymanhub.AbstractIntegrationTest;
-import com.handymanhub.dto.response.AuthResponseDto;
-import com.handymanhub.model.Skill;
-import com.handymanhub.model.Worker;
-import com.handymanhub.repository.SkillRepository;
-import com.handymanhub.repository.WorkerRepository;
+import com.handymanhub.identity.dto.response.AuthResponseDto;
+import com.handymanhub.marketplace.model.Skill;
+import com.handymanhub.marketplace.model.Worker;
+import com.handymanhub.marketplace.repository.SkillRepository;
+import com.handymanhub.marketplace.repository.WorkerRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
