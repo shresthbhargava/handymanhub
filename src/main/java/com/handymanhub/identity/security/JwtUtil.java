@@ -12,23 +12,8 @@ import javax.crypto.SecretKey;
 import java.util.Date;
 import java.util.HexFormat;
 
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// WHAT CHANGED FROM YOUR ORIGINAL JwtUtil:
-//
-// 1. generateToken() now includes user.getId() as a claim.
-//    Before: {sub: "email", role: "CUSTOMER", name: "Shresth"}
-//    After:  {sub: "email", role: "CUSTOMER", name: "Shresth", userId: 5}
-//
-//    WHY: Your frontend was doing an extra API call to find the customer ID
-//    by email just to create a booking. Now it just reads userId from the token.
-//    That's one fewer API call on every booking creation.
-//
-// 2. Added extractUserId() — reads the userId claim back out.
-//
-// EVERYTHING ELSE IS UNCHANGED. Your existing tokens still work until they expire.
-// New tokens generated after this change will include userId.
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
+// The subject is the user id, not the email: workers log in by phone and may
+// have no email. The role, name and userId claims are there for the frontend.
 @Component
 public class JwtUtil implements JwtService  {
 
@@ -70,33 +55,29 @@ public class JwtUtil implements JwtService  {
 
     public String generateToken(User user) {
         return Jwts.builder()
-                .subject(user.getEmail())
+                .subject(String.valueOf(user.getId()))
                 .claim("role", user.getRole().name())
                 .claim("name", user.getName())
-                .claim("userId", user.getId())     // ← NEW: frontend gets ID from token
+                .claim("userId", user.getId())
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + expiration))
                 .signWith(secretKey)
                 .compact();
     }
 
-    public String extractEmail(String token) {
-        return extractClaims(token).getSubject();
-    }
-
     public String extractRole(String token) {
         return extractClaims(token).get("role", String.class);
     }
 
-    // NEW — extract user's database ID from the JWT claims
+    // Throws NumberFormatException (an IllegalArgumentException) when the
+    // subject is not a user id, e.g. a token issued with an email subject.
     public Long extractUserId(String token) {
-        return extractClaims(token).get("userId", Long.class);
+        return Long.valueOf(extractClaims(token).getSubject());
     }
 
-    public boolean isTokenValid(String token, String email) {
+    public boolean isTokenValid(String token, User user) {
         try {
-            String extracted = extractEmail(token);
-            return extracted.equals(email) && !isTokenExpired(token);
+            return extractUserId(token).equals(user.getId()) && !isTokenExpired(token);
         } catch (Exception e) {
             return false;
         }

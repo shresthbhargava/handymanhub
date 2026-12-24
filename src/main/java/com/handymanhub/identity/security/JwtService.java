@@ -4,8 +4,7 @@ import com.handymanhub.identity.User;
 
 public interface JwtService {
     String generateToken(User user);
-    String extractEmail(String token);
     String extractRole(String token);
-    boolean isTokenValid(String token, String email);
+    boolean isTokenValid(String token, User user);
     Long extractUserId(String token);
 }
