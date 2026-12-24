@@ -1,5 +1,8 @@
 package com.handymanhub.controller;
 
+import com.handymanhub.model.User;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+
 import com.handymanhub.dto.request.BookingRequestDto;
 import com.handymanhub.dto.response.BookingResponseDto;
 import com.handymanhub.model.Booking;
@@ -64,7 +67,8 @@ public class BookingController {
     public ResponseEntity<com.handymanhub.dto.response.PageResponseDto<BookingResponseDto>> getAll(
             @RequestParam(required = false) String status,
             @PageableDefault(size = 10, sort = "createdAt", direction = Sort.Direction.DESC)
-            Pageable pageable) {
+            Pageable pageable,
+            @AuthenticationPrincipal User actor) {
 
         // Convert string to enum (or null if not provided)
         Booking.Status statusEnum = null;
@@ -74,7 +78,7 @@ public class BookingController {
 
         return ResponseEntity.ok(
                 com.handymanhub.dto.response.PageResponseDto.from(
-                        bookingService.getAllFiltered(statusEnum, pageable))
+                        bookingService.getAllFiltered(statusEnum, pageable, actor))
         );
     }
 
@@ -84,8 +88,9 @@ public class BookingController {
             @ApiResponse(responseCode = "404", description = "Booking not found")
     })
     @GetMapping("/{id}")
-    public ResponseEntity<BookingResponseDto> getById(@PathVariable Long id) {
-        return ResponseEntity.ok(toDto(bookingService.getById(id)));
+    public ResponseEntity<BookingResponseDto> getById(@PathVariable Long id,
+                                                      @AuthenticationPrincipal User actor) {
+        return ResponseEntity.ok(toDto(bookingService.getById(id, actor)));
     }
 
     @Operation(
@@ -96,10 +101,11 @@ public class BookingController {
     public ResponseEntity<com.handymanhub.dto.response.PageResponseDto<BookingResponseDto>> getByCustomer(
             @PathVariable Long customerId,
             @PageableDefault(size = 10, sort = "createdAt", direction = Sort.Direction.DESC)
-            Pageable pageable) {
+            Pageable pageable,
+            @AuthenticationPrincipal User actor) {
         return ResponseEntity.ok(
                 com.handymanhub.dto.response.PageResponseDto.from(
-                        bookingService.getByCustomerPaged(customerId, pageable))
+                        bookingService.getByCustomerPaged(customerId, pageable, actor))
         );
     }
 
@@ -121,7 +127,8 @@ public class BookingController {
     })
     @PostMapping
     public ResponseEntity<BookingResponseDto> create(
-            @Valid @RequestBody BookingRequestDto dto) {
+            @Valid @RequestBody BookingRequestDto dto,
+            @AuthenticationPrincipal User actor) {
         Booking created = bookingService.create(
                 dto.getCustomerId(),
                 dto.getWorkerId(),
@@ -130,7 +137,8 @@ public class BookingController {
                 dto.getScheduledDate(),
                 dto.getDurationDays(),
                 dto.getAddress(),
-                dto.getNotes()
+                dto.getNotes(),
+                actor
         );
         return ResponseEntity.status(HttpStatus.CREATED).body(toDto(created));
     }
@@ -142,9 +150,10 @@ public class BookingController {
     @PatchMapping("/{id}/status")
     public ResponseEntity<BookingResponseDto> updateStatus(
             @PathVariable Long id,
-            @RequestParam String status) {
+            @RequestParam String status,
+            @AuthenticationPrincipal User actor) {
         Booking.Status newStatus = Booking.Status.valueOf(status.toUpperCase());
-        return ResponseEntity.ok(toDto(bookingService.updateStatus(id, newStatus)));
+        return ResponseEntity.ok(toDto(bookingService.updateStatus(id, newStatus, actor)));
     }
 
     @Operation(
@@ -152,8 +161,9 @@ public class BookingController {
             description = "Can only cancel PENDING or CONFIRMED bookings."
     )
     @PatchMapping("/{id}/cancel")
-    public ResponseEntity<BookingResponseDto> cancel(@PathVariable Long id) {
-        return ResponseEntity.ok(toDto(bookingService.cancel(id)));
+    public ResponseEntity<BookingResponseDto> cancel(@PathVariable Long id,
+                                                     @AuthenticationPrincipal User actor) {
+        return ResponseEntity.ok(toDto(bookingService.cancel(id, actor)));
     }
 
     private BookingResponseDto toDto(Booking b) {

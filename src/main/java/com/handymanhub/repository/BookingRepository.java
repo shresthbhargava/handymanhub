@@ -63,6 +63,20 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     Page<Booking> findByCustomerIdPaged(@Param("customerId") Long customerId,
                                         Pageable pageable);
 
+    @Query(value = "SELECT b FROM Booking b " +
+                   "JOIN FETCH b.customer c " +
+                   "LEFT JOIN FETCH b.worker " +
+                   "LEFT JOIN FETCH b.contractor " +
+                   "LEFT JOIN FETCH b.skill " +
+                   "WHERE LOWER(c.email) = LOWER(:email) " +
+                   "AND (:status IS NULL OR b.status = :status)",
+           countQuery = "SELECT COUNT(b) FROM Booking b JOIN b.customer c " +
+                        "WHERE LOWER(c.email) = LOWER(:email) " +
+                        "AND (:status IS NULL OR b.status = :status)")
+    Page<Booking> findByCustomerEmailFiltered(@Param("email") String email,
+                                              @Param("status") Booking.Status status,
+                                              Pageable pageable);
+
     Page<Booking> findByStatus(Booking.Status status, Pageable pageable);
 
     Page<Booking> findByCustomerId(Long customerId, Pageable pageable);

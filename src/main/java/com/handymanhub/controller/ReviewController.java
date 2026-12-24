@@ -1,5 +1,8 @@
 package com.handymanhub.controller;
 
+import com.handymanhub.model.User;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+
 import com.handymanhub.dto.request.ReviewRequestDto;
 import com.handymanhub.dto.response.ReviewResponseDto;
 import com.handymanhub.service.ReviewService;
@@ -54,9 +57,10 @@ public class ReviewController {
     })
     @PostMapping("/reviews")
     public ResponseEntity<ReviewResponseDto> createReview(
-            @Valid @RequestBody ReviewRequestDto dto) {
+            @Valid @RequestBody ReviewRequestDto dto,
+            @AuthenticationPrincipal User actor) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(reviewService.create(dto));
+                .body(reviewService.create(dto, actor));
     }
 
     @Operation(

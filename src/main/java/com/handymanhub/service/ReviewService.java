@@ -1,5 +1,9 @@
 package com.handymanhub.service;
 
+import com.handymanhub.model.User;
+import com.handymanhub.security.Ownership;
+import org.springframework.security.access.AccessDeniedException;
+
 import com.handymanhub.dto.request.ReviewRequestDto;
 import com.handymanhub.dto.response.ReviewResponseDto;
 import com.handymanhub.exception.ResourceNotFoundException;
@@ -54,12 +58,18 @@ public class ReviewService {
     }
 
     @Transactional
-    public ReviewResponseDto create(ReviewRequestDto dto) {
+    public ReviewResponseDto create(ReviewRequestDto dto, User actor) {
         log.info("Creating review for booking id={} rating={}", dto.getBookingId(), dto.getRating());
 
         // Rule 1: Booking must exist
         Booking booking = bookingRepository.findById(dto.getBookingId())
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", dto.getBookingId()));
+
+        // Rule 1b: Only the customer who made the booking can review it.
+        // Reviews are a trust signal; anyone else writing them makes them worthless.
+        if (!Ownership.owns(actor, booking.getCustomer())) {
+            throw new AccessDeniedException("Only the booking's customer can review it");
+        }
 
         // Rule 2: Booking must be COMPLETED
         if (booking.getStatus() != Status.COMPLETED) {

@@ -39,6 +39,12 @@ class BookingServiceTest {
     private Contractor contractor;
     private Skill skill;
     private LocalDate futureDate;
+    // Logged-in actors. priya owns the customer profile below (matched by email).
+    private final User priya = User.builder().name("Priya Sharma").email("priya@gmail.com")
+            .password("x").role(User.Role.CUSTOMER).build();
+    private final User admin = User.builder().name("Admin").email("admin@example.com")
+            .password("x").role(User.Role.ADMIN).build();
+
     @BeforeEach
     void setUp() {
         futureDate = LocalDate.now().plusDays(7);
@@ -82,7 +88,7 @@ class BookingServiceTest {
 
         // ACT — call the method being tested
         Booking result = bookingService.create(
-                1L, 1L, null, 1L, futureDate, 2, "B-12 Lajpat Nagar", "Fix wiring");
+                1L, 1L, null, 1L, futureDate, 2, "B-12 Lajpat Nagar", "Fix wiring", priya);
 
         // ASSERT — verify the result
         assertNotNull(result);
@@ -106,7 +112,7 @@ class BookingServiceTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
         Booking result = bookingService.create(
-                1L, null, 1L, 1L, futureDate, 10, "Plot 7 Gurugram", "Renovation");
+                1L, null, 1L, 1L, futureDate, 10, "Plot 7 Gurugram", "Renovation", priya);
 
         assertNotNull(result);
         assertEquals(Status.PENDING, result.getStatus());
@@ -121,7 +127,7 @@ class BookingServiceTest {
         IllegalArgumentException ex = assertThrows(
                 IllegalArgumentException.class,
                 () -> bookingService.create(
-                        1L, null, null, 1L, futureDate, 1, "address", null)
+                        1L, null, null, 1L, futureDate, 1, "address", null, priya)
         );
 
         assertEquals("Booking must have either a worker or a contractor", ex.getMessage());
@@ -134,7 +140,7 @@ class BookingServiceTest {
         IllegalArgumentException ex = assertThrows(
                 IllegalArgumentException.class,
                 () -> bookingService.create(
-                        1L, 1L, 1L, 1L, futureDate, 1, "address", null)
+                        1L, 1L, 1L, 1L, futureDate, 1, "address", null, priya)
         );
 
         assertEquals("Booking cannot have both a worker and a contractor", ex.getMessage());
@@ -149,7 +155,7 @@ class BookingServiceTest {
         assertThrows(
                 ResourceNotFoundException.class,
                 () -> bookingService.create(
-                        99L, 1L, null, 1L, futureDate, 1, "address", null)
+                        99L, 1L, null, 1L, futureDate, 1, "address", null, priya)
         );
     }
 
@@ -165,7 +171,7 @@ class BookingServiceTest {
         IllegalArgumentException ex = assertThrows(
                 IllegalArgumentException.class,
                 () -> bookingService.create(
-                        1L, 1L, null, 1L, futureDate, 1, "address", null)
+                        1L, 1L, null, 1L, futureDate, 1, "address", null, priya)
         );
 
         assertTrue(ex.getMessage().contains("is not available"));
@@ -184,7 +190,7 @@ class BookingServiceTest {
         IllegalArgumentException ex = assertThrows(
                 IllegalArgumentException.class,
                 () -> bookingService.create(
-                        1L, 1L, null, 1L, futureDate, 1, "address", null)
+                        1L, 1L, null, 1L, futureDate, 1, "address", null, priya)
         );
 
         assertTrue(ex.getMessage().contains("already booked on"));
@@ -203,7 +209,7 @@ class BookingServiceTest {
         IllegalArgumentException ex = assertThrows(
                 IllegalArgumentException.class,
                 () -> bookingService.create(
-                        1L, null, 1L, 1L, futureDate, 1, "address", null)
+                        1L, null, 1L, 1L, futureDate, 1, "address", null, priya)
         );
 
         assertTrue(ex.getMessage().contains("not verified"));
@@ -224,7 +230,7 @@ class BookingServiceTest {
         when(bookingRepository.save(any(Booking.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        Booking result = bookingService.updateStatus(1L, Status.CONFIRMED);
+        Booking result = bookingService.updateStatus(1L, Status.CONFIRMED, admin);
 
         assertEquals(Status.CONFIRMED, result.getStatus());
         verify(bookingRepository).save(booking);
@@ -245,7 +251,7 @@ class BookingServiceTest {
 
         IllegalArgumentException ex = assertThrows(
                 IllegalArgumentException.class,
-                () -> bookingService.updateStatus(1L, Status.COMPLETED)
+                () -> bookingService.updateStatus(1L, Status.COMPLETED, admin)
         );
 
         assertTrue(ex.getMessage().contains("Invalid status transition"));
@@ -268,7 +274,7 @@ class BookingServiceTest {
         when(bookingRepository.save(any(Booking.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        Booking result = bookingService.cancel(1L);
+        Booking result = bookingService.cancel(1L, admin);
 
         assertEquals(Status.CANCELLED, result.getStatus());
     }
@@ -288,7 +294,7 @@ class BookingServiceTest {
 
         IllegalArgumentException ex = assertThrows(
                 IllegalArgumentException.class,
-                () -> bookingService.cancel(1L)
+                () -> bookingService.cancel(1L, admin)
         );
 
         assertTrue(ex.getMessage().contains("Cannot cancel a booking that is COMPLETED"));
