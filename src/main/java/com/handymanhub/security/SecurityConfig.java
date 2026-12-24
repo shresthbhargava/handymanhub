@@ -11,6 +11,7 @@ import org.springframework.security.config.annotation.authentication.configurati
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -66,6 +67,11 @@ public class SecurityConfig {
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        // Errors sent with sendError() are forwarded to /error. JwtFilter
+                        // doesn't run on that dispatch, so without this every 403 (and
+                        // any other error) reached clients as a 401.
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+
                         // CORS preflight — browsers send OPTIONS before every cross-origin request
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
@@ -119,6 +125,14 @@ public class SecurityConfig {
                             response.setContentType("application/json");
                             response.getWriter().write(
                                     "{\"status\":401,\"error\":\"Unauthorized\",\"message\":\"No token provided or token is invalid\"}"
+                            );
+                        })
+                        // Logged in but not allowed: JSON 403, same shape as the 401 above.
+                        .accessDeniedHandler((request, response, deniedException) -> {
+                            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                            response.setContentType("application/json");
+                            response.getWriter().write(
+                                    "{\"status\":403,\"error\":\"Forbidden\",\"message\":\"You do not have permission to access this resource\"}"
                             );
                         })
                 )
