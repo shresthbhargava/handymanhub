@@ -28,12 +28,26 @@ function subscribe(listener: () => void) {
   };
 }
 
+// A choice that storage refused to keep; it still applies until the page closes.
+let unsaved: Locale | null = null;
+
+// Storage can throw: blocked by browser settings, or full.
 function storedLocale(): Locale {
-  return localStorage.getItem(STORAGE_KEY) === "en" ? "en" : "hi";
+  if (unsaved) return unsaved;
+  try {
+    return localStorage.getItem(STORAGE_KEY) === "en" ? "en" : "hi";
+  } catch {
+    return "hi";
+  }
 }
 
 function setLocale(locale: Locale) {
-  localStorage.setItem(STORAGE_KEY, locale);
+  try {
+    localStorage.setItem(STORAGE_KEY, locale);
+    unsaved = null;
+  } catch {
+    unsaved = locale;
+  }
   listeners.forEach((listener) => listener());
 }
 
