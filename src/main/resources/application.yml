@@ -47,6 +47,11 @@ audit:
   # old and new rows. Generate one with: openssl rand -hex 32
   pseudonym-key: ${AUDIT_PSEUDONYM_KEY:}
 
+consent:
+  # The consent wording workers agree to now. Each version needs
+  # consent/<version>.hi.md and .en.md on the classpath.
+  current-version: consent-v1
+
 # Optional bootstrap admin, created only on an empty database and only when
 # both variables are set. There is deliberately no default.
 app:
