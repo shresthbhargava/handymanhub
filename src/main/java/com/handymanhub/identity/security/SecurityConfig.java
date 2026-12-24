@@ -112,6 +112,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/contractors/*/verify").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/**").hasRole("ADMIN")
 
+                        // Who may read or write one item is checked in EvidenceService.
+                        .requestMatchers("/api/v1/evidence/**").hasAnyRole("WORKER", "MENTOR", "ADMIN")
+
                         // Anyone can self-register as a CUSTOMER, so "authenticated" is
                         // not a permission. Catalogue writes are admin-only...
                         .requestMatchers(HttpMethod.POST, "/api/v1/skills/**", "/api/v1/workers/**", "/api/v1/contractors/**").hasRole("ADMIN")

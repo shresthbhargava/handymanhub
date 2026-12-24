@@ -24,7 +24,9 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, Object>> handleAccessDenied(
             org.springframework.security.access.AccessDeniedException ex) {
         log.warn("Access denied: {}", ex.getMessage());
-        return buildError(HttpStatus.FORBIDDEN, "Access denied — insufficient permissions");
+        // Thrown by our services with a message meant for the caller. The security
+        // filter chain's own refusals never reach here.
+        return buildError(HttpStatus.FORBIDDEN, ex.getMessage());
     }
 
     @ExceptionHandler(org.springframework.security.core.AuthenticationException.class)
@@ -62,6 +64,20 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String,Object>> handleValidation(IllegalArgumentException ex){
         log.warn("Bad request: {}",ex.getMessage());
         return buildError(HttpStatus.BAD_REQUEST,ex.getMessage());
+    }
+    // A path or query value of the wrong type, such as an id that is not a UUID.
+    @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<Map<String, Object>> handleTypeMismatch(
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException ex) {
+        log.warn("Bad request: {}", ex.getMessage());
+        return buildError(HttpStatus.BAD_REQUEST, "Invalid value for " + ex.getName());
+    }
+    // A 500 here would make an offline client retry a request that can never succeed.
+    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    public ResponseEntity<Map<String, Object>> handleUnreadable(
+            org.springframework.http.converter.HttpMessageNotReadableException ex) {
+        log.warn("Bad request: {}", ex.getMessage());
+        return buildError(HttpStatus.BAD_REQUEST, "Malformed request body");
     }
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String,Object>> handleValidation(MethodArgumentNotValidException ex){
