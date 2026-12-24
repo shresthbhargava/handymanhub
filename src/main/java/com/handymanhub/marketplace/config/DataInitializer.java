@@ -22,9 +22,14 @@ public class DataInitializer {
             SkillRepository skillRepo) {
         return args -> {
             // Logins (including the admin) are seeded by identity's AdminAccountSeeder.
-            // Each table is seeded only if it is empty. With Flyway enabled, V7 has
-            // already inserted skills, workers and customers (but no users), and
-            // re-inserting them used to crash startup on the unique skill name.
+            // Demo data goes into an empty marketplace only, on first start. Once
+            // there are customers or workers, nothing is seeded again, so demo rows
+            // an admin deleted stay deleted. With Flyway enabled, V7 has already
+            // inserted skills, workers and customers, so this does nothing.
+            if (customerRepo.count() > 0 || workerRepo.count() > 0) {
+                return;
+            }
+
             if (customerRepo.count() == 0) {
                 Customer customer = new Customer();
                 customer.setName("Demo Customer");

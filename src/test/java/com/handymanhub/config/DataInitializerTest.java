@@ -32,8 +32,8 @@ class DataInitializerTest {
     // Re-inserting them hit the unique key on skills.name and crashed startup.
     @Test
     void doesNotReseedTablesThatFlywayAlreadyPopulated() throws Exception {
-        when(skillRepo.count()).thenReturn(5L);
-        when(workerRepo.count()).thenReturn(3L);
+        lenient().when(skillRepo.count()).thenReturn(5L);
+        lenient().when(workerRepo.count()).thenReturn(3L);
         when(customerRepo.count()).thenReturn(2L);
 
         runSeeder();
@@ -43,11 +43,24 @@ class DataInitializerTest {
         verify(customerRepo, never()).save(any());
     }
 
+    // Seeding is a first-start step. Before the module split it was gated on the
+    // users table, so data an admin deleted stayed deleted; it must still.
+    @Test
+    void doesNotBringBackDemoWorkersAnAdminDeleted() throws Exception {
+        lenient().when(skillRepo.count()).thenReturn(5L);
+        lenient().when(workerRepo.count()).thenReturn(0L);
+        when(customerRepo.count()).thenReturn(2L);
+
+        runSeeder();
+
+        verify(workerRepo, never()).save(any());
+        verify(skillRepo, never()).save(any());
+    }
+
     @Test
     void demoCustomerDoesNotUseARealEmail() throws Exception {
         lenient().when(skillRepo.count()).thenReturn(5L);
-        lenient().when(workerRepo.count()).thenReturn(3L);
-        runSeeder();   // customerRepo.count() is 0, so the demo customer is seeded
+        runSeeder();   // an empty marketplace, so the demo customer is seeded
         ArgumentCaptor<Customer> c = ArgumentCaptor.forClass(Customer.class);
         verify(customerRepo).save(c.capture());
         assertEquals("demo.customer@example.com", c.getValue().getEmail());
