@@ -1,21 +1,20 @@
 package com.handymanhub;
 
-import com.handymanhub.dto.request.LoginRequestDto;
-import com.handymanhub.dto.request.RegisterRequestDto;
-import com.handymanhub.dto.response.AuthResponseDto;
-import com.handymanhub.model.Customer;
-import com.handymanhub.model.User;
-import com.handymanhub.repository.CustomerRepository;
-import com.handymanhub.repository.UserRepository;
-import com.handymanhub.service.RefreshTokenService;
-import com.handymanhub.security.JwtUtil;
-import com.handymanhub.service.AuthService;
+import com.handymanhub.identity.dto.request.LoginRequestDto;
+import com.handymanhub.identity.dto.request.RegisterRequestDto;
+import com.handymanhub.identity.dto.response.AuthResponseDto;
+import com.handymanhub.identity.User;
+import com.handymanhub.identity.CustomerLinker;
+import com.handymanhub.identity.repository.UserRepository;
+import com.handymanhub.identity.service.RefreshTokenService;
+import com.handymanhub.identity.security.JwtUtil;
+import com.handymanhub.identity.service.AuthService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
-import com.handymanhub.security.JwtService;
+import com.handymanhub.identity.security.JwtService;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -36,7 +35,7 @@ class AuthServiceTest {
     @Mock PasswordEncoder passwordEncoder;
     @Mock JwtService jwtUtil;
     @Mock AuthenticationManager authenticationManager;
-    @Mock CustomerRepository customerRepository;
+    @Mock CustomerLinker customerLinker;
     @Mock RefreshTokenService refreshTokenService;
 
     @InjectMocks
@@ -66,13 +65,8 @@ class AuthServiceTest {
 
         // Every successful register/login links the user to a Customer row by email.
         // lenient(): the failure-path tests never reach this lookup.
-        Customer existingCustomer = Customer.builder()
-                .name("Shresth Bhargava")
-                .email("shresth@gmail.com")
-                .build();
-        existingCustomer.setId(42L);
-        lenient().when(customerRepository.findByEmail("shresth@gmail.com"))
-                .thenReturn(Optional.of(existingCustomer));
+        // The customer record lives in marketplace; identity only asks for its id.
+        lenient().when(customerLinker.linkCustomer(any(User.class))).thenReturn(42L);
     }
 
     // ── Register tests ────────────────────────────────────────────
@@ -200,33 +194,27 @@ class AuthServiceTest {
     // ── Customer linking ──────────────────────────────────────────
 
     @Test
-    @DisplayName("Should create a Customer profile on register when none exists for the email")
-    void register_createsCustomerWhenMissing() {
+    @DisplayName("Should return the customer id the linker gives for the new user")
+    void register_returnsLinkedCustomerId() {
         when(userRepository.existsByEmail(any())).thenReturn(false);
         when(passwordEncoder.encode(any())).thenReturn("hashed");
         when(userRepository.save(any(User.class))).thenReturn(user);
-        when(customerRepository.findByEmail("shresth@gmail.com")).thenReturn(Optional.empty());
-        when(customerRepository.save(any(Customer.class))).thenAnswer(inv -> {
-            Customer c = inv.getArgument(0);
-            c.setId(7L);
-            return c;
-        });
 
         AuthResponseDto result = authService.register(registerDto);
 
-        assertEquals(7L, result.getCustomerId());
-        verify(customerRepository).save(argThat(c -> "shresth@gmail.com".equals(c.getEmail())));
+        assertEquals(42L, result.getCustomerId());
+        verify(customerLinker).linkCustomer(user);
     }
 
     @Test
-    @DisplayName("Should reuse the existing Customer profile on login")
-    void login_reusesExistingCustomer() {
+    @DisplayName("Should return the linked customer id on login")
+    void login_returnsLinkedCustomerId() {
         when(authenticationManager.authenticate(any())).thenReturn(null);
         when(userRepository.findByEmail("shresth@gmail.com")).thenReturn(Optional.of(user));
 
         AuthResponseDto result = authService.login(loginDto);
 
         assertEquals(42L, result.getCustomerId());
-        verify(customerRepository, never()).save(any());
+        verify(customerLinker).linkCustomer(user);
     }
 }

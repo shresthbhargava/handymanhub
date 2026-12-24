@@ -1,6 +1,8 @@
 package com.handymanhub.security;
 
-import com.handymanhub.model.User;
+import com.handymanhub.identity.security.JwtUtil;
+
+import com.handymanhub.identity.User;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.core.io.ClassPathResource;
