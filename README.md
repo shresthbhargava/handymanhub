@@ -244,8 +244,8 @@ Older Railway deployments had their schema created by Hibernate (`ddl-auto: upda
 
 These are known and deliberate gaps, not hidden ones:
 
-- **Workers have no accounts.** Only customers and admins log in, so an admin moves bookings through the lifecycle. Worker login is the next step.
-- **Login ↔ customer link is by email**, not a foreign key.
+- **Worker, mentor and assessor accounts can't be created through the API yet.** The roles exist and a worker login can be linked to its listing by foreign key, but the admin onboarding endpoint is Phase 1. Until then an admin moves bookings through the lifecycle.
+- **Login ↔ customer link is by email**, not a foreign key. Worker logins are linked by foreign key.
 - **Contractor bookings are not checked for overlaps**; only individual workers are.
 - **The rate limiter is in-memory**, so it is per instance. Running several instances needs a shared store (e.g. Redis + Bucket4j).
 - **Access tokens live 24 h by default.** A shorter lifetime would be safer now that refresh rotation exists.
