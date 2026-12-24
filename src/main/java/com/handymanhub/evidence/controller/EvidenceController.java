@@ -44,6 +44,12 @@ public class EvidenceController {
         return evidenceService.requestUpload(id, actor, request);
     }
 
+    // Safe to retry: a submitted item answers 200 as it is.
+    @PostMapping("/{id}/submit")
+    public EvidenceDto submit(@PathVariable UUID id, @AuthenticationPrincipal User actor) {
+        return evidenceService.submit(id, actor);
+    }
+
     @GetMapping("/{id}")
     public EvidenceDto get(@PathVariable UUID id, @AuthenticationPrincipal User actor) {
         return evidenceService.get(id, actor);

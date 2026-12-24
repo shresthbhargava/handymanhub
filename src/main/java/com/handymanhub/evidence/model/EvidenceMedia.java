@@ -76,6 +76,15 @@ public class EvidenceMedia implements Persistable<UUID> {
         this.createdAt = createdAt;
     }
 
+    /** objectKey names the cleaned file the server wrote; width and height are null if unknown. */
+    public void verified(String objectKey, String sha256, Integer width, Integer height) {
+        this.objectKey = objectKey;
+        this.sha256 = sha256;
+        this.width = width;
+        this.height = height;
+        this.status = Status.VERIFIED;
+    }
+
     @Override
     public UUID getId()              { return id; }
     public UUID getEvidenceId()      { return evidenceId; }

@@ -76,6 +76,17 @@ public class Evidence {
         this.note = note;
     }
 
+    /** The photos have been verified; the item goes to its assessors. */
+    public void submit(Instant at) {
+        this.status = EvidenceStatus.SUBMITTED;
+        this.submittedAt = at;
+    }
+
+    /** One of the photos was submitted before for another worker. */
+    public void flagDuplicateMedia() {
+        this.duplicateMedia = true;
+    }
+
     public UUID getId()                      { return id; }
     public Long getWorkerProfileId()         { return workerProfileId; }
     public Long getTaskId()                  { return taskId; }
