@@ -1,0 +1,407 @@
+// @vitest-environment jsdom
+import "fake-indexeddb/auto";
+import { deleteDB } from "idb";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { getAccessToken, SessionStore, setAccessToken, type Session } from "../session/session";
+import { ApiClient } from "./client";
+import { ApiError, classify } from "./errors";
+
+const BASE = "http://api.test";
+const REFRESH = "/api/v1/auth/refresh";
+const LOGOUT = "/api/v1/auth/logout";
+
+const asha: Session = { userId: 7, role: "WORKER", name: "Asha", refreshToken: "r1" };
+
+type Call = { path: string; method: string; headers: Headers; body: unknown };
+type Handler = (call: Call) => Response | Promise<Response>;
+
+function json(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), { status });
+}
+
+function authResponse(n: number, userId = 7) {
+  return {
+    token: `a${n}`,
+    refreshToken: `r${n}`,
+    userId,
+    customerId: null,
+    name: "Asha",
+    email: null,
+    role: "WORKER",
+  };
+}
+
+function setup(handler: Handler) {
+  const calls: Call[] = [];
+  const fetchImpl = (async (url: string, init: RequestInit) => {
+    const call: Call = {
+      path: url.slice(BASE.length),
+      method: init.method!,
+      headers: new Headers(init.headers),
+      body: init.body ? JSON.parse(init.body as string) : undefined,
+    };
+    calls.push(call);
+    return handler(call);
+  }) as typeof fetch;
+  const session = new SessionStore();
+  const client = new ApiClient(BASE, session, fetchImpl);
+  const lost = vi.fn();
+  client.onSessionLost(lost);
+  const count = (path: string) => calls.filter((c) => c.path === path).length;
+  return { client, session, calls, lost, count };
+}
+
+/** Accepts only the access token a2, which the refresh call hands out. */
+const expiredToken: Handler = (call) => {
+  if (call.path === REFRESH) return json(200, authResponse(2));
+  return call.headers.get("Authorization") === "Bearer a2"
+    ? json(200, { path: call.path })
+    : json(401, { message: "expired" });
+};
+
+/** The error a request fails with. */
+function failure(request: Promise<unknown>): Promise<ApiError> {
+  return request.then(
+    () => Promise.reject(new Error("expected the request to fail")),
+    (e: ApiError) => e,
+  );
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+}
+
+beforeEach(async () => {
+  await deleteDB("hunarsetu");
+  setAccessToken(null);
+  localStorage.clear();
+});
+
+describe("request", () => {
+  it("attachesTheAccessToken", async () => {
+    const { client, calls } = setup(() => json(200, { ok: true }));
+    setAccessToken("a1");
+
+    expect(await client.request("GET", "/api/v1/me/profile")).toEqual({ ok: true });
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0].headers.get("Authorization")).toBe("Bearer a1");
+    expect(calls[0].headers.has("Content-Type")).toBe(false);
+  });
+
+  it("sendsJsonAndAllowsExtraHeaders", async () => {
+    const { client, calls } = setup(() => new Response(null, { status: 204 }));
+    setAccessToken("a1");
+
+    const result = await client.request("POST", "/x", { n: 1 }, { headers: { Idempotency: "k" } });
+
+    expect(result).toBeUndefined();
+    expect(calls[0].body).toEqual({ n: 1 });
+    expect(calls[0].headers.get("Content-Type")).toBe("application/json");
+    expect(calls[0].headers.get("Idempotency")).toBe("k");
+  });
+
+  it("returnsUndefinedForAnEmptyBody", async () => {
+    const { client } = setup(() => new Response("", { status: 200 }));
+    setAccessToken("a1");
+
+    expect(await client.request("POST", "/x")).toBeUndefined();
+  });
+
+  it("throwsApiErrorWithTheParsedBody", async () => {
+    const { client } = setup(() => json(409, { message: "taken" }));
+    setAccessToken("a1");
+
+    const error = await failure(client.request("POST", "/x", {}));
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.status).toBe(409);
+    expect(error.body).toEqual({ message: "taken" });
+  });
+
+  it("keepsANonJsonErrorBodyAsText", async () => {
+    const { client } = setup(() => new Response("<html>Bad gateway</html>", { status: 502 }));
+    setAccessToken("a1");
+
+    const error = await failure(client.request("GET", "/x"));
+
+    expect(error.status).toBe(502);
+    expect(error.body).toBe("<html>Bad gateway</html>");
+  });
+
+  it("authFalseSendsNoTokenAndNeverRefreshes", async () => {
+    const { client, session, calls, lost } = setup(() => json(401, {}));
+    await session.save(asha);
+    setAccessToken("a1");
+
+    await expect(client.pinLogin("9000000000", "0000")).rejects.toMatchObject({ status: 401 });
+
+    expect(calls.map((c) => c.path)).toEqual(["/api/v1/auth/pin-login"]);
+    expect(calls[0].headers.has("Authorization")).toBe(false);
+    expect(await session.load()).toEqual(asha);
+    expect(lost).not.toHaveBeenCalled();
+  });
+
+  it("doesNotCallFetchAsAMethodOfTheClient", async () => {
+    // Browsers throw "Illegal invocation" when window.fetch gets another `this`.
+    const fetchImpl = function (this: unknown) {
+      if (this !== undefined) throw new TypeError("Illegal invocation");
+      return Promise.resolve(json(200, { ok: true }));
+    } as typeof fetch;
+    const client = new ApiClient(BASE, new SessionStore(), fetchImpl);
+
+    expect(await client.request("GET", "/x", undefined, { auth: false })).toEqual({ ok: true });
+  });
+});
+
+describe("refresh", () => {
+  it("refreshesOnceThenRetries", async () => {
+    const { client, session, calls } = setup(expiredToken);
+    await session.save(asha);
+    setAccessToken("a1");
+
+    expect(await client.request("POST", "/x", { n: 1 })).toEqual({ path: "/x" });
+
+    expect(calls.map((c) => c.path)).toEqual(["/x", REFRESH, "/x"]);
+    expect(calls[1].body).toEqual({ refreshToken: "r1" });
+    expect(calls[1].headers.has("Authorization")).toBe(false);
+    expect(calls[2].body).toEqual({ n: 1 });
+    expect((await session.load())?.refreshToken).toBe("r2");
+    expect(getAccessToken()).toBe("a2");
+  });
+
+  it("retriesOnlyOnce", async () => {
+    const { client, session, calls } = setup((call) =>
+      call.path === REFRESH ? json(200, authResponse(2)) : json(401, {}),
+    );
+    await session.save(asha);
+    setAccessToken("a1");
+
+    await expect(client.request("GET", "/x")).rejects.toMatchObject({ status: 401 });
+
+    expect(calls.map((c) => c.path)).toEqual(["/x", REFRESH, "/x"]);
+  });
+
+  it("concurrent401sShareOneRefresh", async () => {
+    const { client, session, count } = setup(expiredToken);
+    await session.save(asha);
+    setAccessToken("a1");
+
+    const results = await Promise.all(["/a", "/b", "/c"].map((p) => client.request("GET", p)));
+
+    expect(results).toEqual([{ path: "/a" }, { path: "/b" }, { path: "/c" }]);
+    expect(count(REFRESH)).toBe(1);
+  });
+
+  it("aLate401ForTheOldTokenDoesNotRefreshAgain", async () => {
+    const slow = deferred<Response>();
+    const { client, session, count } = setup((call) =>
+      call.path === "/slow" && call.headers.get("Authorization") === "Bearer a1"
+        ? slow.promise
+        : expiredToken(call),
+    );
+    await session.save(asha);
+    setAccessToken("a1");
+
+    const late = client.request("GET", "/slow");
+    await client.request("GET", "/fast");
+    slow.resolve(json(401, {}));
+
+    expect(await late).toEqual({ path: "/slow" });
+    expect(count(REFRESH)).toBe(1);
+  });
+
+  it("noAccessTokenRefreshesFromStoredSession", async () => {
+    const { client, session, calls } = setup(expiredToken);
+    await session.save(asha);
+
+    expect(await client.request("GET", "/x")).toEqual({ path: "/x" });
+
+    expect(calls.map((c) => c.path)).toEqual([REFRESH, "/x"]);
+  });
+
+  it("withNoSessionAtAllItFailsWithoutCallingTheServer", async () => {
+    const { client, calls, lost } = setup(expiredToken);
+
+    await expect(client.request("GET", "/x")).rejects.toMatchObject({ status: 401 });
+
+    expect(calls).toHaveLength(0);
+    expect(lost).not.toHaveBeenCalled();
+  });
+
+  it.each([400, 401, 403])("refreshFailureClearsTheSessionAndNotifies (%i)", async (status) => {
+    const { client, session, lost, count } = setup((call) =>
+      call.path === REFRESH ? json(status, {}) : json(401, {}),
+    );
+    await session.save(asha);
+    setAccessToken("a1");
+
+    const results = await Promise.allSettled(["/a", "/b", "/c"].map((p) => client.request("GET", p)));
+
+    for (const result of results) {
+      expect(result).toMatchObject({ status: "rejected", reason: { status: 401 } });
+    }
+    expect(count(REFRESH)).toBe(1);
+    expect(lost).toHaveBeenCalledTimes(1);
+    expect(await session.load()).toBeNull();
+    expect(getAccessToken()).toBeNull();
+  });
+
+  it("notifiesWhenTheStoredSessionHasGoneAway", async () => {
+    const { client, lost } = setup(() => json(401, {}));
+    setAccessToken("a1");
+
+    await expect(client.request("GET", "/a")).rejects.toMatchObject({ status: 401 });
+    await expect(client.request("GET", "/b")).rejects.toMatchObject({ status: 401 });
+
+    expect(lost).toHaveBeenCalledTimes(1);
+    expect(getAccessToken()).toBeNull();
+  });
+
+  it("refreshNetworkFailureKeepsTheSession", async () => {
+    let online = false;
+    const { client, session, lost } = setup((call) => {
+      if (call.path === REFRESH && !online) return Promise.reject(new TypeError("Failed to fetch"));
+      return expiredToken(call);
+    });
+    await session.save(asha);
+
+    const error = await failure(client.request("GET", "/x"));
+
+    expect(classify(error)).toBe("network");
+    expect(await session.load()).toEqual(asha);
+    expect(lost).not.toHaveBeenCalled();
+
+    // The failed refresh is not cached: the next request tries again.
+    online = true;
+    expect(await client.request("GET", "/x")).toEqual({ path: "/x" });
+  });
+
+  it.each([408, 429, 500, 503])("aTransientRefreshStatusKeepsTheSession (%i)", async (status) => {
+    const { client, session, lost } = setup((call) =>
+      call.path === REFRESH ? json(status, {}) : json(401, {}),
+    );
+    await session.save(asha);
+    setAccessToken("a1");
+
+    const error = await failure(client.request("GET", "/x"));
+
+    expect(error.status).toBe(status);
+    expect(classify(error)).toBe("transient");
+    expect(await session.load()).toEqual(asha);
+    expect(lost).not.toHaveBeenCalled();
+  });
+
+  it.each([200, 401])(
+    "aRefreshThatOutlivesANewLoginLeavesTheNewSessionAlone (%i)",
+    async (status) => {
+      const reply = deferred<Response>();
+      const started = deferred<void>();
+      const { client, session, lost } = setup((call) => {
+        if (call.path === REFRESH) {
+          started.resolve();
+          return reply.promise;
+        }
+        if (call.path === "/api/v1/auth/pin-login") return json(200, authResponse(9, 8));
+        return json(401, {});
+      });
+      await session.save(asha);
+
+      const stale = client.request("GET", "/x").catch((e) => e);
+      await started.promise;
+      await client.pinLogin("9000000001", "1234");
+      reply.resolve(json(status, authResponse(2)));
+
+      expect(await stale).toMatchObject({ status: 401 });
+      expect(await session.load()).toMatchObject({ userId: 8, refreshToken: "r9" });
+      expect(getAccessToken()).toBe("a9");
+      expect(lost).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe("login and logout", () => {
+  it("refreshTokenIsStoredInIndexedDbNotLocalStorage", async () => {
+    const { client, session, calls } = setup(() => json(200, authResponse(1)));
+
+    const response = await client.pinLogin("9000000000", "1234");
+
+    expect(response.token).toBe("a1");
+    expect(calls[0]).toMatchObject({
+      path: "/api/v1/auth/pin-login",
+      method: "POST",
+      body: { phone: "9000000000", pin: "1234" },
+    });
+    expect(localStorage.length).toBe(0);
+    expect(await session.load()).toEqual({ ...asha, refreshToken: "r1" });
+    expect(getAccessToken()).toBe("a1");
+  });
+
+  it("emailLoginSavesTheSession", async () => {
+    const { client, session, calls } = setup(() => json(200, authResponse(1)));
+
+    await client.emailLogin("a@example.org", "secret");
+
+    expect(calls[0]).toMatchObject({
+      path: "/api/v1/auth/login",
+      body: { email: "a@example.org", password: "secret" },
+    });
+    expect(await session.load()).toEqual(asha);
+    expect(getAccessToken()).toBe("a1");
+  });
+
+  it.each<[string, Handler]>([
+    ["succeeds", () => new Response(null, { status: 204 })],
+    ["answers 401", () => json(401, {})],
+    ["rejects", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ])("logoutRevokesThenClears when the call %s", async (_name, handler) => {
+    const { client, session, calls, lost } = setup(handler);
+    await session.save(asha);
+    setAccessToken("a1");
+
+    await client.logout();
+
+    expect(calls.map((c) => c.path)).toEqual([LOGOUT]);
+    expect(calls[0].method).toBe("POST");
+    expect(calls[0].body).toEqual({ refreshToken: "r1" });
+    expect(calls[0].headers.get("Authorization")).toBe("Bearer a1");
+    expect(await session.load()).toBeNull();
+    expect(getAccessToken()).toBeNull();
+    expect(lost).not.toHaveBeenCalled();
+  });
+
+  it("logoutDuringARefreshRevokesTheRotatedTokenAndStaysLoggedOut", async () => {
+    const reply = deferred<Response>();
+    const started = deferred<void>();
+    const { client, session, calls } = setup((call) => {
+      if (call.path === REFRESH) {
+        started.resolve();
+        return reply.promise;
+      }
+      return call.path === LOGOUT ? new Response(null, { status: 204 }) : expiredToken(call);
+    });
+    await session.save(asha);
+
+    const pending = client.request("GET", "/x").catch((e) => e);
+    await started.promise;
+    const loggedOut = client.logout();
+    reply.resolve(json(200, authResponse(2)));
+    await Promise.all([pending, loggedOut]);
+
+    expect(calls.find((c) => c.path === LOGOUT)?.body).toEqual({ refreshToken: "r2" });
+    expect(await session.load()).toBeNull();
+    expect(getAccessToken()).toBeNull();
+  });
+});
+
+describe("classify", () => {
+  it("classifyMapsStatuses", () => {
+    const of = (status: number) => classify(new ApiError(status, null));
+    expect([400, 403, 404, 409].map(of)).toEqual(Array(4).fill("permanent"));
+    expect(of(401)).toBe("auth");
+    expect([408, 429, 500, 503].map(of)).toEqual(Array(4).fill("transient"));
+    expect(classify(new TypeError("Failed to fetch"))).toBe("network");
+  });
+});

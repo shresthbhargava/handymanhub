@@ -1,0 +1,52 @@
+import "fake-indexeddb/auto";
+import { deleteDB } from "idb";
+import { beforeEach, describe, expect, it } from "vitest";
+import { openDb } from "../db";
+import { getAccessToken, SessionStore, setAccessToken, type Session } from "./session";
+
+const asha: Session = { userId: 7, role: "WORKER", name: "Asha", refreshToken: "r1" };
+
+describe("openDb", () => {
+  beforeEach(async () => {
+    await deleteDB("hunarsetu");
+  });
+
+  it("createsTheStoresTheAppUses", async () => {
+    const db = await openDb();
+    expect(db.name).toBe("hunarsetu");
+    expect(db.version).toBe(1);
+    expect([...db.objectStoreNames]).toEqual(["outbox", "photos", "session"]);
+    const tx = db.transaction(["outbox", "photos", "session"]);
+    expect(tx.objectStore("outbox").keyPath).toBe("id");
+    expect(tx.objectStore("outbox").index("byOwner").keyPath).toBe("ownerUserId");
+    expect(tx.objectStore("photos").keyPath).toBe("key");
+    expect(tx.objectStore("session").keyPath).toBeNull();
+  });
+});
+
+describe("SessionStore", () => {
+  const store = new SessionStore();
+
+  beforeEach(async () => {
+    await deleteDB("hunarsetu");
+    setAccessToken(null);
+  });
+
+  it("loadsNullWhenNothingIsSaved", async () => {
+    expect(await store.load()).toBeNull();
+  });
+
+  it("savesUnderCurrentAndLoadsInAnotherInstance", async () => {
+    await store.save(asha);
+    expect(await new SessionStore().load()).toEqual(asha);
+    expect(await (await openDb()).get("session", "current")).toEqual(asha);
+  });
+
+  it("clearForgetsTheSessionAndTheAccessToken", async () => {
+    await store.save(asha);
+    setAccessToken("a1");
+    await store.clear();
+    expect(await store.load()).toBeNull();
+    expect(getAccessToken()).toBeNull();
+  });
+});
