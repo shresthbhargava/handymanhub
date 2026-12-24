@@ -434,3 +434,8 @@ table.terms {
   margin: 0.25rem 0 0;
   min-width: 10rem;
 }
+
+/* Assessor */
+.rows .notes {
+  white-space: pre-wrap;
+}

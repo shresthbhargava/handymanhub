@@ -185,6 +185,18 @@ export type PracticalTestRequest = {
   notes?: string | null;
 };
 
+export type PracticalTestDto = {
+  id: number;
+  workerProfileId: number;
+  taskId: number;
+  assessorUserId: number;
+  /** 0–100: the assessor's own marks, not the competency score. */
+  score: number;
+  conductedAt: string;
+  notes: string | null;
+  createdAt: string;
+};
+
 export type ConsentText = {
   version: string;
   language: "hi" | "en";
