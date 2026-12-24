@@ -32,3 +32,7 @@ logging:
   level:
     com.handymanhub: INFO
     org.hibernate.SQL: WARN
+
+media:
+  # Real storage: startup fails unless the MEDIA_S3_* variables are set.
+  store: s3

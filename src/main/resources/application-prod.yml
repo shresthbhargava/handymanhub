@@ -30,3 +30,7 @@ server:
 logging:
   level:
     com.handymanhub: INFO
+
+media:
+  # Real storage: startup fails unless the MEDIA_S3_* variables are set.
+  store: s3

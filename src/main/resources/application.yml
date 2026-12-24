@@ -47,6 +47,16 @@ audit:
   # old and new rows. Generate one with: openssl rand -hex 32
   pseudonym-key: ${AUDIT_PSEUDONYM_KEY:}
 
+media:
+  # Where photos go: "memory" (local development, lost on restart) or "s3".
+  store: memory
+  s3:
+    endpoint: ${MEDIA_S3_ENDPOINT:}
+    region: ${MEDIA_S3_REGION:auto}
+    bucket: ${MEDIA_S3_BUCKET:}
+    access-key-id: ${MEDIA_S3_ACCESS_KEY_ID:}
+    secret-access-key: ${MEDIA_S3_SECRET_ACCESS_KEY:}
+
 consent:
   # The consent wording workers agree to now. Each version needs
   # consent/<version>.hi.md and .en.md on the classpath.

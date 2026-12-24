@@ -3,6 +3,7 @@ package com.handymanhub.evidence.model;
 import jakarta.persistence.*;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import org.springframework.data.domain.Persistable;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -11,7 +12,7 @@ import java.util.UUID;
 @Entity
 @Table(name = "evidence_media",
         uniqueConstraints = @UniqueConstraint(columnNames = {"evidence_id", "sha256"}))
-public class EvidenceMedia {
+public class EvidenceMedia implements Persistable<UUID> {
 
     public enum Status { PENDING, VERIFIED }
 
@@ -49,7 +50,22 @@ public class EvidenceMedia {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    // The id is assigned by the phone, so Spring Data cannot tell a new row from
+    // a stored one by it. Without this, save() would merge and a second insert of
+    // one id would overwrite the first instead of failing.
+    @Transient
+    private boolean isNew = true;
+
     protected EvidenceMedia() {}
+
+    @PostLoad
+    @PostPersist
+    private void stored() {
+        isNew = false;
+    }
+
+    @Override
+    public boolean isNew()           { return isNew; }
 
     public EvidenceMedia(UUID id, UUID evidenceId, String objectKey, String mime, int bytes, Instant createdAt) {
         this.id = id;
@@ -60,6 +76,7 @@ public class EvidenceMedia {
         this.createdAt = createdAt;
     }
 
+    @Override
     public UUID getId()              { return id; }
     public UUID getEvidenceId()      { return evidenceId; }
     public String getObjectKey()     { return objectKey; }

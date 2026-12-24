@@ -25,3 +25,6 @@ jwt:
 # Test-only pseudonym key for the audit log
 audit:
   pseudonym-key: test-only-audit-pseudonym-key
+
+media:
+  store: memory
