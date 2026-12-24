@@ -1,10 +1,21 @@
 package com.handymanhub;
 
-import com.handymanhub.exception.ResourceNotFoundException;
-import com.handymanhub.model.*;
-import com.handymanhub.model.Booking.Status;
-import com.handymanhub.repository.*;
-import com.handymanhub.service.BookingService;
+import com.handymanhub.identity.User;
+import com.handymanhub.marketplace.model.Booking;
+import com.handymanhub.marketplace.model.Contractor;
+import com.handymanhub.marketplace.model.Customer;
+import com.handymanhub.marketplace.model.Skill;
+import com.handymanhub.marketplace.model.Worker;
+
+import com.handymanhub.marketplace.repository.BookingRepository;
+import com.handymanhub.marketplace.repository.ContractorRepository;
+import com.handymanhub.marketplace.repository.CustomerRepository;
+import com.handymanhub.marketplace.repository.SkillRepository;
+import com.handymanhub.marketplace.repository.WorkerRepository;
+
+import com.handymanhub.shared.ResourceNotFoundException;
+import com.handymanhub.marketplace.model.Booking.Status;
+import com.handymanhub.marketplace.service.BookingService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

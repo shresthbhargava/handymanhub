@@ -1,0 +1,42 @@
+package com.handymanhub.marketplace.repository;
+
+import com.handymanhub.marketplace.model.Worker;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import java.util.Optional;
+import org.springframework.data.repository.query.Param;
+
+import java.util.List;
+
+public interface WorkerRepository extends JpaRepository<Worker, Long> {
+
+    // SELECT ... FOR UPDATE on the worker row. Concurrent booking attempts for
+    // the same worker queue up here; different workers don't block each other.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT w FROM Worker w WHERE w.id = :id")
+    Optional<Worker> findByIdForUpdate(@Param("id") Long id);
+
+
+    boolean existsByPhone(String phone);
+
+    // Old List methods (kept for old service methods)
+
+
+    // Paginated versions (different param count = valid overloading)
+    @Query("SELECT w FROM Worker w WHERE " +
+           "(:available IS NULL OR w.available = :available) AND " +
+           "(:pincode IS NULL OR w.pincode = :pincode)")
+    Page<Worker> findAllFiltered(@Param("available") Boolean available,
+                                 @Param("pincode") String pincode,
+                                 Pageable pageable);
+
+    Page<Worker> findByPincodeAndAvailableTrue(String pincode, Pageable pageable);
+
+    Page<Worker> findByContractorId(Long contractorId, Pageable pageable);
+
+    Page<Worker> findByAvailableTrue(Pageable pageable);
+}
