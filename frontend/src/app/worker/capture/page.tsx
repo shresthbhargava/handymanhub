@@ -53,7 +53,7 @@ function Capture() {
               setAttempt((n) => n + 1);
             }}
           >
-            {t("retry")}
+            <span aria-hidden="true">🔁</span> {t("retry")}
           </button>
         </>
       ) : catalogue.tasks.length === 0 ? (

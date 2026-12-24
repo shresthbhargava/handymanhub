@@ -42,13 +42,33 @@ async function captureAndSave(page: Page, photos: string[]) {
   await expect(page).toHaveURL("/worker/");
 }
 
+/** The stage of every item in the phone's outbox. */
+const outboxStages = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<string[]>((resolve, reject) => {
+        const open = indexedDB.open("hunarsetu");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const all = open.result.transaction("outbox").objectStore("outbox").getAll();
+          all.onsuccess = () => {
+            open.result.close();
+            resolve(all.result.map((item: { stage: string }) => item.stage));
+          };
+        };
+      }),
+  );
+
+/** What the server holds for this pilot's task. */
+async function serverEvidence(workerToken: string) {
+  const all = await api<MyEvidenceDto[]>("GET", "/api/v1/me/evidence", undefined, workerToken);
+  return all.filter((e) => e.taskId === pilot.task.id);
+}
+
 /** Waits for the one submitted item, then returns it as the supervising mentor sees it. */
 async function queuedForMentor() {
   const workerToken = await pinToken(pilot.worker);
-  const mine = async () => {
-    const all = await api<MyEvidenceDto[]>("GET", "/api/v1/me/evidence", undefined, workerToken);
-    return all.filter((e) => e.taskId === pilot.task.id);
-  };
+  const mine = () => serverEvidence(workerToken);
   await expect.poll(async () => (await mine()).map((e) => e.status), { timeout: 20_000 }).toEqual(["SUBMITTED"]);
   const [{ id }] = await mine();
 
@@ -136,33 +156,31 @@ test("unreadablePhotoShowsAHindiMessage", async ({ page }) => {
   await expect(save(page)).toBeDisabled();
 });
 
-test("savingWorksWithNoNetwork", async ({ page, context }) => {
+test("savingWorksWithNoNetwork", async ({ page }) => {
   await startCapture(page);
-  await context.setOffline(true);
+
+  // Cut the page off from the API and storage, but not from its own files.
+  // Requests are held, not failed: nothing retries a failed send yet.
+  let reconnect = () => {};
+  const reconnected = new Promise<void>((resolve) => (reconnect = resolve));
+  for (const url of ["http://localhost:8081/**", "http://127.0.0.1:9000/**"]) {
+    await page.route(url, async (route) => {
+      await reconnected;
+      await route.continue();
+    });
+  }
 
   await addPhoto(page, LARGE);
   await expect(thumbnails(page)).toHaveCount(1);
-  const stored = () =>
-    page.evaluate(
-      () =>
-        new Promise<string[]>((resolve, reject) => {
-          const open = indexedDB.open("hunarsetu");
-          open.onerror = () => reject(open.error);
-          open.onsuccess = () => {
-            const all = open.result.transaction("outbox").objectStore("outbox").getAll();
-            all.onsuccess = () => {
-              open.result.close();
-              resolve(all.result.map((item: { stage: string }) => item.stage));
-            };
-          };
-        }),
-    );
-  expect(await stored()).toEqual([]);
   await save(page).click();
 
-  // Until the app shell is cached offline, leaving the page needs the network
-  // back; the capture must already be on the phone either way.
-  await context.setOffline(false);
-  await page.goto("/worker/");
-  expect(await stored()).toEqual(["DRAFT_PENDING"]);
+  // The capture is committed to the phone while nothing can reach the server.
+  await expect.poll(() => outboxStages(page)).toEqual(["DRAFT_PENDING"]);
+  await expect(page).toHaveURL("/worker/");
+  expect(await serverEvidence(await pinToken(pilot.worker))).toEqual([]);
+
+  reconnect();
+
+  await queuedForMentor();
+  await expect.poll(() => outboxStages(page)).toEqual(["DONE"]);
 });

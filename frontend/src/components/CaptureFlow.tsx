@@ -136,7 +136,7 @@ export function CaptureFlow({ ownerUserId, workerProfileId, trades, tasks, onDon
               <div className="tiles">
                 {own.map((each) => (
                   <button key={each.id} type="button" onClick={() => setTask(each)}>
-                    {name(each)}
+                    <span aria-hidden="true">🛠️</span> {name(each)}
                   </button>
                 ))}
               </div>
@@ -154,7 +154,7 @@ export function CaptureFlow({ ownerUserId, workerProfileId, trades, tasks, onDon
     <>
       <h2>{name(task)}</h2>
       <button type="button" onClick={() => setTask(null)} disabled={saving}>
-        {t("changeTask")}
+        <span aria-hidden="true">🔄</span> {t("changeTask")}
       </button>
 
       <ul className="thumbnails">
