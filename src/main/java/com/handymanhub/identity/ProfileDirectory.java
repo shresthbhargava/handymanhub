@@ -1,11 +1,14 @@
 package com.handymanhub.identity;
 
+import com.handymanhub.identity.model.MentorProfile;
 import com.handymanhub.identity.model.WorkerProfile;
 import com.handymanhub.identity.repository.MentorProfileRepository;
 import com.handymanhub.identity.repository.WorkerProfileRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Optional;
 
 /** Read access to worker and mentor profiles for other modules. */
@@ -30,8 +33,21 @@ public class ProfileDirectory {
     }
 
     public Optional<MentorRef> mentorByUserId(Long userId) {
-        return mentorProfiles.findByUserId(userId)
-                .map(p -> new MentorRef(p.getId(), p.getUserId(), p.getTradeId()));
+        return mentorProfiles.findByUserId(userId).map(ProfileDirectory::toRef);
+    }
+
+    /**
+     * The trade's mentors, lowest profile id first, write-locked until the
+     * caller's transaction ends, so that concurrent assignments see each
+     * other's load.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<MentorRef> lockMentorsOfTrade(Long tradeId) {
+        return mentorProfiles.findByTradeIdForUpdate(tradeId).stream().map(ProfileDirectory::toRef).toList();
+    }
+
+    private static MentorRef toRef(MentorProfile p) {
+        return new MentorRef(p.getId(), p.getUserId(), p.getTradeId());
     }
 
     private static WorkerRef toRef(WorkerProfile p) {

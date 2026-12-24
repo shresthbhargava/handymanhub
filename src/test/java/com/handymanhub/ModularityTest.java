@@ -20,7 +20,7 @@ class ModularityTest {
     @Test
     void modulesAreTheOnesTheDesignNames() {
         Set<String> names = modules.stream().map(ApplicationModule::getName).collect(Collectors.toSet());
-        assertEquals(Set.of("shared", "identity", "marketplace", "catalogue", "audit", "evidence"), names);
+        assertEquals(Set.of("shared", "identity", "marketplace", "catalogue", "audit", "evidence", "assessment"), names);
     }
 
     @Test

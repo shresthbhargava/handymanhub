@@ -36,7 +36,7 @@ class FlywayOnH2IntegrationTest extends AbstractIntegrationTest {
     @Test
     void allMigrationsApplyOnH2AndMatchTheEntities() {
         // Starting the context ran migrate + Hibernate validate; reaching here means both passed.
-        assertEquals("21", flyway.info().current().getVersion().getVersion());
+        assertEquals("22", flyway.info().current().getVersion().getVersion());
     }
 
     // A database that Hibernate built (the old ddl-auto: update deployments) has
