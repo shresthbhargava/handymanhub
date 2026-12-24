@@ -26,7 +26,7 @@ Finding reliable skilled workers in India still happens mostly by word of mouth.
 | Language | Java 17 |
 | Framework | Spring Boot 3.3.6 |
 | Security | Spring Security, JWT (JJWT 0.12.7), BCrypt |
-| Database | MySQL 8 (Flyway migrations, 15 so far) |
+| Database | MySQL 8 (Flyway migrations, 16 so far) |
 | ORM | Spring Data JPA / Hibernate |
 | Testing | JUnit 5, Mockito, MockMvc, H2 + real MySQL in CI |
 | CI | GitHub Actions (H2 job + MySQL 8.4 job) |
@@ -62,7 +62,7 @@ Controller → Service → Repository → MySQL
 
 | Resource | Rule |
 |---|---|
-| Skills, workers, verified contractors (GET) | Public |
+| Skills, workers, verified contractors, trades and tasks (GET) | Public |
 | Skills, workers, contractors (POST/PUT/PATCH/DELETE) | `ADMIN` |
 | `/customers/**` | `ADMIN` (contains other people's contact details) |
 | Create booking | Only for your own customer profile |
@@ -103,6 +103,7 @@ A worker can never hold two overlapping bookings, even when requests arrive at t
 | GET | `/api/v1/workers/{id}/skills` · `/workers/{id}/rating` | Public |
 | GET | `/api/v1/contractors/verified` | Public |
 | GET | `/api/v1/reviews/worker/{workerId}` | Public |
+| GET | `/api/v1/trades` · `/trades/{code}/tasks` | Public |
 | POST/PUT/PATCH/DELETE | `/api/v1/skills/**`, `/workers/**`, `/contractors/**` | Admin |
 | * | `/api/v1/customers/**`, `/api/v1/admin/**` | Admin |
 | GET | `/api/v1/bookings` · `/bookings/{id}` · `/bookings/customer/{id}` | Owner or admin |
@@ -164,7 +165,7 @@ export JWT_SECRET=$(openssl rand -hex 32)
 ./mvnw test
 ```
 
-90 tests (unit and integration) run against in-memory H2. CI runs the same suite again on MySQL 8.4 with the real Flyway schema. To do that locally against a MySQL on port 3306:
+107 tests (unit and integration) run against in-memory H2. CI runs the same suite again on MySQL 8.4 with the real Flyway schema. To do that locally against a MySQL on port 3306:
 
 ```bash
 SPRING_DATASOURCE_URL='jdbc:mysql://127.0.0.1:3306/hh_test?useSSL=false&allowPublicKeyRetrieval=true' \
@@ -211,17 +212,15 @@ curl -X PATCH "http://localhost:8081/api/v1/bookings/1/status?status=CANCELLED" 
 
 ## Project structure
 
+Modules (top-level packages); `ModularityTest` fails the build if one uses another's internals or if they depend on each other in a cycle:
+
 ```
 src/main/java/com/handymanhub/
-├── controller/     REST endpoints
-├── service/        Business rules, transactions, authorization
-├── repository/     Spring Data JPA
-├── model/          JPA entities
-├── security/       JWT, filters, Spring Security config, ownership rules
-├── dto/            Request (validated) and response DTOs
-├── config/         Startup seeding, CORS, health
-└── exception/      Global error handling
-src/main/resources/db/migration/   Flyway V1–V15
+├── shared/         Errors, CORS, correlation IDs, health
+├── identity/       Logins, roles, JWT and refresh tokens, security config
+├── marketplace/    Workers, skills, contractors, customers, bookings, reviews
+└── catalogue/      Trades and the tasks a mentor can assess
+src/main/resources/db/migration/   Flyway V1–V16
 .github/workflows/ci.yml           H2 + MySQL test jobs
 frontend/                          Git submodule (Next.js client)
 ```
