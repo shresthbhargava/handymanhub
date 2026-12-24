@@ -26,7 +26,7 @@ Finding reliable skilled workers in India still happens mostly by word of mouth.
 | Language | Java 17 |
 | Framework | Spring Boot 3.3.6 |
 | Security | Spring Security, JWT (JJWT 0.12.7), BCrypt |
-| Database | MySQL 8 (Flyway migrations, 18 so far) |
+| Database | MySQL 8 (Flyway migrations, 19 so far) |
 | ORM | Spring Data JPA / Hibernate |
 | Testing | JUnit 5, Mockito, MockMvc, H2 + real MySQL in CI |
 | CI | GitHub Actions (H2 job + MySQL 8.4 job) |
@@ -75,7 +75,7 @@ Controller → Service → Repository → MySQL
 A customer login is linked to its customer profile by email. That rule is in one place (`security/Ownership.java`) so it can be replaced by a foreign key later.
 
 **Abuse protection**
-- Login, register and refresh are rate limited per client IP (default 5 requests per 15 minutes).
+- Login, PIN login, register and refresh are rate limited per client IP (default 5 requests per 15 minutes).
 - The client IP comes from the connection. Behind a proxy, Tomcat's `RemoteIpValve` (`server.forward-headers-strategy: native`) resolves it and trusts only private-range proxy hops, so a spoofed `X-Forwarded-For` cannot bypass the limit.
 - Expired or tampered tokens are treated as anonymous: public endpoints keep working, protected ones return a JSON 401.
 
@@ -98,6 +98,7 @@ A worker can never hold two overlapping bookings, even when requests arrive at t
 | Method | Endpoint | Access |
 |---|---|---|
 | POST | `/api/v1/auth/register` · `/login` · `/refresh` | Public (rate limited) |
+| POST | `/api/v1/auth/pin-login` | Public (rate limited); phone + PIN for workers, mentors and assessors |
 | POST | `/api/v1/auth/logout` | Authenticated |
 | GET | `/api/v1/skills` · `/skills/{id}` · `/skills/category/{c}` | Public |
 | GET | `/api/v1/workers` · `/workers/{id}` · `/workers/search?skillId=&pincode=` | Public |
@@ -169,7 +170,7 @@ export AUDIT_PSEUDONYM_KEY=choose-a-value-and-keep-it
 ./mvnw test
 ```
 
-120 tests (unit and integration) run against in-memory H2. CI runs the same suite again on MySQL 8.4 with the real Flyway schema. To do that locally against a MySQL on port 3306:
+141 tests (unit and integration) run against in-memory H2. CI runs the same suite again on MySQL 8.4 with the real Flyway schema. To do that locally against a MySQL on port 3306:
 
 ```bash
 SPRING_DATASOURCE_URL='jdbc:mysql://127.0.0.1:3306/hh_test?useSSL=false&allowPublicKeyRetrieval=true' \
@@ -225,7 +226,7 @@ src/main/java/com/handymanhub/
 ├── marketplace/    Workers, skills, contractors, customers, bookings, reviews
 ├── catalogue/      Trades and the tasks a mentor can assess
 └── audit/          Append-only log of who did what
-src/main/resources/db/migration/   Flyway V1–V18
+src/main/resources/db/migration/   Flyway V1–V19
 .github/workflows/ci.yml           H2 + MySQL test jobs
 frontend/                          Git submodule (Next.js client)
 ```

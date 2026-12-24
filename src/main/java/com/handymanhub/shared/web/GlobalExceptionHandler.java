@@ -1,6 +1,7 @@
 package com.handymanhub.shared.web;
 
 import com.handymanhub.shared.ConflictException;
+import com.handymanhub.shared.InvalidCredentialsException;
 import com.handymanhub.shared.NotConfiguredException;
 import com.handymanhub.shared.ResourceNotFoundException;
 import org.slf4j.Logger;
@@ -31,6 +32,11 @@ public class GlobalExceptionHandler {
             org.springframework.security.core.AuthenticationException ex) {
         log.warn("Authentication failed: {}", ex.getMessage());
         return buildError(HttpStatus.UNAUTHORIZED, "Invalid email or password");
+    }
+    @ExceptionHandler(InvalidCredentialsException.class)
+    public ResponseEntity<Map<String, Object>> handleInvalidCredentials(InvalidCredentialsException ex) {
+        log.warn("Authentication failed: {}", ex.getMessage());
+        return buildError(HttpStatus.UNAUTHORIZED, ex.getMessage());
     }
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<Map<String, Object>> handleNotFound(ResourceNotFoundException ex) {

@@ -23,7 +23,11 @@ class RateLimitFilterTest {
     }
 
     private int login(String remoteAddr, String forwardedFor) throws Exception {
-        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/v1/auth/login");
+        return post("/api/v1/auth/login", remoteAddr, forwardedFor);
+    }
+
+    private int post(String path, String remoteAddr, String forwardedFor) throws Exception {
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", path);
         req.setRemoteAddr(remoteAddr);
         if (forwardedFor != null) req.addHeader("X-Forwarded-For", forwardedFor);
         MockHttpServletResponse res = new MockHttpServletResponse();
@@ -51,6 +55,12 @@ class RateLimitFilterTest {
     void differentClientsHaveSeparateLimits() throws Exception {
         for (int i = 0; i < 3; i++) login("203.0.113.7", null);
         assertEquals(200, login("203.0.113.8", null));
+    }
+
+    @Test
+    void pinLoginIsRateLimited() throws Exception {
+        for (int i = 0; i < 3; i++) assertEquals(200, post("/api/v1/auth/pin-login", "203.0.113.7", null));
+        assertEquals(429, post("/api/v1/auth/pin-login", "203.0.113.7", null));
     }
 
     @Test

@@ -18,6 +18,11 @@ public class CustomerAccountLinker implements CustomerLinker {
 
     @Override
     public Long linkCustomer(User user) {
+        // Phone-only accounts have no email to link by, and findByEmail(null)
+        // would match a customer row without one.
+        if (user.getEmail() == null) {
+            return null;
+        }
         return customerRepository.findByEmail(user.getEmail())
                 .map(Customer::getId)
                 .orElseGet(() -> {
