@@ -2,6 +2,7 @@ package com.handymanhub.security;
 
 import com.handymanhub.model.User;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtParser;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
@@ -33,12 +34,16 @@ public class JwtUtil implements JwtService  {
 
     private final SecretKey secretKey;
     private final long expiration;
+    // Built once: JwtParser is immutable and thread-safe. Building it per
+    // request repeated provider lookups on every authenticated call.
+    private final JwtParser parser;
 
     public JwtUtil(
             @Value("${jwt.secret}") String secret,
             @Value("${jwt.expiration}") long expiration) {
         this.secretKey = Keys.hmacShaKeyFor(decodeSecret(secret));
         this.expiration = expiration;
+        this.parser = Jwts.parser().verifyWith(secretKey).build();
     }
 
     // Fail at startup with a message that says how to fix it, instead of a
@@ -102,10 +107,6 @@ public class JwtUtil implements JwtService  {
     }
 
     private Claims extractClaims(String token) {
-        return Jwts.parser()
-                .verifyWith(secretKey)
-                .build()
-                .parseSignedClaims(token)
-                .getPayload();
+        return parser.parseSignedClaims(token).getPayload();
     }
 }

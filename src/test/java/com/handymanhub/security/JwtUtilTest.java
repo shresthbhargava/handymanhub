@@ -5,7 +5,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.core.io.ClassPathResource;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Properties;
+import java.util.concurrent.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -72,5 +75,40 @@ class JwtUtilTest {
 
         assertNotNull(props);
         assertEquals("${JWT_SECRET}", props.getProperty("jwt.secret"));
+    }
+
+    // Every authenticated request parses a token, so this runs concurrently
+    // in production. JJWT 0.12.3 shared a java.util.ServiceLoader across
+    // threads (jwtk/jjwt#873): under load a valid token could throw
+    // NoSuchElementException in JwtFilter and the client saw a 401.
+    // Services.reload() clears JJWT's cache so each round re-opens the race.
+    @Test
+    void parsingIsSafeUnderConcurrentFirstUse() throws Exception {
+        User user = User.builder().name("A").email("a@example.com").password("x").build();
+        String token = new JwtUtil(VALID_SECRET, ONE_HOUR).generateToken(user);
+        int threads = 32;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        try {
+            for (int round = 0; round < 200; round++) {
+                io.jsonwebtoken.impl.lang.Services.reload();
+                JwtUtil jwt = new JwtUtil(VALID_SECRET, ONE_HOUR);
+                CountDownLatch go = new CountDownLatch(1);
+                List<Future<String>> results = new ArrayList<>();
+                for (int t = 0; t < threads; t++) {
+                    results.add(pool.submit(() -> {
+                        go.await();
+                        String email = null;
+                        for (int i = 0; i < 5; i++) email = jwt.extractEmail(token);
+                        return email;
+                    }));
+                }
+                go.countDown();
+                for (Future<String> f : results) {
+                    assertEquals("a@example.com", f.get(10, TimeUnit.SECONDS));
+                }
+            }
+        } finally {
+            pool.shutdownNow();
+        }
     }
 }
