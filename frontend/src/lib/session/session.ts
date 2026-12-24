@@ -1,5 +1,6 @@
 import type { Role } from "../api/types";
 import { openDb } from "../db";
+import { clearPendingListing } from "../onboarding";
 
 export type Session = { userId: number; role: Role; name: string; refreshToken: string };
 
@@ -37,9 +38,10 @@ export class SessionStore {
     await (await openDb()).put("session", session, "current");
   }
 
-  /** Forgets both tokens, and everything saved for offline use: a phone may be shared. */
+  /** Forgets both tokens, everything saved for offline use and an unfinished listing: a phone may be shared. */
   async clear(): Promise<void> {
     setAccessToken(null);
+    clearPendingListing();
     const tx = (await openDb()).transaction("session", "readwrite");
     await Promise.all([tx.store.delete("current"), tx.store.delete(savedKeys()), tx.done]);
   }

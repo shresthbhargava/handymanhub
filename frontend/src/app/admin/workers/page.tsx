@@ -66,6 +66,8 @@ function Workers({ userId }: { userId: number }) {
   }
 
   const list = workers.data;
+  const supervisorOf = (worker: PilotWorker) =>
+    mentors.data!.find((m) => m.mentorProfileId === worker.supervisingMentorProfileId);
 
   function saveSupervisor(worker: PilotWorker, mentorProfileId: number) {
     void send(
@@ -116,11 +118,12 @@ function Workers({ userId }: { userId: number }) {
       {list.length === 0 && <p>{t("noWorkers")}</p>}
       <ul className="rows">
         {list.map((worker) => {
-          const supervisor = mentors.data!.find((m) => m.mentorProfileId === worker.supervisingMentorProfileId);
+          const supervisor = supervisorOf(worker);
           const mine = open?.worker.workerProfileId === worker.workerProfileId ? open.action : null;
           return (
             <li key={worker.workerProfileId}>
               <strong>{worker.name}</strong>
+              <p>{t("workerId", { id: String(worker.workerProfileId) })}</p>
               <p>{worker.district}</p>
               <p>{t("currentSupervisor", { name: supervisor?.name ?? t("noSupervisor") })}</p>
               <div className="actions">
@@ -155,6 +158,9 @@ function Workers({ userId }: { userId: number }) {
         <WithdrawDialog
           key={open.worker.workerProfileId}
           name={open.worker.name}
+          workerId={open.worker.workerProfileId}
+          district={open.worker.district}
+          supervisor={supervisorOf(open.worker)?.name ?? t("noSupervisor")}
           sending={sending}
           problems={problems}
           onConfirm={() => withdraw(open.worker)}

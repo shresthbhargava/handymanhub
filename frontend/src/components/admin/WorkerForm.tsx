@@ -71,19 +71,25 @@ export function WorkerForm({ userId, onSending }: { userId: number; onSending: (
   const form = useRef<HTMLFormElement>(null);
   const options = { asUser: userId, timeoutMs: 30_000 };
 
-  // Says whose listing is waiting. After a reload only its id is known.
+  // Says whose listing is waiting. After a reload only its id is known, and until
+  // the name is shown nothing is sent: the next attempt would rewrite that listing.
+  const [nameAttempt, setNameAttempt] = useState(0);
   const unnamed = pending && pending.name === null ? pending.id : null;
   useEffect(() => {
     if (unnamed === null) return;
     let current = true;
     api.request<Listing>("GET", `/api/v1/workers/${unnamed}`, undefined, { asUser: userId }).then(
       (listing) => current && setPending((held) => (held?.id === unnamed ? { id: unnamed, name: listing.name } : held)),
-      (e) => console.warn("Could not read the unfinished listing", e),
+      (e) => {
+        // It has gone: there is nothing left to guard.
+        if (current && e instanceof ApiError && e.status === 404) return forget();
+        console.warn("Could not read the unfinished listing", e);
+      },
     );
     return () => {
       current = false;
     };
-  }, [api, userId, unnamed]);
+  }, [api, userId, unnamed, nameAttempt]);
 
   function forget() {
     clearPendingListing();
@@ -128,13 +134,7 @@ export function WorkerForm({ userId, onSending }: { userId: number; onSending: (
       savePendingListing(listingId);
       setPending({ id: listingId, name: fields.name });
     } else if (step === "update") {
-      try {
-        await api.request("PUT", `/api/v1/workers/${listingId}`, fields, options);
-      } catch (e) {
-        // A number on another listing is refused by the database, as a 500.
-        if (e instanceof ApiError && e.status === 500) throw new ListingNotUpdated();
-        throw e;
-      }
+      await api.request("PUT", `/api/v1/workers/${listingId}`, fields, options);
       setPending({ id: listingId!, name: fields.name });
     }
     await api.request("POST", "/api/v1/admin/workers", { ...account, workerId: listingId }, options);
@@ -143,7 +143,7 @@ export function WorkerForm({ userId, onSending }: { userId: number; onSending: (
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy.current || !agreed || !wording) return;
+    if (busy.current || !agreed || !wording || unnamed !== null) return;
     const data = new FormData(event.currentTarget);
     const value = (key: string) => String(data.get(key) ?? "").trim();
     const name = value("name");
@@ -191,7 +191,7 @@ export function WorkerForm({ userId, onSending }: { userId: number; onSending: (
     } catch (e) {
       // The error only: the request holds a PIN.
       console.warn("Could not onboard the worker", e);
-      const next = e instanceof ListingNotUpdated ? (["listingUpdate"] as Problem[]) : problemsFrom(e);
+      const next = problemsFrom(e);
       setProblems(next);
       if (next.includes("consentStale")) consent.reload();
     }
@@ -214,10 +214,16 @@ export function WorkerForm({ userId, onSending }: { userId: number; onSending: (
       <button type="button" className="new-worker" onClick={newWorker} disabled={sending}>
         <span aria-hidden="true">🆕</span> {t("newWorker")}
       </button>
-      {pending?.name && !sending && (
+      {pending && !sending && (
         <p role="status">
-          <span aria-hidden="true">ℹ️</span> {t("pendingListing", { name: pending.name })}
+          <span aria-hidden="true">ℹ️</span>{" "}
+          {pending.name === null ? t("pendingUnknown") : t("pendingListing", { name: pending.name })}
         </p>
+      )}
+      {unnamed !== null && (
+        <button type="button" onClick={() => setNameAttempt((n) => n + 1)}>
+          <span aria-hidden="true">🔁</span> {t("retry")}
+        </button>
       )}
       {/* post: a form sent without the script must never put a PIN in the URL. */}
       <form method="post" noValidate onSubmit={submit} ref={form}>
@@ -274,12 +280,10 @@ export function WorkerForm({ userId, onSending }: { userId: number; onSending: (
             <span aria-hidden="true">✅</span> {t(done.key, { name: done.name })}
           </p>
         )}
-        <button type="submit" className="primary" disabled={!agreed || sending}>
+        <button type="submit" className="primary" disabled={!agreed || sending || unnamed !== null}>
           <span aria-hidden="true">➕</span> {t(sending ? "saving" : "createWorker")}
         </button>
       </form>
     </>
   );
 }
-
-class ListingNotUpdated extends Error {}

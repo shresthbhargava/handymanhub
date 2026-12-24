@@ -77,7 +77,7 @@ describe("problemsFrom", () => {
   });
   it("knowsTheServersMessages", () => {
     expect(error(409, { message: "Phone already registered" })).toEqual(["phoneTaken"]);
-    expect(error(400, { message: "Phone already registered: 9876543210" })).toEqual(["listingPhoneTaken"]);
+    expect(error(409, { message: "Phone already registered: 9876543210" })).toEqual(["listingPhoneTaken"]);
     expect(error(400, { message: "Consent version must be consent-v2" })).toEqual(["consentStale"]);
     expect(error(400, { message: "Trade not found: 3" })).toEqual(["tradeId"]);
     expect(error(400, { message: "Mentor profile not found: 3" })).toEqual(["supervisor"]);

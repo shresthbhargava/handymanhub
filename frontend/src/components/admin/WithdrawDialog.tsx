@@ -7,6 +7,10 @@ import { Alerts, Input } from "./fields";
 
 type Props = {
   name: string;
+  /** What tells this worker from a namesake. */
+  workerId: number;
+  district: string;
+  supervisor: string;
   sending: boolean;
   problems: Problem[];
   onConfirm: () => void;
@@ -14,7 +18,7 @@ type Props = {
 };
 
 /** Withdrawal erases a person's data, so their name has to be typed out. */
-export function WithdrawDialog({ name, sending, problems, onConfirm, onClose }: Props) {
+export function WithdrawDialog({ name, workerId, district, supervisor, sending, problems, onConfirm, onClose }: Props) {
   const t = useTranslations("admin");
   const dialog = useRef<HTMLDialogElement>(null);
   const [typed, setTyped] = useState("");
@@ -39,6 +43,9 @@ export function WithdrawDialog({ name, sending, problems, onConfirm, onClose }: 
       onClose={onClose}
     >
       <h2 id="withdraw-title">{t("withdrawTitle", { name })}</h2>
+      <p>{t("workerId", { id: String(workerId) })}</p>
+      <p>{district}</p>
+      <p>{t("currentSupervisor", { name: supervisor })}</p>
       <p>
         <strong>
           <span aria-hidden="true">⚠️</span> {t("withdrawWarning")}

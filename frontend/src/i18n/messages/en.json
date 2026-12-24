@@ -224,13 +224,14 @@
       "method": "Choose how consent was given.",
       "phoneTaken": "An account already uses this number.",
       "listingPhoneTaken": "A worker listing already uses this number.",
-      "listingUpdate": "Could not update the listing. Check that the number is not another worker's, then try again.",
       "consentStale": "The consent text has changed. Read the new text out.",
       "invalid": "The server did not accept this. Check it and send again.",
       "conflict": "This already exists. Check the list.",
       "forbidden": "You are not allowed to do this.",
       "notFound": "That worker was not found. Reload the page.",
       "network": "Could not send. Check your connection and try again."
-    }
+    },
+    "pendingUnknown": "An unfinished worker listing exists. Before adding, load its name (try again), or press “New worker” to discard it.",
+    "workerId": "ID number: {id}"
   }
 }

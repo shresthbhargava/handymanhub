@@ -23,6 +23,8 @@ public interface WorkerRepository extends JpaRepository<Worker, Long> {
 
     boolean existsByPhone(String phone);
 
+    boolean existsByPhoneAndIdNot(String phone, Long id);
+
     // The lists below are public: a withdrawn listing is in none of them.
 
     // Old List methods (kept for old service methods)

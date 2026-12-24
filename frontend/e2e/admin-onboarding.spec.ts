@@ -252,8 +252,55 @@ test("aNumberFromAnotherListingIsExplained", async ({ page }) => {
   await field(page, t.phone).fill(pilot.worker.phone);
   await button(page, t.createWorker).click();
 
-  await expect(alert(page, t.problems.listingUpdate)).toBeVisible();
+  await expect(alert(page, t.problems.listingPhoneTaken)).toBeVisible();
+  await expect(field(page, t.phone)).toHaveAttribute("aria-invalid", "true");
   expect(await listingsNamed(worker.name)).toEqual([expect.objectContaining({ phone: worker.phone })]);
+});
+
+// Without the listing's name the admin can't tell whose it is, so nothing may be sent over it.
+test("anUnreadableUnfinishedListingBlocksSubmitUntilRetried", async ({ page }) => {
+  const worker = { name: unique("Worker"), phone: pilot.mentors[0].phone, pin: digits(6) };
+  await openOnboard(page);
+  await fillWorker(page, worker);
+  await agreed(page).check();
+  await button(page, t.createWorker).click();
+  await expect(alert(page, t.problems.phoneTaken)).toBeVisible();
+
+  await page.route("**/api/v1/workers/*", (route) =>
+    route.request().method() === "GET" ? route.abort() : route.fallback(),
+  );
+  await page.reload();
+  await expect(page.getByText(t.pendingUnknown)).toBeVisible();
+  const sent = writes(page);
+  const corrected = { ...worker, phone: newPhone() };
+  await fillWorker(page, corrected);
+  await agreed(page).check();
+  await expect(button(page, t.createWorker)).toBeDisabled();
+  await field(page, t.district).press("Enter");
+  await expectBigTapTargets(page);
+
+  await page.unroute("**/api/v1/workers/*");
+  await button(page, t.retry).click();
+  await expect(page.getByText(fill(t.pendingListing, worker.name))).toBeVisible();
+  await expect(page.getByText(t.pendingUnknown)).toHaveCount(0);
+  expect(sent()).toEqual([]);
+  await button(page, t.createWorker).click();
+
+  await expect(page.getByText(fill(t.created, worker.name))).toBeVisible();
+  expect(await listingsNamed(worker.name)).toEqual([expect.objectContaining({ phone: corrected.phone })]);
+});
+
+test("loggingOutForgetsTheUnfinishedListing", async ({ page }) => {
+  await openOnboard(page);
+  await fillWorker(page, { name: unique("Worker"), phone: pilot.mentors[0].phone, pin: digits(6) });
+  await agreed(page).check();
+  await button(page, t.createWorker).click();
+  await expect(alert(page, t.problems.phoneTaken)).toBeVisible();
+
+  await button(page, hi.common.logout).click();
+
+  await expect(page).toHaveURL("/login/");
+  expect(await page.evaluate(() => sessionStorage.getItem("hunarsetu.pendingListing"))).toBeNull();
 });
 
 test("consentMustBeTicked", async ({ page }) => {
@@ -322,9 +369,15 @@ test("withdrawalNeedsTheTypedNameAndRemovesTheWorkerFromTheList", async ({ page 
   await expect(row(page, name)).toHaveCount(1);
   // Gone if the page is loaded again.
   await page.evaluate(() => Object.assign(window, { notReloaded: true }));
+  // Namesakes are told apart by the number, on the row and again in the dialog.
+  const id = fill(t.workerId, String(workerProfileId));
+  await expect(row(page, name).getByText(id, { exact: true })).toBeVisible();
   await row(page, name).getByRole("button", { name: t.withdraw }).click();
 
   const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(id, { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Bhopal", { exact: true })).toBeVisible();
+  await expect(dialog.getByText(fill(t.currentSupervisor, pilot.mentors[0].name))).toBeVisible();
   await expect(dialog.getByText(t.withdrawWarning)).toBeVisible();
   const confirm = dialog.getByRole("button", { name: t.confirmWithdraw });
   const typed = dialog.getByRole("textbox");

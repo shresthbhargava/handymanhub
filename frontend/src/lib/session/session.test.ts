@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { deleteDB } from "idb";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { openDb } from "../db";
 import { getAccessToken, SessionStore, setAccessToken, type Session } from "./session";
 
@@ -52,6 +52,14 @@ describe("SessionStore", () => {
 });
 
 describe("SessionStore.clear", () => {
+  it("clearForgetsTheUnfinishedListing", async () => {
+    const removeItem = vi.fn();
+    vi.stubGlobal("sessionStorage", { removeItem });
+    await new SessionStore().clear();
+    expect(removeItem).toHaveBeenCalledWith("hunarsetu.pendingListing");
+    vi.unstubAllGlobals();
+  });
+
   it("clearDeletesEverySavedKey", async () => {
     const db = await openDb();
     const store = new SessionStore();
