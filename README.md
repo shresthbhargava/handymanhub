@@ -136,6 +136,9 @@ A worker can never hold two overlapping bookings, even when requests arrive at t
 |---|---|---|
 | GET | `/api/v1/consent/current` | Public; the consent wording in force |
 | POST | `/api/v1/admin/mentors` · `/admin/assessors` · `/admin/workers` | Admin; creates the account (a worker with consent) |
+| GET | `/api/v1/me/profile` | Authenticated; the caller's own profile |
+| GET | `/api/v1/pilot/workers` | Admin, assessor or mentor; workers who haven't withdrawn, without phone or scores |
+| GET | `/api/v1/admin/mentors` | Admin |
 | PUT | `/api/v1/admin/workers/{workerProfileId}/supervisor` | Admin |
 | POST | `/api/v1/admin/users/{userId}/pin` | Admin; PIN reset |
 | POST | `/api/v1/admin/trades` · `/admin/trades/{code}/tasks` | Admin |

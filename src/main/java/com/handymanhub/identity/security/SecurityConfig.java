@@ -93,6 +93,12 @@ public class SecurityConfig {
                         // Actuator info is less sensitive but still not for anonymous users.
                         // Falls through to anyRequest().authenticated() if you want it protected.
 
+                        // The pilot app's lists and the caller's own profile: before
+                        // the public rules below. Every method, so HEAD is covered
+                        // too. /api/v1/admin/mentors is covered by the admin rule.
+                        .requestMatchers("/api/v1/me/profile").authenticated()
+                        .requestMatchers("/api/v1/pilot/workers").hasAnyRole("ADMIN", "ASSESSOR", "MENTOR")
+
                         // A worker's scores: before the public worker listings below, which
                         // would also match. Every method, so HEAD is covered too. Whose
                         // scores is checked in SkillCardService.
