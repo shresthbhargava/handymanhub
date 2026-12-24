@@ -16,8 +16,10 @@ export type RequestOptions = {
  * one refresh in flight.
  */
 export class ApiClient {
-  private refreshing: Promise<void> | null = null;
-  private sessionLost: () => void = () => {};
+  /** Bumped by login and logout: work started in an earlier era must not touch the session. */
+  private era = 0;
+  private refreshing: { era: number; promise: Promise<AuthResponse> } | null = null;
+  private readonly lostListeners = new Set<() => void>();
 
   constructor(
     private readonly baseUrl: string,
@@ -25,9 +27,12 @@ export class ApiClient {
     private readonly fetchImpl: typeof fetch = fetch,
   ) {}
 
-  /** The one listener for "the user has to log in again"; a later call replaces it. */
-  onSessionLost(cb: () => void): void {
-    this.sessionLost = cb;
+  /** Calls cb when the user has to log in again (not on logout). Returns the unsubscribe. */
+  onSessionLost(cb: () => void): () => void {
+    this.lostListeners.add(cb);
+    return () => {
+      this.lostListeners.delete(cb);
+    };
   }
 
   async request<T>(method: string, path: string, body?: unknown, opts: RequestOptions = {}): Promise<T> {
@@ -55,71 +60,109 @@ export class ApiClient {
     return this.login("/api/v1/auth/login", { email, password });
   }
 
-  /** Always logs out on this phone; revoking on the server is best effort. */
+  /**
+   * Resolves as soon as this phone has forgotten the user, whatever the network
+   * does. Revoking the refresh token on the server carries on in the background.
+   */
   async logout(): Promise<void> {
-    // Revoking needs an access token, which a restarted app has to fetch first.
-    // Otherwise let a running refresh finish, so the newest token is revoked.
-    const restarted = !getAccessToken() && (await this.session.load()) !== null;
-    await (restarted ? this.refresh() : this.refreshing)?.catch(() => {});
-    const stored = await this.session.load();
     const token = getAccessToken();
-    // Cleared first: a slow or dead network must not leave the user logged in.
-    await this.session.clear();
-    if (!stored || !token) return;
+    const running = this.refreshing?.era === this.era ? this.refreshing.promise : null;
+    this.era++;
+    // Read and delete are queued together, so a later login can't come between them.
+    const [stored] = await Promise.all([this.session.load(), this.session.clear()]);
+    if (stored) void this.revoke(stored.refreshToken, token, running);
+  }
+
+  /**
+   * Best effort, using only the credentials of the user who logged out: someone
+   * else may be logged in by now, so this never reads or writes the session.
+   */
+  private async revoke(
+    refreshToken: string,
+    token: string | null,
+    running: Promise<AuthResponse> | null,
+  ): Promise<void> {
     try {
-      await this.send("POST", "/api/v1/auth/logout", { refreshToken: stored.refreshToken }, token);
+      // A running refresh is rotating the token; without one, a restarted app
+      // needs a refresh of its own to get an access token.
+      const renewed = running
+        ? await running.catch(() => null)
+        : token
+          ? null
+          : await this.exchange(refreshToken);
+      const latest = renewed ?? { refreshToken, token };
+      if (!latest.token) return;
+      await this.send("POST", "/api/v1/auth/logout", { refreshToken: latest.refreshToken }, latest.token);
     } catch {
-      // Offline. The refresh token expires on its own.
+      // Offline or refused. The refresh token expires on its own.
     }
   }
 
   private async login(path: string, credentials: object): Promise<AuthResponse> {
     const response = await this.request<AuthResponse>("POST", path, credentials, { auth: false });
-    await this.keep(response);
+    await this.keep(response, ++this.era);
     return response;
   }
 
-  private async keep({ userId, role, name, refreshToken, token }: AuthResponse): Promise<void> {
+  /** Stores the tokens, unless a login or logout has happened since `era`. */
+  private async keep({ userId, role, name, refreshToken, token }: AuthResponse, era: number): Promise<void> {
+    if (era !== this.era) return;
     await this.session.save({ userId, role, name, refreshToken });
-    setAccessToken(token);
+    if (era === this.era) setAccessToken(token);
   }
 
-  private refresh(): Promise<void> {
-    this.refreshing ??= this.renewTokens().finally(() => {
-      this.refreshing = null;
-    });
-    return this.refreshing;
+  /** The shared refresh. A refresh left over from an earlier user is not joined. */
+  private refresh(): Promise<AuthResponse> {
+    if (this.refreshing?.era === this.era) return this.refreshing.promise;
+    const flight = {
+      era: this.era,
+      promise: this.renewTokens().finally(() => {
+        if (this.refreshing === flight) this.refreshing = null;
+      }),
+    };
+    this.refreshing = flight;
+    return flight.promise;
   }
 
-  private async renewTokens(): Promise<void> {
+  /** Resolves with the new tokens even if they are no longer wanted, so logout can revoke them. */
+  private async renewTokens(): Promise<AuthResponse> {
+    const era = this.era;
     const stored = await this.session.load();
     if (!stored) {
       // Notify only if we still believed we were logged in, so it happens once.
       if (getAccessToken()) {
         setAccessToken(null);
-        this.sessionLost();
+        this.notifySessionLost();
       }
       throw new ApiError(401, null);
     }
+    // False once there has been a logout or another login (perhaps in another tab).
+    const stillCurrent = async () =>
+      (await this.session.load())?.refreshToken === stored.refreshToken && era === this.era;
 
-    const response = await this.send("POST", "/api/v1/auth/refresh", {
-      refreshToken: stored.refreshToken,
-    });
-    // A logout or another login while we waited makes this answer irrelevant.
-    if ((await this.session.load())?.refreshToken !== stored.refreshToken) {
-      throw new ApiError(401, null);
-    }
-
+    let renewed: AuthResponse;
     try {
-      await this.keep(await read<AuthResponse>(response));
+      renewed = await this.exchange(stored.refreshToken);
     } catch (e) {
       // Only these mean the refresh token is no good. Anything else (no signal,
       // a busy server) must not log an offline worker out.
       if (!(e instanceof ApiError) || ![400, 401, 403].includes(e.status)) throw e;
-      await this.session.clear();
-      this.sessionLost();
+      if (await stillCurrent()) {
+        await this.session.clear();
+        this.notifySessionLost();
+      }
       throw new ApiError(401, e.body);
     }
+    if (await stillCurrent()) await this.keep(renewed, era);
+    return renewed;
+  }
+
+  private async exchange(refreshToken: string): Promise<AuthResponse> {
+    return read<AuthResponse>(await this.send("POST", "/api/v1/auth/refresh", { refreshToken }));
+  }
+
+  private notifySessionLost(): void {
+    this.lostListeners.forEach((listener) => listener());
   }
 
   private send(

@@ -67,6 +67,11 @@ function failure(request: Promise<unknown>): Promise<ApiError> {
   );
 }
 
+/** Long enough for IndexedDB and the stubbed network to finish whatever can finish. */
+const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 20));
+
+const hang = () => new Promise<Response>(() => {});
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((r) => (resolve = r));
@@ -294,6 +299,46 @@ describe("refresh", () => {
     expect(lost).not.toHaveBeenCalled();
   });
 
+  it("onSessionLostSupportsMultipleListenersAndUnsubscribe", async () => {
+    const { client, session, lost } = setup((call) => json(call.path === REFRESH ? 400 : 401, {}));
+    const second = vi.fn();
+    const removed = vi.fn();
+    client.onSessionLost(second);
+    const unsubscribe = client.onSessionLost(removed);
+    unsubscribe();
+    await session.save(asha);
+
+    await failure(client.request("GET", "/x"));
+
+    expect(lost).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(removed).not.toHaveBeenCalled();
+  });
+
+  it("aNewUsersRequestDoesNotWaitForThePreviousUsersRefresh", async () => {
+    const started = deferred<void>();
+    const { client, session, calls } = setup((call) => {
+      if (call.path === "/api/v1/auth/pin-login") return json(200, authResponse(9, 8));
+      if (call.path !== REFRESH) {
+        return call.headers.get("Authorization") === "Bearer a10"
+          ? json(200, { ok: true })
+          : json(401, {});
+      }
+      if ((call.body as { refreshToken: string }).refreshToken === "r9") {
+        return json(200, authResponse(10, 8));
+      }
+      started.resolve();
+      return hang();
+    });
+    await session.save(asha);
+    void client.request("GET", "/x").catch(() => {});
+    await started.promise;
+    await client.pinLogin("9000000001", "1234");
+
+    expect(await client.request("GET", "/y")).toEqual({ ok: true });
+    expect(calls.filter((c) => c.path === REFRESH)).toHaveLength(2);
+  });
+
   it("requestFromPreviousUserIsNotReplayedAfterUserSwitch", async () => {
     const reply = deferred<Response>();
     const started = deferred<void>();
@@ -386,6 +431,7 @@ describe("login and logout", () => {
     setAccessToken("a1");
 
     await client.logout();
+    await settle();
 
     expect(calls.map((c) => c.path)).toEqual([LOGOUT]);
     expect(calls[0].method).toBe("POST");
@@ -413,6 +459,7 @@ describe("login and logout", () => {
     const loggedOut = client.logout();
     reply.resolve(json(200, authResponse(2)));
     await Promise.all([pending, loggedOut]);
+    await settle();
 
     expect(calls.find((c) => c.path === LOGOUT)?.body).toEqual({ refreshToken: "r2" });
     expect(await session.load()).toBeNull();
@@ -426,6 +473,7 @@ describe("login and logout", () => {
     await session.save(asha);
 
     await client.logout();
+    await settle();
 
     expect(calls.map((c) => c.path)).toEqual([REFRESH, LOGOUT]);
     expect(calls[0].body).toEqual({ refreshToken: "r1" });
@@ -445,11 +493,137 @@ describe("login and logout", () => {
     await session.save(asha);
 
     await client.logout();
+    await settle();
 
     expect(calls.map((c) => c.path)).toEqual([REFRESH]);
     expect(await session.load()).toBeNull();
     expect(getAccessToken()).toBeNull();
   });
+
+  it.each(["after a restart", "with a refresh already running"])(
+    "logoutPendingThenOtherLoginKeepsTheNewSession, %s",
+    async (when) => {
+      const reply = deferred<Response>();
+      const started = deferred<void>();
+      const { client, session, calls, lost } = setup((call) => {
+        if (call.path === REFRESH) {
+          started.resolve();
+          return reply.promise;
+        }
+        if (call.path === "/api/v1/auth/pin-login") return json(200, authResponse(9, 8));
+        return call.path === LOGOUT ? new Response(null, { status: 204 }) : json(401, {});
+      });
+      await session.save(asha);
+      let pending: Promise<unknown> = Promise.resolve();
+      if (when === "with a refresh already running") {
+        setAccessToken("a1");
+        pending = failure(client.request("GET", "/x"));
+        await started.promise;
+      }
+
+      const loggedOut = client.logout();
+      await started.promise;
+      await client.pinLogin("9000000001", "1234");
+      reply.resolve(json(200, authResponse(2)));
+      await Promise.all([pending, loggedOut]);
+      await settle();
+
+      expect(await session.load()).toMatchObject({ userId: 8, refreshToken: "r9" });
+      expect(getAccessToken()).toBe("a9");
+      const revoked = calls.filter((c) => c.path === LOGOUT);
+      expect(revoked.map((c) => [c.body, c.headers.get("Authorization")])).toEqual([
+        [{ refreshToken: "r2" }, "Bearer a2"],
+      ]);
+      expect(lost).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each<[string, string | null]>([
+    ["refresh after a restart", null],
+    ["logout call", "a1"],
+  ])("logoutClearsLocallyEvenIfNetworkHangs: the %s", async (_name, token) => {
+    const { client, session } = setup(hang);
+    await session.save(asha);
+    setAccessToken(token);
+
+    let resolved = false;
+    void client.logout().then(() => (resolved = true));
+    await settle();
+
+    expect(await session.load()).toBeNull();
+    expect(getAccessToken()).toBeNull();
+    expect(resolved).toBe(true);
+  });
+
+  it("logoutClearsLocallyEvenIfNetworkHangs: a refresh already running", async () => {
+    const started = deferred<void>();
+    const { client, session } = setup(() => {
+      started.resolve();
+      return hang();
+    });
+    await session.save(asha);
+    void client.request("GET", "/x").catch(() => {});
+    await started.promise;
+
+    let resolved = false;
+    void client.logout().then(() => (resolved = true));
+    await settle();
+
+    expect(await session.load()).toBeNull();
+    expect(resolved).toBe(true);
+  });
+
+  it.each([0, 1, 2, 3, 4, 5, 6, 8, 10, 14])(
+    "aRefreshAnsweringAsLogoutStartsNeverRestoresTheSession (%i microtasks)",
+    async (ticks) => {
+      const reply = deferred<Response>();
+      const started = deferred<void>();
+      const { client, session } = setup((call) => {
+        if (call.path !== REFRESH) return new Response(null, { status: 204 });
+        started.resolve();
+        return reply.promise;
+      });
+      await session.save(asha);
+      const pending = client.request("GET", "/x").catch(() => {});
+      await started.promise;
+
+      reply.resolve(json(200, authResponse(2)));
+      for (let i = 0; i < ticks; i++) await null;
+      await client.logout();
+      await pending;
+      await settle();
+
+      expect(await session.load()).toBeNull();
+      expect(getAccessToken()).toBeNull();
+    },
+  );
+
+  it.each(["after a restart", "with a refresh already running"])(
+    "deliberateLogoutDoesNotFireSessionLost when the refresh is refused, %s",
+    async (when) => {
+      const reply = deferred<Response>();
+      const started = deferred<void>();
+      const { client, session, lost } = setup((call) => {
+        if (call.path !== REFRESH) return json(401, {});
+        started.resolve();
+        return reply.promise;
+      });
+      await session.save(asha);
+      let pending: Promise<unknown> = Promise.resolve();
+      if (when === "with a refresh already running") {
+        pending = failure(client.request("GET", "/x"));
+        await started.promise;
+      }
+
+      const loggedOut = client.logout();
+      await started.promise;
+      reply.resolve(json(401, {}));
+      await Promise.all([pending, loggedOut]);
+      await settle();
+
+      expect(lost).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("classify", () => {
