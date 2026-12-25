@@ -8,6 +8,10 @@ import { ADMIN, api, assess, seedPilot, submitEvidence } from "./fixtures";
 
 const PHOTO = new URL("./assets/small-1.jpg", import.meta.url);
 
+// page.route misses some requests from a page the service worker controls: in about
+// one run in twenty the app's calls went straight to the server. Off, as in mentor.spec.ts.
+test.use({ serviceWorkers: "block" });
+
 let pilot: Awaited<ReturnType<typeof seedPilot>>;
 
 test.beforeEach(async () => {

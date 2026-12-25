@@ -11,6 +11,10 @@ const LARGE = asset("photo-4000x3000.jpg");
 // Tiny, and each a different colour.
 const SMALL = [1, 2, 3, 4].map((n) => asset(`small-${n}.jpg`));
 
+// page.route misses some requests from a page the service worker controls: in about
+// one run in twenty the app's calls went straight to the server. Off, as in mentor.spec.ts.
+test.use({ serviceWorkers: "block" });
+
 let pilot: Awaited<ReturnType<typeof seedPilot>>;
 
 test.beforeEach(async () => {

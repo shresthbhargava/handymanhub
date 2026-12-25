@@ -5,6 +5,10 @@ import type { MentorSummary, PilotWorker } from "../src/lib/api/types";
 import hi from "../src/i18n/messages/hi.json" with { type: "json" };
 import { ADMIN, api, pinToken, seedPilot } from "./fixtures";
 
+// page.route misses some requests from a page the service worker controls: in about
+// one run in twenty the app's calls went straight to the server. Off, as in mentor.spec.ts.
+test.use({ serviceWorkers: "block" });
+
 let pilot: Awaited<ReturnType<typeof seedPilot>>;
 
 test.beforeEach(async () => {
@@ -221,8 +225,12 @@ test("aLostAnswerDoesNotRenameTheOnboardedWorker", async ({ page }) => {
   await openOnboard(page);
   await page.route("**/api/v1/admin/workers", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
-    await route.fetch();
-    await route.abort();
+    // The server makes the account; whatever happens, the phone never hears so.
+    try {
+      await route.fetch();
+    } finally {
+      await route.abort();
+    }
   });
   await fillWorker(page, worker);
   await agreed(page).check();
