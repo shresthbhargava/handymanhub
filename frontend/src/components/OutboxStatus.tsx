@@ -18,6 +18,8 @@ export function useOutbox(ownerUserId: number) {
   const { outbox } = useServices();
   const [items, setItems] = useState<OutboxItem[]>();
   const [activeId, setActiveId] = useState<string | null>(null);
+  // True while the last attempt to read the outbox failed (e.g. IndexedDB refused).
+  const [unreadable, setUnreadable] = useState(false);
   const pending = items?.some(isUnsent) ?? false;
 
   const drain = useCallback(
@@ -38,8 +40,15 @@ export function useOutbox(ownerUserId: number) {
     const read = () => {
       setActiveId(outbox.activeId);
       outbox.list(ownerUserId).then(
-        (list) => mounted && setItems(list),
-        (e) => console.warn("Could not read the outbox", e),
+        (list) => {
+          if (!mounted) return;
+          setItems(list);
+          setUnreadable(false);
+        },
+        (e) => {
+          console.warn("Could not read the outbox", e);
+          if (mounted) setUnreadable(true);
+        },
       );
     };
     const unsubscribe = outbox.subscribe(read);
@@ -62,7 +71,7 @@ export function useOutbox(ownerUserId: number) {
     };
   }, [pending, drain, wakeAndDrain]);
 
-  return { items, activeId };
+  return { items, activeId, unreadable };
 }
 
 type Props = {

@@ -34,11 +34,13 @@ function Home({ session: { userId, name } }: { session: Session }) {
   const t = useTranslations("home");
   const tCapture = useTranslations("capture");
   const tResults = useTranslations("results");
+  const tOutbox = useTranslations("outbox");
   const { locale } = useLocale();
   const { api } = useServices();
-  const { items, activeId } = useOutbox(userId);
-  // Something newly sent changes what the server has to say.
-  const sent = items?.filter((item) => item.stage === "DONE").length;
+  const { items, activeId, unreadable } = useOutbox(userId);
+  // Something newly sent changes what the server has to say. With no outbox to
+  // read, the card and results are still asked for.
+  const sent = items?.filter((item) => item.stage === "DONE").length ?? (unreadable ? -1 : undefined);
   const card = useSaved<SkillCardDto>(userId, "/api/v1/me/skill-card", sent);
   const work = useSaved<MyEvidenceDto[]>(userId, "/api/v1/me/evidence", sent);
   const [tasks, setTasks] = useState<CatalogueTask[]>([]);
@@ -80,6 +82,11 @@ function Home({ session: { userId, name } }: { session: Session }) {
         <span aria-hidden="true">📷</span> {tCapture("title")}
       </Link>
       {items && <OutboxStatus items={items} activeId={activeId} taskName={taskName} />}
+      {!items && unreadable && (
+        <p role="alert">
+          <span aria-hidden="true">⚠️</span> {tOutbox("readFailed")}
+        </p>
+      )}
       <MyWork work={work} taskName={taskName} />
     </main>
   );

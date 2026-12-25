@@ -260,6 +260,21 @@ test("anOfflineQueueOffersARetry", async ({ page }) => {
   await expect(rows(page)).toHaveCount(1);
 });
 
+// The worker list came, but not which trade the mentor is in: that is no "no tasks".
+test("assistedCaptureWithoutTheMentorsProfileOffersARetry", async ({ page }) => {
+  await logIn(page);
+  await page.route("**/api/v1/me/profile", (route) => route.abort());
+  await page.getByRole("link", { name: hi.mentor.capture }).click();
+
+  await expect(page.getByRole("alert").filter({ hasText: hi.mentor.loadFailed })).toBeVisible();
+  await expect(page.getByText(hi.capture.noTasks)).toHaveCount(0);
+  await expectBigTapTargets(page);
+
+  await page.unroute("**/api/v1/me/profile");
+  await button(page, hi.mentor.retry).click();
+  await expect(page.getByRole("button", { name: pilot.worker.name })).toBeVisible();
+});
+
 /** The first mentor photographs the pilot worker's task, and it is sent. */
 async function assistedCapture(page: Page) {
   await logIn(page);

@@ -92,6 +92,7 @@
     "sending": "Sending now: {count}",
     "failed": "Could not be sent: {count}",
     "allSent": "Nothing is waiting to be sent.",
+    "readFailed": "Could not read the work kept on this phone. Close the app and open it again.",
     "discard": "Delete",
     "discardConfirm": "This work will be deleted from the phone for good. Delete it?",
     "unsentWarning": "Some work has not been sent yet. It stays on this phone and is sent when you log in again. Log out anyway?",
@@ -137,6 +138,7 @@
     "forWorker": "Worker: {name}",
     "noWorkers": "There are no workers yet.",
     "noWorkerList": "Connect to the internet to load the list of workers.",
+    "loadFailed": "Could not load. Check your connection and try again.",
     "problems": {
       "decision": "Choose your decision.",
       "rating": "Choose a rating from 1 to 5.",

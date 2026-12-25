@@ -64,7 +64,8 @@ function Capture({ userId }: { userId: number }) {
       return (
         <>
           <p role="alert">
-            <span aria-hidden="true">📵</span> {workers.data === null ? t("noWorkerList") : tCapture("noTasks")}
+            <span aria-hidden="true">📵</span>{" "}
+            {workers.data === null ? t("noWorkerList") : profile.data === null ? t("loadFailed") : tCapture("noTasks")}
           </p>
           <button type="button" onClick={() => setAttempt((n) => n + 1)}>
             <span aria-hidden="true">🔁</span> {t("retry")}
