@@ -9,6 +9,12 @@ import type { AuthResponse } from "./types";
 
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8081";
 
+const REFRESH_PATH = "/api/v1/auth/refresh";
+// Every caller waits on the one refresh, the outbox included, so a hung one must
+// end. Longer than a request's own deadline: cutting a refresh off early could
+// lose the rotated token.
+const REFRESH_TIMEOUT_MS = 60_000;
+
 export type RequestOptions = {
   /** false for public calls: no Authorization header and no token refresh. */
   auth?: boolean;
@@ -170,7 +176,20 @@ export class ApiClient {
 
   private async login(path: string, credentials: object): Promise<AuthResponse> {
     const response = await this.request<AuthResponse>("POST", path, credentials, { auth: false });
-    await this.keep(response, ++this.era);
+    const token = getAccessToken();
+    const tokenUserId = getAccessTokenUserId();
+    const running = this.refreshing?.era === this.era ? this.refreshing.promise : null;
+    const era = ++this.era;
+    // Someone else signed in on this phone is logged out as logout would: their
+    // saved answers go and their refresh token is revoked. Their unsent work stays.
+    const stored = await this.session.load();
+    if (era === this.era && stored && stored.userId !== response.userId) {
+      await this.session.clear();
+      // As in logout, the token held is theirs unless it is known to be someone else's.
+      const theirs = tokenUserId === null || tokenUserId === stored.userId ? token : null;
+      void this.revoke(stored.refreshToken, theirs, running);
+    }
+    await this.keep(response, era);
     return response;
   }
 
@@ -232,8 +251,16 @@ export class ApiClient {
     return renewed;
   }
 
+  /** Gives up after REFRESH_TIMEOUT_MS, failing like a request with no network. */
   private async exchange(refreshToken: string): Promise<AuthResponse> {
-    return read<AuthResponse>(await this.send("POST", "/api/v1/auth/refresh", { refreshToken }));
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REFRESH_TIMEOUT_MS);
+    try {
+      const response = await this.send("POST", REFRESH_PATH, { refreshToken }, null, undefined, controller.signal);
+      return await read<AuthResponse>(response);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private notifySessionLost(): void {

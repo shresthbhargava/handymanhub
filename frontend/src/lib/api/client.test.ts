@@ -2,6 +2,7 @@
 import "fake-indexeddb/auto";
 import { deleteDB } from "idb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { openDb } from "../db";
 import { getAccessToken, SessionStore, setAccessToken, type Session } from "../session/session";
 import { ApiClient } from "./client";
 import { ApiError, classify } from "./errors";
@@ -530,6 +531,51 @@ describe("login and logout", () => {
     expect(getAccessToken()).toBe("a1");
   });
 
+  // /login/ can be opened while someone is signed in, e.g. on a shared phone.
+  it.each<[string, string | null, string[]]>([
+    ["with their access token held", "a1", [LOGOUT]],
+    ["after a restart", null, [REFRESH, LOGOUT]],
+  ])("loginOverAnotherUsersSessionForgetsAndRevokesThem, %s", async (_name, token, revocation) => {
+    const { client, session, calls, lost } = setup((call) => {
+      if (call.path === "/api/v1/auth/pin-login") return json(200, authResponse(9, 8));
+      if (call.path === REFRESH) return json(200, authResponse(2));
+      return new Response(null, { status: 204 });
+    });
+    await session.save(asha);
+    setAccessToken(token, token ? 7 : null);
+    await session.keepSaved(7, "/api/v1/me/evidence", [{ id: "e1" }]);
+    const unsent = { id: "o1", ownerUserId: 7, stage: "DRAFT_PENDING" };
+    await (await openDb()).put("outbox", unsent as never);
+
+    await client.pinLogin("9000000001", "1234");
+    await settle();
+
+    expect(await session.load()).toMatchObject({ userId: 8, refreshToken: "r9" });
+    expect(getAccessToken()).toBe("a9");
+    expect(await session.loadSaved(7, "/api/v1/me/evidence")).toBeUndefined();
+    // Asha's unsent work stays for her next login.
+    expect(await (await openDb()).get("outbox", "o1")).toEqual(unsent);
+    expect(calls.map((c) => c.path).slice(1)).toEqual(revocation);
+    const revoked = calls.find((c) => c.path === LOGOUT)!;
+    expect(revoked.body).toEqual({ refreshToken: token ? "r1" : "r2" });
+    expect(revoked.headers.get("Authorization")).toBe(token ? "Bearer a1" : "Bearer a2");
+    expect(lost).not.toHaveBeenCalled();
+  });
+
+  it("loginAsTheSameUserKeepsTheirSavedData", async () => {
+    const { client, session, calls } = setup(() => json(200, authResponse(9)));
+    await session.save(asha);
+    setAccessToken("a1", 7);
+    await session.keepSaved(7, "/api/v1/me/evidence", [{ id: "e1" }]);
+
+    await client.pinLogin("9000000000", "1234");
+    await settle();
+
+    expect(await session.loadSaved(7, "/api/v1/me/evidence")).toEqual([{ id: "e1" }]);
+    expect(calls.map((c) => c.path)).toEqual(["/api/v1/auth/pin-login"]);
+    expect(await session.load()).toMatchObject({ userId: 7, refreshToken: "r9" });
+  });
+
   it.each<[string, Handler]>([
     ["succeeds", () => new Response(null, { status: 204 })],
     ["answers 401", () => json(401, {})],
@@ -756,7 +802,7 @@ describe("timeoutMs", () => {
     vi.useRealTimers();
   });
 
-  async function timesOut(client: ApiClient, path: string, opts: object, sent: () => boolean) {
+  async function timesOut(client: ApiClient, path: string, opts: object, sent: () => boolean, timersLeft = 0) {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     let error: unknown;
     const request = client.request("GET", path, undefined, { ...opts, timeoutMs: 30_000 }).catch((e) => (error = e));
@@ -767,7 +813,7 @@ describe("timeoutMs", () => {
     await vi.advanceTimersByTimeAsync(1);
     await request;
     expect(classify(error)).toBe("network");
-    expect(vi.getTimerCount()).toBe(0);
+    expect(vi.getTimerCount()).toBe(timersLeft);
   }
 
   it("aHungRequestTimesOutAsANetworkError", async () => {
@@ -786,9 +832,47 @@ describe("timeoutMs", () => {
     const session = new SessionStore();
     await session.save(asha);
 
-    await timesOut(new ApiClient(BASE, session, fetchImpl), "/x", {}, () => refresh !== undefined);
+    // The refresh's own, longer deadline is still running.
+    await timesOut(new ApiClient(BASE, session, fetchImpl), "/x", {}, () => refresh !== undefined, 1);
 
     // Cutting a refresh off could lose the rotated token and log the worker out.
     expect(refresh!.signal?.aborted).not.toBe(true);
+  });
+
+  // Every caller joins the one refresh, the outbox included: a hung one held them all.
+  it("aHungRefreshGivesUpAfterSixtySecondsAndKeepsTheSession", async () => {
+    const refreshes: RequestInit[] = [];
+    const fetchImpl = ((url: string, init: RequestInit) => {
+      if (url.endsWith(REFRESH)) {
+        refreshes.push(init);
+        return stuck(init);
+      }
+      return Promise.resolve(json(401, {}));
+    }) as typeof fetch;
+    const session = new SessionStore();
+    await session.save(asha);
+    const client = new ApiClient(BASE, session, fetchImpl);
+    const lost = vi.fn();
+    client.onSessionLost(lost);
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let error: unknown;
+    const request = client.request("GET", "/x").catch((e) => (error = e));
+    while (refreshes.length === 0) await new Promise((resolve) => setImmediate(resolve));
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(error).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    await request;
+
+    expect(classify(error)).toBe("network");
+    expect(refreshes[0].signal?.aborted).toBe(true);
+    expect(await session.load()).toEqual(asha);
+    expect(lost).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+
+    // Not joined again: the next request starts a refresh of its own.
+    void client.request("GET", "/x").catch(() => {});
+    while (refreshes.length === 1) await new Promise((resolve) => setImmediate(resolve));
+    expect(refreshes).toHaveLength(2);
   });
 });

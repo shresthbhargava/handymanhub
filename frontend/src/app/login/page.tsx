@@ -2,12 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useState, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { ApiError } from "@/lib/api/errors";
 import type { AuthResponse } from "@/lib/api/types";
 import { normalizePhone, PHONE, PIN } from "@/lib/phone";
-import { ROLE_HOME, useServices } from "@/lib/services";
+import { ROLE_HOME, useServices, useStoredSession } from "@/lib/services";
 
 
 const TABS = [
@@ -29,6 +29,12 @@ export default function LoginPage() {
   const [sending, setSending] = useState(false);
   // False in the exported HTML: nothing may be pressed before the script can answer.
   const ready = useSyncExternalStore(noSubscription, () => true, () => false);
+  // Someone already signed in goes to their own screens; logging in as another
+  // user starts from the header's logout.
+  const signedIn = useStoredSession();
+  useEffect(() => {
+    if (signedIn) router.replace(ROLE_HOME[signedIn.role]);
+  }, [signedIn, router]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
