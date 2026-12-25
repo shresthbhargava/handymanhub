@@ -11,10 +11,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
 import org.springframework.core.Ordered;
 
 import java.io.IOException;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -59,6 +62,14 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private static final Logger log = LoggerFactory.getLogger(RateLimitFilter.class);
     private static final String REFRESH_PATH = "/api/v1/auth/refresh";
+    private static final Set<String> LIMITED_PATHS = Set.of(
+            "/api/v1/auth/login",
+            "/api/v1/auth/pin-login",
+            "/api/v1/auth/register",
+            REFRESH_PATH);
+
+    // Decodes the path, drops ;params and merges repeated slashes, as routing does.
+    private static final UrlPathHelper PATHS = new UrlPathHelper();
 
     // Key = client IP, Value = request bucket for this window
     private final ConcurrentHashMap<String, RateBucket> buckets = new ConcurrentHashMap<>();
@@ -81,7 +92,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
 
-        String path = request.getRequestURI();
+        String path = endpoint(request);
 
         // Only rate limit authentication endpoints — skip everything else
         if (!shouldRateLimit(path)) {
@@ -145,10 +156,18 @@ public class RateLimitFilter extends OncePerRequestFilter {
     // Be specific. /auth/refresh is limited in its own, larger bucket (above),
     // because the frontend calls it automatically every 15 minutes.
     private boolean shouldRateLimit(String path) {
-        return path.equals("/api/v1/auth/login") ||
-               path.equals("/api/v1/auth/pin-login") ||
-               path.equals("/api/v1/auth/register") ||
-               path.equals(REFRESH_PATH);
+        return LIMITED_PATHS.contains(path);
+    }
+
+    // The path as Spring routes it, not as it was written: Tomcat decodes it
+    // first, so the raw /api/v1/auth/%6Cogin reached login without being
+    // counted. Trailing slashes and letter case are dropped too, so that no
+    // spelling that is or might become routed to an endpoint escapes its bucket.
+    static String endpoint(HttpServletRequest request) {
+        String path = PATHS.getPathWithinApplication(request).toLowerCase(Locale.ROOT);
+        int end = path.length();
+        while (end > 1 && path.charAt(end - 1) == '/') end--;
+        return path.substring(0, end);
     }
 
     // ── Extract the real client IP ───────────────────────────────
