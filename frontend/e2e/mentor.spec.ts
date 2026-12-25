@@ -300,6 +300,8 @@ test("assistedCaptureShowsAsAssistedToTheOtherMentor", async ({ page }) => {
 
   // The same phone, handed to the other mentor.
   await button(page, hi.common.logout).click();
+  // Until the logout has landed the first mentor is still signed in, and /login/ sends them home.
+  await expect(page).toHaveURL("/login/");
   await logIn(page, pilot.mentors[1]);
 
   await expect(rows(page)).toHaveCount(1);
