@@ -89,11 +89,8 @@ The build refuses to run without `NEXT_PUBLIC_MEDIA_ORIGIN` when it is a product
 
 **Headers**, from `frontend/vercel.json`:
 
-- `/sw.js`: `Cache-Control: no-cache`.
-- Every path: `Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; form-action 'self'`.
-
-- `/sw.js` must be revalidated on every check, or phones keep an old app version.
-- `frame-ancestors` cannot be set by the `<meta>` Content-Security-Policy the pages already carry; only a header can stop the app being framed. The browser applies both policies, so this header adds to the page's policy and loosens nothing.
+- `/sw.js`: `Cache-Control: no-cache`. The service worker must be revalidated on every check, or phones keep an old app version.
+- Every path: `Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; form-action 'self'`. `frame-ancestors` cannot be set by the `<meta>` Content-Security-Policy the pages already carry; only a header can stop the app being framed. The browser applies both policies, so this header adds to the page's policy and loosens nothing.
 
 **Every file the service worker saves must answer 200, not a redirect.** One failure aborts its install, and the app then does not work offline. Do not turn on Vercel's `trailingSlash` or `cleanUrls` redirects: the pages are saved under `/login/`, `/worker/` and so on.
 
@@ -130,8 +127,17 @@ A deploy that sends the evidence calls to the wrong place must be caught here: t
   - `MEDIA_S3_ENDPOINT`, `MEDIA_S3_BUCKET`, `MEDIA_S3_ACCESS_KEY_ID`, `MEDIA_S3_SECRET_ACCESS_KEY` (see [Photo storage](#photo-storage-cloudflare-r2)).
 - **Rate limits**, per IP address and per 15-minute window (`RATE_LIMIT_WINDOW_MINUTES`, default 15). Phones behind one Wi-Fi, hotspot or carrier NAT share them:
   - Login, PIN login and register share one limit, default 5: `RATE_LIMIT_MAX_REQUESTS` (property `rate-limit.max-requests`). For a pilot site where everyone logs in over one connection, raise it for the session, e.g. `RATE_LIMIT_MAX_REQUESTS=30`, and set it back afterwards. PIN login also locks an account after 5 wrong PINs, whatever this limit is.
-  - Token renewal (`POST /api/v1/auth/refresh`) has its own limit, default 60: `RATE_LIMIT_REFRESH_MAX_REQUESTS` (property `rate-limit.refresh-max-requests`). Each phone in use renews about every 15 minutes, so 60 covers about 60 phones on one IP. Renewals never use up the login limit.
+  - Token renewal (`POST /api/v1/auth/refresh`) has its own limit, default 60: `RATE_LIMIT_REFRESH_MAX_REQUESTS` (property `rate-limit.refresh-max-requests`). The access token is kept only in memory, so a phone renews each time the app is opened or a page is reloaded, and again about every 15 minutes while in use. 60 is therefore 60 renewals per 15 minutes from one IP, not 60 phones: a group of 10 phones on one hotspot that each open the app a few times in 15 minutes can reach it. Raise it for such a session, e.g. `RATE_LIMIT_REFRESH_MAX_REQUESTS=300`. Renewals never use up the login limit.
   - Both variable names were checked against a running jar: with `RATE_LIMIT_MAX_REQUESTS=2` the third PIN login answered 429, and with `RATE_LIMIT_REFRESH_MAX_REQUESTS=3` the fourth renewal did.
+- **After every backend deploy, check that clients are told apart.** The limits are per client IP, which the backend reads through its host's proxy (`server.forward-headers-strategy: native` in the `railway` and `prod` profiles: Tomcat's `RemoteIpValve` takes the client address from `X-Forwarded-For`, but only across proxy hops it trusts). If the host's edge proxy is not trusted, every request seems to come from the proxy, and the whole pilot shares one login bucket of 5. From a laptop on one network (say Wi-Fi), then from another (say tethered to a phone's mobile data):
+
+  ```bash
+  curl -s -o /dev/null -D - -X POST -H 'Content-Type: application/json' \
+    -d '{"phone":"9000000000","pin":"000000"}' https://<backend-host>/api/v1/auth/pin-login |
+    grep -i '^x-ratelimit-remaining'
+  ```
+
+  Run it twice on the first network (`4`, then `3`), then once on the second. The second network must start again at `4`. If it carries on at `2`, both networks look like one client: find the address the backend sees (when it answers 429 it logs `Rate limit exceeded for IP=<address>`), and set `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES` (property `server.tomcat.remoteip.internal-proxies`, a regular expression) to the default private ranges plus that proxy's address range, then redeploy and check again. The default (Spring Boot 3.3.6) trusts `10.x`, `192.168.x`, `169.254.x`, `127.x`, `100.64–127.x`, `172.16–31.x` and the IPv6 loopback. **Never set it to match everything (`.*`)**: the valve would then trust every hop, and a client could choose its own IP by sending `X-Forwarded-For`, escaping the limit. The variable name was checked against a running jar (prod profile): with `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES` set to the `10.x` range only, requests from `127.0.0.1` with different `X-Forwarded-For` values shared one bucket, where by default they had one each. Each check uses one login attempt per run from that network; the phone number need not exist.
 
 ## Rotating secrets
 
