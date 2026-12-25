@@ -73,7 +73,7 @@ on_up_exit() {
 # True once there is nothing left to wait for: healthy, or the process has died.
 backend_settled() {
   ! kill -0 "$1" 2>/dev/null ||
-    curl -fsS --noproxy '*' http://127.0.0.1:8081/actuator/health
+    curl -fsS --max-time 5 --noproxy '*' http://127.0.0.1:8081/actuator/health
 }
 
 up() {

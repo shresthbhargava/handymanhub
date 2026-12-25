@@ -16,6 +16,8 @@ jobs:
   test-h2:
     name: Tests (H2, fast)
     runs-on: ubuntu-latest
+    # About twice the usual run (3-4 min): a hang fails fast instead of holding a runner for 6 h.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -56,6 +58,7 @@ jobs:
   test-mysql:
     name: Tests (MySQL 8.4 + Flyway)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     services:
       mysql:
         image: mysql:8.4
@@ -122,6 +125,7 @@ jobs:
   frontend:
     name: Frontend (lint, types, tests, build)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       NEXT_TELEMETRY_DISABLED: '1'
     defaults:
@@ -145,6 +149,7 @@ jobs:
     name: Frontend end-to-end (Playwright)
     needs: frontend
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     services:
       mysql:
         image: mysql:8.4
