@@ -7,7 +7,7 @@ For the person operating the pilot: the backend, the app in `frontend/` (served 
 - Create the photo bucket, apply the database grant and pass the restore drill (below).
 - Onboard **at least two mentors per trade**, then the workers. A mentor never assesses their own capture, so with one mentor some items get no assessor.
 - Onboard a worker in two calls: `POST /api/v1/workers` (the listing), then `POST /api/v1/admin/workers` (login, consent, supervisor). Write down the `userId` and `workerProfileId` in the reply. The listing's name is publicly readable; its phone number is returned only to an admin. Create pilot listings **without a pincode**, which would be public.
-- Logins are limited to 5 requests per 15 minutes per IP address. Phones behind one Wi-Fi or hotspot share that limit; raise `RATE_LIMIT_MAX_REQUESTS` for a group session.
+- Logins are limited to 5 requests per 15 minutes per IP address. Phones behind one Wi-Fi or hotspot share that limit; raise `RATE_LIMIT_MAX_REQUESTS` for a group session (see [Backend deployment checklist](#backend-deployment-checklist)).
 
 ## Photo storage (Cloudflare R2)
 
@@ -64,19 +64,19 @@ To restore: stop the app; create an empty database; `mysql <db> < backup.sql`; a
 
 ## Frontend on Vercel
 
-The app is a static export: plain files, no Next.js server. Creating the Vercel project is owner work; these are the settings.
+The app is a static export: plain files, no Next.js server. Creating the Vercel project is owner work.
+
+The build settings and headers are committed in [`frontend/vercel.json`](../frontend/vercel.json): Framework Preset Other (`"framework": null`, so Vercel publishes `out/` exactly as the build leaves it), install `npm ci`, build `npm run build`, output `out`, and the headers below. Vercel reads that file from the project's root directory, so set in the dashboard:
 
 | Setting | Value |
 |---|---|
 | Root Directory | `frontend` |
-| Framework Preset | Other, so Vercel publishes `out/` exactly as the build leaves it (see below) |
-| Build Command | `npm run build` |
-| Output Directory | `out` |
-| Install Command | `npm ci` |
 | Node.js version | 22 (what CI uses) |
 | Production Branch | `main` |
 
-`npm run build` is `next build` followed by `node scripts/build-sw.mjs`, which writes the service worker to `out/sw.js`. A bare `next build` gives an app without a service worker, which then cannot open offline. If you keep the Next.js preset, the smoke test below must still show `/sw.js` answering 200.
+Leave the build, output and install fields alone: `vercel.json` overrides them.
+
+`npm run build` is `next build` followed by `node scripts/build-sw.mjs`, which writes the service worker to `out/sw.js`. A bare `next build` gives an app without a service worker, which then cannot open offline.
 
 **Environment variables**, set for **Production and Preview** both. They are read at build time, so a change needs a redeploy:
 
@@ -87,24 +87,10 @@ The app is a static export: plain files, no Next.js server. Creating the Vercel 
 
 The build refuses to run without `NEXT_PUBLIC_MEDIA_ORIGIN` when it is a production build (`VERCEL_ENV=production`) or the API is not on `localhost`. Without it the page's Content-Security-Policy would block every photo upload and preview, and the phones would keep the photos waiting as if offline.
 
-**Headers.** Add `frontend/vercel.json` with:
+**Headers**, from `frontend/vercel.json`:
 
-```json
-{
-  "headers": [
-    {
-      "source": "/sw.js",
-      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
-    },
-    {
-      "source": "/(.*)",
-      "headers": [
-        { "key": "Content-Security-Policy", "value": "frame-ancestors 'none'; base-uri 'self'; form-action 'self'" }
-      ]
-    }
-  ]
-}
-```
+- `/sw.js`: `Cache-Control: no-cache`.
+- Every path: `Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; form-action 'self'`.
 
 - `/sw.js` must be revalidated on every check, or phones keep an old app version.
 - `frame-ancestors` cannot be set by the `<meta>` Content-Security-Policy the pages already carry; only a header can stop the app being framed. The browser applies both policies, so this header adds to the page's policy and loosens nothing.
@@ -142,7 +128,10 @@ A deploy that sends the evidence calls to the wrong place must be caught here: t
   - `AUDIT_PSEUDONYM_KEY`: required; the app does not start without it.
   - `PILOT_EXPORT_KEY`: without it the export screen's downloads answer 503 "not configured"; everything else works.
   - `MEDIA_S3_ENDPOINT`, `MEDIA_S3_BUCKET`, `MEDIA_S3_ACCESS_KEY_ID`, `MEDIA_S3_SECRET_ACCESS_KEY` (see [Photo storage](#photo-storage-cloudflare-r2)).
-- The rate limit (`RATE_LIMIT_MAX_REQUESTS`, 5 per 15 minutes per IP address by default) also counts token renewals (`POST /api/v1/auth/refresh`), which the app makes about every 15 minutes while in use. Phones sharing one Wi-Fi or hotspot share the limit. A refused renewal (429) does not log anyone out, but the call it was for fails and is tried again later; raise the limit for a group session.
+- **Rate limits**, per IP address and per 15-minute window (`RATE_LIMIT_WINDOW_MINUTES`, default 15). Phones behind one Wi-Fi, hotspot or carrier NAT share them:
+  - Login, PIN login and register share one limit, default 5: `RATE_LIMIT_MAX_REQUESTS` (property `rate-limit.max-requests`). For a pilot site where everyone logs in over one connection, raise it for the session, e.g. `RATE_LIMIT_MAX_REQUESTS=30`, and set it back afterwards. PIN login also locks an account after 5 wrong PINs, whatever this limit is.
+  - Token renewal (`POST /api/v1/auth/refresh`) has its own limit, default 60: `RATE_LIMIT_REFRESH_MAX_REQUESTS` (property `rate-limit.refresh-max-requests`). Each phone in use renews about every 15 minutes, so 60 covers about 60 phones on one IP. Renewals never use up the login limit.
+  - Both variable names were checked against a running jar: with `RATE_LIMIT_MAX_REQUESTS=2` the third PIN login answered 429, and with `RATE_LIMIT_REFRESH_MAX_REQUESTS=3` the fourth renewal did.
 
 ## Rotating secrets
 

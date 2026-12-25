@@ -220,7 +220,7 @@ export AUDIT_PSEUDONYM_KEY=choose-a-value-and-keep-it
 ./mvnw test
 ```
 
-400 tests (unit and integration) run against in-memory H2; the 2 that talk to real object storage are skipped unless the `MEDIA_S3_*` variables are set. CI runs the same suite again on MySQL 8.4 with the real Flyway schema. To do that locally against a MySQL on port 3306:
+405 tests (unit and integration) run against in-memory H2; the 2 that talk to real object storage are skipped unless the `MEDIA_S3_*` variables are set. CI runs the same suite again on MySQL 8.4 with the real Flyway schema. To do that locally against a MySQL on port 3306:
 
 ```bash
 SPRING_DATASOURCE_URL='jdbc:mysql://127.0.0.1:3306/hh_test?useSSL=false&allowPublicKeyRetrieval=true' \
@@ -296,7 +296,7 @@ Both are read at build time; see [`frontend/.env.example`](frontend/.env.example
 | `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:8081` | The backend, no trailing slash. |
 | `NEXT_PUBLIC_MEDIA_ORIGIN` | none | The origin of the backend's presigned photo URLs (for R2, `https://<account-id>.r2.cloudflarestorage.com`). It goes into the Content-Security-Policy; the build refuses to run without it for production or a non-local API. |
 
-The backend must list the app's origin in `APP_CORS_ALLOWED_ORIGINS`. Deploying on Vercel, the R2 CORS rule and the post-deploy smoke test: [docs/runbook.md](docs/runbook.md#frontend-on-vercel).
+The backend must list the app's origin in `APP_CORS_ALLOWED_ORIGINS`. Vercel's build settings and headers are in [`frontend/vercel.json`](frontend/vercel.json). Deploying on Vercel, the R2 CORS rule and the post-deploy smoke test: [docs/runbook.md](docs/runbook.md#frontend-on-vercel).
 
 ### JavaScript budget
 

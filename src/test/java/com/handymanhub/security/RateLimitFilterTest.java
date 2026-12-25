@@ -20,6 +20,11 @@ class RateLimitFilterTest {
         filter = new RateLimitFilter();
         ReflectionTestUtils.setField(filter, "maxRequests", 3);
         ReflectionTestUtils.setField(filter, "windowMinutes", 15);
+        ReflectionTestUtils.setField(filter, "refreshMaxRequests", 5);
+    }
+
+    private int refresh(String remoteAddr) throws Exception {
+        return post("/api/v1/auth/refresh", remoteAddr, null);
     }
 
     private int login(String remoteAddr, String forwardedFor) throws Exception {
@@ -60,6 +65,34 @@ class RateLimitFilterTest {
     @Test
     void pinLoginIsRateLimited() throws Exception {
         for (int i = 0; i < 3; i++) assertEquals(200, post("/api/v1/auth/pin-login", "203.0.113.7", null));
+        assertEquals(429, post("/api/v1/auth/pin-login", "203.0.113.7", null));
+    }
+
+    // Phones behind one hotspot or carrier NAT share an IP and each renew their
+    // token every 15 minutes; a refresh token can't be guessed, so it gets more room.
+    @Test
+    void refreshHasItsOwnLimit() throws Exception {
+        for (int i = 0; i < 5; i++) assertEquals(200, refresh("203.0.113.7"));
+        assertEquals(429, refresh("203.0.113.7"));
+    }
+
+    @Test
+    void refreshesDoNotUseTheLoginQuota() throws Exception {
+        for (int i = 0; i < 5; i++) refresh("203.0.113.7");
+        for (int i = 0; i < 3; i++) assertEquals(200, login("203.0.113.7", null));
+        assertEquals(429, login("203.0.113.7", null));
+    }
+
+    @Test
+    void anExhaustedLoginQuotaDoesNotBlockRefresh() throws Exception {
+        for (int i = 0; i < 3; i++) login("203.0.113.7", null);
+        assertEquals(429, login("203.0.113.7", null));
+        assertEquals(200, refresh("203.0.113.7"));
+    }
+
+    @Test
+    void registerSharesTheLoginQuota() throws Exception {
+        for (int i = 0; i < 3; i++) post("/api/v1/auth/register", "203.0.113.7", null);
         assertEquals(429, post("/api/v1/auth/pin-login", "203.0.113.7", null));
     }
 
