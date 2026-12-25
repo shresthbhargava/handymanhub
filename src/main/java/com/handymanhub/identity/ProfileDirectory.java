@@ -42,6 +42,16 @@ public class ProfileDirectory {
         return workerProfiles.findAll().stream().map(ProfileDirectory::toRef).toList();
     }
 
+    /** Workers who have not withdrawn, in no particular order. */
+    public List<WorkerRef> activeWorkers() {
+        return workerProfiles.findAllNotWithdrawn().stream().map(ProfileDirectory::toRef).toList();
+    }
+
+    /** Every mentor, in no particular order. */
+    public List<MentorRef> mentors() {
+        return mentorProfiles.findAll().stream().map(ProfileDirectory::toRef).toList();
+    }
+
     public Optional<MentorRef> mentorByUserId(Long userId) {
         return mentorProfiles.findByUserId(userId).map(ProfileDirectory::toRef);
     }

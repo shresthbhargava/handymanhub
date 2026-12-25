@@ -40,12 +40,14 @@ public class PracticalTestController {
     }
 
     // Optional to Spring so that leaving it out is a 400 and not the generic 500.
-    @Operation(summary = "A worker's practical test results")
+    @Operation(summary = "A worker's practical test results",
+            description = "An assessor gets only the tests they recorded; the admin gets all of them.")
     @GetMapping
-    public List<PracticalTestDto> list(@RequestParam(required = false) Long workerProfileId) {
+    public List<PracticalTestDto> list(@RequestParam(required = false) Long workerProfileId,
+                                       @AuthenticationPrincipal User viewer) {
         if (workerProfileId == null) {
             throw new IllegalArgumentException("workerProfileId is required");
         }
-        return practicalTests.ofWorker(workerProfileId);
+        return practicalTests.ofWorker(viewer, workerProfileId);
     }
 }

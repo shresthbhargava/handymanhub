@@ -74,6 +74,8 @@ public class EvidenceService {
     private static final long MAX_PHOTO_BYTES = 2_097_152;
     private static final Set<String> PHOTO_TYPES = Set.of("image/jpeg", "image/webp");
     private static final Duration UPLOAD_URL_TTL = Duration.ofMinutes(5);
+    private static final Instant EARLIEST_DEVICE_TIME = Instant.EPOCH;
+    private static final Instant LATEST_DEVICE_TIME = Instant.parse("9999-12-31T23:59:59.999999Z");
 
     private final EvidenceRepository evidence;
     private final EvidenceMediaRepository media;
@@ -123,7 +125,7 @@ public class EvidenceService {
                 ? ownWorkerProfileId(actor, request.workerProfileId())
                 : requireWorkerProfileId(request.workerProfileId());
         // Truncated to what the column keeps, so that a retry compares equal.
-        Instant deviceCapturedAt = micros(request.deviceCapturedAt());
+        Instant deviceCapturedAt = micros(storableDeviceTime(request.deviceCapturedAt()));
         Evidence draft = new Evidence(id, workerProfileId, request.taskId(), mode, actor.getId(),
                 deviceCapturedAt, micros(clock.instant()), request.note());
 
@@ -383,6 +385,10 @@ public class EvidenceService {
     }
 
     private PutResult repeatOf(Evidence existing, Evidence request) {
+        // Before comparing: withdrawal clears fields, so a true retry would no longer match.
+        if (existing.getStatus() == EvidenceStatus.WITHDRAWN) {
+            throw new ConflictException("Evidence was withdrawn");
+        }
         boolean identical = existing.getCapturedByUserId().equals(request.getCapturedByUserId())
                 && existing.getWorkerProfileId().equals(request.getWorkerProfileId())
                 && existing.getTaskId().equals(request.getTaskId())
@@ -433,6 +439,14 @@ public class EvidenceService {
                 || profiles.workerByUserId(actor.getId())
                         .filter(worker -> worker.workerProfileId().equals(found.getWorkerProfileId()))
                         .isPresent();
+    }
+
+    // A phone with a wrong clock must not lose its evidence over a time that is
+    // only shown, never relied on. Null is also what every retry gets.
+    private static Instant storableDeviceTime(Instant instant) {
+        boolean storable = instant != null
+                && !instant.isBefore(EARLIEST_DEVICE_TIME) && !instant.isAfter(LATEST_DEVICE_TIME);
+        return storable ? instant : null;
     }
 
     private static Instant micros(Instant instant) {

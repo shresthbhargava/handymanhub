@@ -108,8 +108,13 @@ public class CatalogueAdminService {
         }
         int oldDifficulty = task.getDifficulty();
         boolean oldSafetyCritical = task.getSafetyCritical();
-        boolean rubricChanged = !Objects.equals(task.getRubricJson(), request.rubricJson());
+        String oldRubric = task.getRubricJson();
         apply(request, task);
+        // A client that does not send the rubric must not wipe it; "[]" clears it.
+        if (request.rubricJson() == null) {
+            task.setRubricJson(oldRubric);
+        }
+        boolean rubricChanged = !Objects.equals(oldRubric, task.getRubricJson());
         auditService.record(actor, "TASK_UPDATED", "task", String.valueOf(taskId),
                 Map.of("oldDifficulty", oldDifficulty,
                         "newDifficulty", task.getDifficulty(),
@@ -169,7 +174,7 @@ public class CatalogueAdminService {
 
     private static TaskResponseDto toDto(Task k) {
         return new TaskResponseDto(k.getId(), k.getCode(), k.getNameEn(), k.getNameHi(),
-                k.getDifficulty(), k.getSafetyCritical(), k.getNosCode());
+                k.getDifficulty(), k.getSafetyCritical(), k.getNosCode(), k.getRubricJson());
     }
 
     private static ConflictException tradeCodeTaken() {

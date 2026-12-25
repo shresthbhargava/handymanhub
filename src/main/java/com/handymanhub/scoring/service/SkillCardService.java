@@ -54,7 +54,7 @@ public class SkillCardService {
     }
 
     private SkillCardDto toDto(List<TradeCompetency> trades, boolean withTerms) {
-        return new SkillCardDto(VciCalculator.FORMULA_VERSION, trades.stream()
+        return new SkillCardDto(VciCalculator.FORMULA_VERSION, true, trades.stream()
                 .map(t -> new SkillCardDto.Trade(t.tradeCode(), t.nameEn(), t.nameHi(), t.level().level(),
                         t.level().tradeScore(), t.level().safetyCapped(), t.evidenceCount(),
                         t.tasks().stream().map(score -> toDto(score, withTerms)).toList()))

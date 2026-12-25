@@ -1,6 +1,7 @@
 package com.handymanhub.marketplace.service;
 
 import com.handymanhub.marketplace.dto.response.WorkerResponseDto;
+import com.handymanhub.shared.ConflictException;
 import com.handymanhub.shared.ResourceNotFoundException;
 import com.handymanhub.marketplace.model.Contractor;
 import com.handymanhub.marketplace.model.Worker;
@@ -8,6 +9,7 @@ import com.handymanhub.marketplace.repository.ContractorRepository;
 import com.handymanhub.marketplace.repository.WorkerRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -45,7 +47,7 @@ public class WorkerService {
         log.info("Creating worker phone={}", phone);
 
         if (workerRepository.existsByPhone(phone)) {
-            throw new IllegalArgumentException("Phone already registered: " + phone);
+            throw phoneTaken(phone);
         }
 
         Contractor contractor = null;
@@ -63,7 +65,7 @@ public class WorkerService {
                 .contractor(contractor)
                 .build();
 
-        Worker saved = workerRepository.save(worker);
+        Worker saved = savePhoneChecked(worker);
         log.info("Worker created id={} contractorId={}", saved.getId(), contractorId);
         return saved;
     }
@@ -74,6 +76,10 @@ public class WorkerService {
         log.info("Updating worker id={}", id);
         Worker worker = workerRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Worker", id));
+        // Before the setters: a query run after them would flush the clash first.
+        if (workerRepository.existsByPhoneAndIdNot(phone, id)) {
+            throw phoneTaken(phone);
+        }
 
         worker.setName(name);
         worker.setPhone(phone);
@@ -88,7 +94,7 @@ public class WorkerService {
             worker.setContractor(null);
         }
 
-        return workerRepository.save(worker);
+        return savePhoneChecked(worker);
     }
 
     @Transactional
@@ -109,6 +115,20 @@ public class WorkerService {
                 .orElseThrow(() -> new ResourceNotFoundException("Worker", id));
         workerRepository.delete(worker);
         log.info("Worker id={} deleted", id);
+    }
+
+    // Another request can take the phone between the check and the write. The
+    // request is validated, so the unique phone is what can fail here.
+    private Worker savePhoneChecked(Worker worker) {
+        try {
+            return workerRepository.saveAndFlush(worker);
+        } catch (DataIntegrityViolationException e) {
+            throw phoneTaken(worker.getPhone());
+        }
+    }
+
+    private static ConflictException phoneTaken(String phone) {
+        return new ConflictException("Phone already registered: " + phone);
     }
 
     // ─── Paginated queries ─────────────────────────────────────

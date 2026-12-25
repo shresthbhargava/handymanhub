@@ -13,6 +13,9 @@ public interface PracticalTestRepository extends JpaRepository<PracticalTest, Lo
 
     List<PracticalTest> findByWorkerProfileIdOrderByConductedAtAscIdAsc(Long workerProfileId);
 
+    List<PracticalTest> findByWorkerProfileIdAndAssessorUserIdOrderByConductedAtAscIdAsc(
+            Long workerProfileId, Long assessorUserId);
+
     /** Oldest first, so that the last row seen for a (worker, task) is its latest result. */
     List<PracticalTest> findByWorkerProfileIdInOrderByConductedAtAscIdAsc(Collection<Long> workerProfileIds);
 

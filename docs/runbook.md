@@ -1,21 +1,22 @@
 # HunarSetu pilot runbook
 
-For the person operating the pilot backend. All settings are environment variables; a change takes effect on restart. Admin calls need an admin access token (`POST /api/v1/auth/login`). Generate every secret with `openssl rand -hex 32`, and keep a copy in a password manager, away from the database backups.
+For the person operating the pilot: the backend, the app in `frontend/` (served by Vercel) and the photo bucket. Backend settings are environment variables; a change takes effect on restart. Admin calls need an admin access token (`POST /api/v1/auth/login`). Generate every secret with `openssl rand -hex 32`, and keep a copy in a password manager, away from the database backups.
 
 ## Before the dry run
 
 - Create the photo bucket, apply the database grant and pass the restore drill (below).
 - Onboard **at least two mentors per trade**, then the workers. A mentor never assesses their own capture, so with one mentor some items get no assessor.
 - Onboard a worker in two calls: `POST /api/v1/workers` (the listing), then `POST /api/v1/admin/workers` (login, consent, supervisor). Write down the `userId` and `workerProfileId` in the reply. The listing's name is publicly readable; its phone number is returned only to an admin. Create pilot listings **without a pincode**, which would be public.
-- Logins are limited to 5 requests per 15 minutes per IP address. Phones behind one Wi-Fi or hotspot share that limit; raise `RATE_LIMIT_MAX_REQUESTS` for a group session.
+- Logins are limited to 5 requests per 15 minutes per IP address. Phones behind one Wi-Fi or hotspot share that limit; raise `RATE_LIMIT_MAX_REQUESTS` for a group session (see [Backend deployment checklist](#backend-deployment-checklist)).
 
 ## Photo storage (Cloudflare R2)
 
 1. Create a **private** bucket (no public access).
-2. Add a CORS policy so the PWA can upload, using its exact origin:
-   `[{"AllowedOrigins":["https://<pwa-origin>"],"AllowedMethods":["PUT"],"AllowedHeaders":["content-type"],"MaxAgeSeconds":3600}]`
+2. Add a CORS policy so the app can upload and show photos. `AllowedOrigins` is the Vercel production URL (add any other app origin you use, such as a Preview URL), exact, with no trailing slash:
+   `[{"AllowedOrigins":["https://<vercel-production-url>"],"AllowedMethods":["PUT","GET"],"AllowedHeaders":["content-type"],"MaxAgeSeconds":3600}]`
 3. Create an R2 API token with *Object Read & Write* on this bucket only.
 4. Set `MEDIA_S3_ENDPOINT` (`https://<account-id>.r2.cloudflarestorage.com`), `MEDIA_S3_BUCKET`, `MEDIA_S3_ACCESS_KEY_ID`, `MEDIA_S3_SECRET_ACCESS_KEY`, and run the `railway` profile (or set `MEDIA_STORE=s3`).
+5. Set the app's `NEXT_PUBLIC_MEDIA_ORIGIN` to the origin of `MEDIA_S3_ENDPOINT` (see [Frontend on Vercel](#frontend-on-vercel)). The backend signs **path-style** URLs (`https://<account-id>.r2.cloudflarestorage.com/<bucket>/evidence/...`), not bucket-subdomain ones, so the origin has no bucket name in it.
 
 **Leftover uploads.** An upload URL lives 5 minutes and can be used again after the photo was submitted, recreating the original `evidence/{e}/{m}` (which may still carry GPS data). **Do not add a lifecycle expiry rule on `evidence/`**: rules match by prefix, and the verified photos (`evidence/{e}/{m}/verified`) share it, so they would be deleted too. Instead, weekly, list the originals that sit beside a verified copy:
 
@@ -54,6 +55,90 @@ To restore: stop the app; create an empty database; `mysql <db> < backup.sql`; a
 
 **Restore drill, before onboarding:** restore the latest backup into a scratch database, start an app against it with `MEDIA_STORE=memory` (so it cannot touch real photos), log in as admin, compare `SELECT COUNT(*)` for `users`, `evidence`, `assessments` and `audit_events` with the source, then drop the scratch database. Note the date and how long it took.
 
+## Access and browser settings
+
+| Variable | Default | What it does |
+|---|---|---|
+| `APP_CORS_ALLOWED_ORIGINS` | `http://localhost:3000` | Web origins that may call the API from a browser, comma-separated and exact (scheme, host and port; no path, no wildcards). Set it to the Vercel production URL, `APP_CORS_ALLOWED_ORIGINS=https://<vercel-production-url>`, or the browser refuses every call. Add a Preview URL after a comma if you use one against this backend. To use Swagger UI's "Try it out" behind a TLS proxy, add the API's own origin too. |
+| `JWT_EXPIRATION` | `900000` | Access token lifetime in milliseconds (15 minutes). A value already set on the host overrides the default, so remove an old `86400000`. |
+
+## Frontend on Vercel
+
+The app is a static export: plain files, no Next.js server. Creating the Vercel project is owner work.
+
+The build settings and headers are committed in [`frontend/vercel.json`](../frontend/vercel.json): Framework Preset Other (`"framework": null`, so Vercel publishes `out/` exactly as the build leaves it), install `npm ci`, build `npm run build`, output `out`, and the headers below. Vercel reads that file from the project's root directory, so set in the dashboard:
+
+| Setting | Value |
+|---|---|
+| Root Directory | `frontend` |
+| Node.js version | 22 (what CI uses) |
+| Production Branch | `main` |
+
+Leave the build, output and install fields alone: `vercel.json` overrides them.
+
+`npm run build` is `next build` followed by `node scripts/build-sw.mjs`, which writes the service worker to `out/sw.js`. A bare `next build` gives an app without a service worker, which then cannot open offline.
+
+**Environment variables**, set for **Production and Preview** both. They are read at build time, so a change needs a redeploy:
+
+| Variable | Value |
+|---|---|
+| `NEXT_PUBLIC_API_BASE_URL` | The backend's URL, e.g. `https://<backend-host>`, with no trailing slash. |
+| `NEXT_PUBLIC_MEDIA_ORIGIN` | The origin of the presigned photo URLs: the origin of `MEDIA_S3_ENDPOINT`, `https://<account-id>.r2.cloudflarestorage.com`. The backend signs path-style URLs, so the bucket name is not in the host. |
+
+The build refuses to run without `NEXT_PUBLIC_MEDIA_ORIGIN` when it is a production build (`VERCEL_ENV=production`) or the API is not on `localhost`. Without it the page's Content-Security-Policy would block every photo upload and preview, and the phones would keep the photos waiting as if offline.
+
+**Headers**, from `frontend/vercel.json`:
+
+- `/sw.js`: `Cache-Control: no-cache`. The service worker must be revalidated on every check, or phones keep an old app version.
+- Every path: `Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; form-action 'self'`. `frame-ancestors` cannot be set by the `<meta>` Content-Security-Policy the pages already carry; only a header can stop the app being framed. The browser applies both policies, so this header adds to the page's policy and loosens nothing.
+
+**Every file the service worker saves must answer 200, not a redirect.** One failure aborts its install, and the app then does not work offline. Do not turn on Vercel's `trailingSlash` or `cleanUrls` redirects: the pages are saved under `/login/`, `/worker/` and so on.
+
+**Preview deployments.** A Preview URL can only talk to the backend and the bucket if its exact origin is in `APP_CORS_ALLOWED_ORIGINS` and in the R2 CORS rule. Each preview deployment has its own URL; use the branch's stable preview URL if you want previews against the pilot backend, or leave previews unconnected.
+
+**Smoke test after every production deploy:**
+
+1. Log in on a phone as a test worker (not a pilot participant).
+2. Capture one task with one photo. "Sending" (भेजने की स्थिति) must reach "Nothing is waiting to be sent" (भेजने के लिए कुछ बाकी नहीं है।).
+3. On the server the item is `SUBMITTED` (`SELECT id, status FROM evidence WHERE worker_profile_id = <id> ORDER BY server_received_at DESC LIMIT 1;`), and the supervising mentor's queue shows it with its photo.
+4. `/sw.js` answers 200 with `Cache-Control: no-cache`, and every saved file answers 200. This prints any that do not:
+
+```bash
+APP=https://<vercel-production-url>
+curl -sSI "$APP/sw.js" | grep -i -e '^HTTP' -e '^cache-control'
+curl -fsS "$APP/sw.js" | sed -n 's/^self\.__PRECACHE = \(.*\);$/\1/p' |
+  python3 -c 'import json, sys; print("\n".join(e["url"] for e in json.load(sys.stdin)))' |
+  while read -r url; do
+    code=$(curl -s -o /dev/null -w '%{http_code}' "$APP$url")
+    [ "$code" = 200 ] || echo "$code $url"
+  done
+```
+
+A deploy that sends the evidence calls to the wrong place must be caught here: the phone treats a 404 or 405 from those endpoints as a permanent refusal and marks the item failed, and a failed item can only be deleted.
+
+## Backend deployment checklist
+
+- `APP_CORS_ALLOWED_ORIGINS=https://<vercel-production-url>` (comma-separated if a Preview URL is used too). See [Access and browser settings](#access-and-browser-settings).
+- **Remove any `JWT_EXPIRATION` left on the host.** It overrides the 15-minute access token the app is built for.
+- Secrets, each generated with `openssl rand -hex 32` and kept in a password manager:
+  - `JWT_SECRET`: rotate it if it was ever shared or used by an older deployment (see [Rotating secrets](#rotating-secrets)).
+  - `AUDIT_PSEUDONYM_KEY`: required; the app does not start without it.
+  - `PILOT_EXPORT_KEY`: without it the export screen's downloads answer 503 "not configured"; everything else works.
+  - `MEDIA_S3_ENDPOINT`, `MEDIA_S3_BUCKET`, `MEDIA_S3_ACCESS_KEY_ID`, `MEDIA_S3_SECRET_ACCESS_KEY` (see [Photo storage](#photo-storage-cloudflare-r2)).
+- **Rate limits**, per IP address and per 15-minute window (`RATE_LIMIT_WINDOW_MINUTES`, default 15). Phones behind one Wi-Fi, hotspot or carrier NAT share them:
+  - Login, PIN login and register share one limit, default 5: `RATE_LIMIT_MAX_REQUESTS` (property `rate-limit.max-requests`). For a pilot site where everyone logs in over one connection, raise it for the session, e.g. `RATE_LIMIT_MAX_REQUESTS=30`, and set it back afterwards. PIN login also locks an account after 5 wrong PINs, whatever this limit is.
+  - Token renewal (`POST /api/v1/auth/refresh`) has its own limit, default 60: `RATE_LIMIT_REFRESH_MAX_REQUESTS` (property `rate-limit.refresh-max-requests`). The access token is kept only in memory, so a phone renews each time the app is opened or a page is reloaded, and again about every 15 minutes while in use. 60 is therefore 60 renewals per 15 minutes from one IP, not 60 phones: a group of 10 phones on one hotspot that each open the app a few times in 15 minutes can reach it. Raise it for such a session, e.g. `RATE_LIMIT_REFRESH_MAX_REQUESTS=300`. Renewals never use up the login limit.
+  - Both variable names were checked against a running jar: with `RATE_LIMIT_MAX_REQUESTS=2` the third PIN login answered 429, and with `RATE_LIMIT_REFRESH_MAX_REQUESTS=3` the fourth renewal did.
+- **After every backend deploy, check that clients are told apart.** The limits are per client IP, which the backend reads through its host's proxy (`server.forward-headers-strategy: native` in the `railway` and `prod` profiles: Tomcat's `RemoteIpValve` takes the client address from `X-Forwarded-For`, but only across proxy hops it trusts). If the host's edge proxy is not trusted, every request seems to come from the proxy, and the whole pilot shares one login bucket of 5. From a laptop on one network (say Wi-Fi), then from another (say tethered to a phone's mobile data):
+
+  ```bash
+  curl -s -o /dev/null -D - -X POST -H 'Content-Type: application/json' \
+    -d '{"phone":"9000000000","pin":"000000"}' https://<backend-host>/api/v1/auth/pin-login |
+    grep -i '^x-ratelimit-remaining'
+  ```
+
+  Run it twice on the first network (`4`, then `3`), then once on the second. The second network must start again at `4`. If it carries on at `2`, both networks look like one client: find the address the backend sees (when it answers 429 it logs `Rate limit exceeded for IP=<address>`), and set `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES` (property `server.tomcat.remoteip.internal-proxies`, a regular expression) to the default private ranges plus that proxy's address range, then redeploy and check again. The default (Spring Boot 3.3.6) trusts `10.x`, `192.168.x`, `169.254.x`, `127.x`, `100.64–127.x`, `172.16–31.x` and the IPv6 loopback. **Never set it to match everything (`.*`)**: the valve would then trust every hop, and a client could choose its own IP by sending `X-Forwarded-For`, escaping the limit. The variable name was checked against a running jar (prod profile): with `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES` set to the `10.x` range only, requests from `127.0.0.1` with different `X-Forwarded-For` values shared one bucket, where by default they had one each. Each check uses one login attempt per run from that network; the phone number need not exist.
+
 ## Rotating secrets
 
 | Secret | Effect |
@@ -67,7 +152,17 @@ To restore: stop the app; create an empty database; `mysql <db> < backup.sql`; a
 
 `POST /api/v1/admin/users/{userId}/pin` with `{"pin":"<6 digits>"}`. It sets the PIN, clears a lockout (5 wrong PINs lock for 15 minutes) and revokes the user's refresh tokens. To find a `userId`: `SELECT id, role FROM users WHERE phone = '<phone>';`.
 
-An access token already on the lost phone **keeps working until it expires** (`JWT_EXPIRATION`, 24 hours by default). Reset the PIN at once, then treat the account as exposed for that long. The only way to cut it off sooner is to rotate `JWT_SECRET`, which affects everyone. Never reset the PIN of a withdrawn account.
+In the app: **Workers** (कामगार) on the admin screen, the worker's row, **Reset PIN** (पिन बदलें). The new PIN is not shown again after saving; give it to the worker in person.
+
+An access token already on the lost phone **keeps working until it expires** (`JWT_EXPIRATION`, 15 minutes by default). Reset the PIN at once, then treat the account as exposed for that long. The only way to cut it off sooner is to rotate `JWT_SECRET`, which affects everyone. Never reset the PIN of a withdrawn account.
+
+**What is on the phone, and clearing it.** The app keeps its data in the browser's IndexedDB database `hunarsetu`:
+
+- **Logout** deletes the session (`current`, which holds the refresh token) and every answer saved for offline use (keys starting `saved:`: a worker's skill card and work list, and on a mentor's phone the pilot worker list kept for assisted capture). When online it also revokes the refresh token on the server. The public task list (key `tasks`) stays.
+- **Unsent work stays.** Items still in the outbox, and their photos, are **not** deleted by logout. They stay on that phone until the same person logs in there again (they are then sent) or a failed item is deleted with **Delete** (हटाएँ). Logout warns about this when items are waiting. Another person logging in on the same phone never sends them.
+- After a PIN reset, the lost phone's refresh token is refused the next time the app goes online and tries to renew its token; the app then deletes the session and saved answers as at logout. Its unsent items and photos stay on it. Nothing can delete them remotely.
+
+So for a lost phone: reset the PIN, tell the worker that anything not yet sent from that phone is lost to the study, and ask them to capture those tasks again on the new phone. If the phone is found, the worker can log in on it once to send what is waiting, or clear the browser's site data for the app (Chrome: Settings → Site settings → All sites → the app → Delete data) to remove everything, sent or not.
 
 ## Consent withdrawal
 
@@ -75,14 +170,79 @@ An access token already on the lost phone **keeps working until it expires** (`J
 2. `POST /api/v1/admin/workers/{workerProfileId}/consent-withdrawal` (204). To find the id: `SELECT wp.id FROM worker_profiles wp JOIN users u ON u.id = wp.user_id WHERE u.phone = '<phone>';` (do this first; the phone is erased).
 3. It removes their name, phone and PIN, hides their listing, revokes refresh tokens, withdraws their evidence and deletes its photos, cancels open assignments, and blanks assessment comments, rubric scores, practical-test notes and review comments. District, decisions, ratings and test scores remain, without a name.
 4. A **500 or 503 is safe to retry**: repeat the same call until it answers 204. Some photos may already be gone.
-5. Their access token works until it expires (as above), but new evidence is refused.
+5. Their access token is refused at once.
 6. After 10 minutes, repeat the call once more: it deletes any photo uploaded through a still-live upload URL.
 7. Add it to the withdrawal list kept for restores. Older backups and downloaded CSV exports still hold their data.
 
 ## Assessment backlog
 
-Check `GET /api/v1/admin/assessment-backlog` daily. To name a mentor: `SELECT u.name, u.phone FROM mentor_profiles m JOIN users u ON u.id = m.user_id WHERE m.id = <mentorProfileId>;`.
+Check it daily: the admin home screen shows it (Assessment backlog, बाकी पड़े आकलन), or `GET /api/v1/admin/assessment-backlog`. To name a mentor: `SELECT u.name, u.phone FROM mentor_profiles m JOIN users u ON u.id = m.user_id WHERE m.id = <mentorProfileId>;`.
 
 - **`open` with `overdue: true`** (due 72 hours after submission): contact that mentor. There is no automatic reminder or reassignment; they can still assess it late.
-- **`unassigned`**: the trade had no eligible mentor. It is **not** assigned later. Onboard a second mentor of that trade, then ask for the task to be captured again as a new item. The old one stays in this list and never counts.
+- **`unassigned`** (No mentor assigned): see [Unassigned evidence](#unassigned-evidence).
 - **`singleRater`**: items with one assessor. Normal for most items; if it happens to every item of a trade, that trade needs another mentor.
+
+## Unassigned evidence
+
+An item is unassigned when its trade had no eligible mentor at the moment it was submitted: no mentor of that trade, or only the mentor who captured it. The admin home screen lists these under **No mentor assigned** (कोई मेंटर तय नहीं), highlighted, with a link to this section.
+
+- It is **not** assigned later, and it never counts towards a score.
+- Onboard a mentor of that trade (two, so that items get a second rater), then ask the worker or mentor to capture the task again as a new item.
+- The old item stays in the list. Note its id and the date you dealt with it, so the next check does not repeat the work.
+
+The app's link opens this file on GitHub. If the repository is private, a coordinator without read access gets a 404: give them read access, or a copy of this runbook.
+
+## Onboarding in the app
+
+**Add a person** (नया खाता बनाएँ) on the admin screen has tabs for a mentor, an assessor and a worker. A worker takes two calls, made one after the other by the app: the public listing (`POST /api/v1/workers`), then the account with consent and supervisor (`POST /api/v1/admin/workers`).
+
+- **Step two fails** (for example, the phone number already has an account): the screen says why and remembers the listing it made, in this browser tab. Correct the form and submit again; the same listing is reused. To add a different person instead, press **New worker** (नया कामगार) first.
+- **The answer to the first call is lost** (the connection drops while the listing is being made): the listing may exist although the screen does not know it. Submitting again with the same number is refused with "A worker listing already uses this number". Find the stray listing (`GET /api/v1/workers?size=2000&sort=id,desc` as admin; the newest are first and only an admin sees the phone), delete it (`DELETE /api/v1/workers/{id}`, 204) or correct it (`PUT /api/v1/workers/{id}`), then submit again.
+- **Never retry with a different phone number to get past that refusal.** That makes a second public listing with the person's name on it.
+- **An abandoned form leaves an orphan listing**: a public name with no account behind it. Tidy these up weekly. A listing with no pilot account:
+  `SELECT w.id, w.name, w.phone FROM workers w LEFT JOIN worker_profiles wp ON wp.worker_id = w.id WHERE wp.id IS NULL ORDER BY w.id DESC;`
+  This also lists the marketplace's own sample and customer-facing workers; delete only rows you recognise as unfinished pilot onboardings.
+- **Consent text.** The consent shown on this screen, in Hindi and English, currently starts with a line saying `DRAFT — wording to be approved by the owner and the ethics committee`. The ethics-approved text must replace it before the pilot (owner work): new files `src/main/resources/consent/<version>.hi.md` and `.en.md`, and `consent.current-version` in `src/main/resources/application.yml` set to that version, in a release. Do not edit `consent-v1` in place: consents already recorded refer to it.
+
+## The offline outbox (for coordinators)
+
+Work captured on a phone (by a worker, or by a mentor for a worker) is first saved on that phone, then sent. The worker's and mentor's home screens show **Sending** (भेजने की स्थिति):
+
+| Shown | Meaning |
+|---|---|
+| Waiting to be sent: N (भेजना बाकी) | Saved on the phone, not yet on the server. Normal with no signal. |
+| Sending now: N (अभी भेज रहे हैं) | Being sent at this moment. |
+| Could not be sent: N (नहीं भेजे जा सके) | The server refused it for good (for example, the work was withdrawn, or a photo went missing from the phone). |
+| Nothing is waiting to be sent. (भेजने के लिए कुछ बाकी नहीं है।) | Everything captured on this phone, by this person, has reached the server. |
+
+- Sending happens only while the app is open: when it opens, when the network comes back, and every 30 seconds while something is waiting. Work left on a phone with the app closed waits until it is next opened. After server errors the gap grows, up to 5 minutes.
+- A failed item can only be **deleted** (हटाएँ). The refusal cannot be fixed on the phone, so capture the task again as a new item.
+- Each person's items are sent only while that person is logged in on that phone (see [Reset a PIN, or a lost phone](#reset-a-pin-or-a-lost-phone)).
+- Only submitted items reach the backlog. The server never learns that an item failed on a phone, so failures appear in no report: coordinators learn of them from the worker.
+
+## When a worker reports "stuck sending"
+
+"Waiting to be sent" or "Sending now" that does not clear while the phone has signal:
+
+1. **Check the backend for the item.** The phone does not show the item's id (it is the evidence id), so list the worker's latest items:
+   ```sql
+   SELECT e.id, e.status, e.server_received_at, e.submitted_at,
+          (SELECT COUNT(*) FROM evidence_media m WHERE m.evidence_id = e.id) AS photos
+   FROM evidence e JOIN worker_profiles wp ON wp.id = e.worker_profile_id JOIN users u ON u.id = wp.user_id
+   WHERE u.phone = '<phone>' ORDER BY e.server_received_at DESC LIMIT 10;
+   ```
+   - **No row for that task**: the phone has not reached the server. Ask the worker to open the app with signal and wait a minute. If it still does not clear, check the backend is up and its log for refused calls, and that `APP_CORS_ALLOWED_ORIGINS` and the R2 CORS rule hold the app's exact origin.
+   - **`DRAFT`**: the item arrived but its photos or the final submit did not. Same as above; it carries on from where it stopped, and nothing is duplicated.
+   - **`SUBMITTED`**: the server has it; the phone will show it sent once it next reaches the server.
+2. **Then check the backlog** for that id: it should be under Waiting for assessment (आकलन का इंतज़ार), with its mentors, or under [Unassigned evidence](#unassigned-evidence).
+
+## Owner work before the pilot
+
+These need the owner, not code:
+
+- Create the Vercel project ([Frontend on Vercel](#frontend-on-vercel)) and add the R2 CORS rule ([Photo storage](#photo-storage-cloudflare-r2)).
+- The ethics committee's answer, and the final approved consent text in Hindi and English, replacing the `DRAFT` line.
+- A native speaker's check of every Hindi string in the app (`frontend/src/i18n/messages/hi.json`).
+- A trial on the pilot's real phones, including capture with no signal and the camera. The automated tests run desktop Chromium emulating a Pixel 7.
+- Recruit and onboard **at least two mentors per trade**.
+- The restore drill ([Backup and restore](#backup-and-restore)).

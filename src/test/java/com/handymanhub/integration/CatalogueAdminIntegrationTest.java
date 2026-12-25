@@ -95,6 +95,65 @@ class CatalogueAdminIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void taskListIncludesTheRubric() throws Exception {
+        TradeRef trade = fixtures.trade();
+        Map<String, Object> request = task(code(), 2, false);
+        request.put("rubricJson", RUBRIC);
+
+        call(post(tasksOf(trade.code())), admin.token(), request)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.rubricJson").value(RUBRIC));
+
+        mvc.perform(get("/api/v1/trades/" + trade.code() + "/tasks"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].rubricJson").value(RUBRIC));
+    }
+
+    @Test
+    void putWithoutRubricKeepsIt() throws Exception {
+        TradeRef trade = fixtures.trade();
+        TaskRef existing = fixtures.task(trade.tradeId(), 2, false);
+        Map<String, Object> withRubric = update(2, false);
+        withRubric.put("rubricJson", RUBRIC);
+        call(put(TASKS + existing.taskId()), admin.token(), withRubric).andExpect(status().isOk());
+        Map<String, Object> explicitNull = update(4, false);
+        explicitNull.put("rubricJson", null);
+
+        for (Map<String, Object> request : List.of(update(3, false), explicitNull)) {
+            call(put(TASKS + existing.taskId()), admin.token(), request)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.rubricJson").value(RUBRIC));
+        }
+
+        assertEquals(RUBRIC, catalogue.findTask(existing.taskId()).orElseThrow().rubricJson());
+        List<AuditEvent> rows =
+                events.findByEntityTypeAndEntityIdOrderByIdAsc("task", String.valueOf(existing.taskId()));
+        assertEquals(3, rows.size());
+        for (AuditEvent row : rows.subList(1, 3)) {
+            assertFalse(json.readTree(row.getDetailsJson()).get("rubricChanged").asBoolean());
+        }
+    }
+
+    @Test
+    void putWithEmptyRubricClearsIt() throws Exception {
+        TradeRef trade = fixtures.trade();
+        TaskRef existing = fixtures.task(trade.tradeId(), 2, false);
+        Map<String, Object> withRubric = update(2, false);
+        withRubric.put("rubricJson", RUBRIC);
+        call(put(TASKS + existing.taskId()), admin.token(), withRubric).andExpect(status().isOk());
+        Map<String, Object> empty = update(2, false);
+        empty.put("rubricJson", "[]");
+
+        call(put(TASKS + existing.taskId()), admin.token(), empty)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rubricJson").value("[]"));
+
+        assertEquals("[]", catalogue.findTask(existing.taskId()).orElseThrow().rubricJson());
+        mvc.perform(get("/api/v1/trades/" + trade.code() + "/tasks"))
+                .andExpect(jsonPath("$[0].rubricJson").value("[]"));
+    }
+
+    @Test
     void duplicateCodeIs409() throws Exception {
         String tradeCode = code();
         String otherCode = code();

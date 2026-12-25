@@ -8,6 +8,7 @@ spring:
 # Raise rate limit so tests don't get 429'd
 rate-limit:
   max-requests: 1000
+  refresh-max-requests: 1000
   window-minutes: 60
 
 management:

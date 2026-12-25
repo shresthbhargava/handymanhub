@@ -1,0 +1,441 @@
+:root {
+  color-scheme: light dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  /* System fonts only: Android's render Devanagari, and nothing is downloaded. */
+  font-family: system-ui, sans-serif;
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 0.5rem 1rem;
+}
+
+header strong {
+  margin-inline-end: auto;
+  overflow-wrap: anywhere;
+}
+
+/* Every tap target is at least 48 × 48, with text no smaller than the body's. */
+button,
+input,
+select {
+  min-width: 48px;
+  min-height: 48px;
+  font: inherit;
+}
+
+button {
+  padding: 0.5rem 1rem;
+}
+
+.tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin-block-end: 1rem;
+}
+
+.tabs button {
+  flex: 1;
+}
+
+.tabs button[aria-selected="true"] {
+  font-weight: bold;
+  border-width: 3px;
+}
+
+.fields label {
+  display: block;
+  margin-block-end: 1rem;
+}
+
+.fields input {
+  display: block;
+  width: 100%;
+}
+
+form button[type="submit"] {
+  width: 100%;
+}
+
+[role="alert"] {
+  font-weight: bold;
+}
+
+/* Capture */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 0.75rem;
+}
+
+.tiles button {
+  min-height: 6rem;
+}
+
+.thumbnails {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.thumbnails img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+
+.thumbnails button,
+.file-button,
+.primary {
+  width: 100%;
+}
+
+/* A file input can't be styled: its label is the button. */
+.file-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 56px;
+  border: 2px dashed currentColor;
+  border-radius: 0.5rem;
+}
+
+.file-button:focus-within {
+  outline: 3px solid Highlight;
+}
+
+.file-button[aria-disabled="true"] {
+  opacity: 0.5;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.note {
+  display: block;
+  margin-block-start: 1rem;
+}
+
+textarea {
+  display: block;
+  width: 100%;
+  font: inherit;
+}
+
+.counter {
+  margin-block-start: 0;
+  text-align: end;
+}
+
+.primary {
+  min-height: 56px;
+  font-weight: bold;
+}
+
+/* Worker home */
+a.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 48px;
+  border: 2px solid currentColor;
+  border-radius: 0.5rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+h1,
+h3,
+.rows {
+  overflow-wrap: anywhere;
+}
+
+.trade progress {
+  width: 100%;
+  height: 1rem;
+}
+
+.level {
+  font-weight: bold;
+}
+
+.rows {
+  padding: 0;
+  list-style: none;
+}
+
+.rows li {
+  padding-block: 0.75rem;
+  border-block-start: 1px solid currentColor;
+}
+
+.rows p {
+  margin-block: 0.25rem;
+}
+
+/* Mentor */
+a.row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 48px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.row .badge,
+.row .when {
+  margin-inline-start: 0.5rem;
+}
+
+.row .when {
+  display: block;
+  margin-inline-start: 0;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0 0.5rem;
+  border: 2px solid currentColor;
+  border-radius: 1rem;
+  font-weight: bold;
+}
+
+.badge.overdue {
+  border-color: #b91c1c;
+  background: #b91c1c;
+  color: #fff;
+}
+
+.tiles small {
+  display: block;
+}
+
+button.back {
+  width: 100%;
+}
+
+.thumbnails .photo {
+  padding: 0.25rem;
+}
+
+/* Segmented buttons: one row of equal parts. */
+fieldset {
+  min-width: 0;
+  margin: 1rem 0;
+}
+
+.scale,
+.decisions {
+  display: flex;
+  padding: 0.5rem 0;
+  border: 0;
+}
+
+/* Five buttons of 48px fit a 320px screen only with no gaps or side padding. */
+.scale button {
+  flex: 1;
+  padding-inline: 0;
+}
+
+.decisions {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.decisions button {
+  flex: 1;
+}
+
+button[aria-pressed="true"] {
+  background: #0f766e;
+  color: #fff;
+  font-weight: bold;
+}
+
+.checklist label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 48px;
+}
+
+.checklist input {
+  flex: none;
+}
+
+.zoom {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  padding: 0.5rem;
+  border: 0;
+}
+
+.zoom img {
+  display: block;
+  width: 100%;
+  height: calc(100% - 56px);
+  object-fit: contain;
+}
+
+/* Admin */
+.menu,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.menu a {
+  flex: 1;
+  padding: 0.5rem 1rem;
+}
+
+.field {
+  margin-block-end: 1rem;
+}
+
+.field label {
+  display: block;
+}
+
+.field input,
+.field select {
+  display: block;
+  width: 100%;
+}
+
+.consent {
+  padding: 0 1rem;
+  border: 2px solid currentColor;
+  border-radius: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.confirm {
+  width: min(32rem, 100% - 2rem);
+}
+
+/* A name with two spaces must look like one that has to be typed with two. */
+.confirm h2,
+.confirm label {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.danger {
+  border: 3px solid #b91c1c;
+}
+
+.new-worker {
+  margin-block-end: 1rem;
+}
+
+/* Admin data */
+fieldset.plain {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.id {
+  overflow-wrap: anywhere;
+}
+
+.rows li.overdue {
+  border-inline-start: 6px solid #b91c1c;
+  padding-inline-start: 0.5rem;
+}
+
+.unassigned {
+  padding: 0 1rem 1rem;
+  border-radius: 0.5rem;
+  color: #b91c1c;
+}
+
+@media (prefers-color-scheme: dark) {
+  .unassigned {
+    color: #fca5a5;
+  }
+}
+
+.unassigned a.button {
+  border-color: #b91c1c;
+}
+
+.rubric-item {
+  margin-block: 0.75rem;
+}
+
+.task-form .checklist,
+.task-form .actions button {
+  margin-block-end: 0.5rem;
+}
+
+.task-form > button + button {
+  width: 100%;
+  margin-block-start: 0.5rem;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+table.terms {
+  border-collapse: collapse;
+  min-width: 100%;
+}
+
+.terms th,
+.terms td {
+  padding: 0.5rem;
+  border: 1px solid currentColor;
+  text-align: start;
+  vertical-align: top;
+}
+
+.terms td .experimental {
+  margin: 0.25rem 0 0;
+  min-width: 10rem;
+}
+
+/* Assessor */
+.rows .notes {
+  white-space: pre-wrap;
+}

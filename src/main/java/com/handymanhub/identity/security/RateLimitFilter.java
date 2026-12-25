@@ -11,10 +11,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
 import org.springframework.core.Ordered;
 
 import java.io.IOException;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -23,6 +26,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 //   Intercepts requests to /auth/login, /auth/pin-login, /auth/register, /auth/refresh.
 //   Tracks how many times each IP has called these endpoints.
 //   If an IP exceeds the limit → returns 429 without touching the controller.
+//   Login, pin-login and register share one bucket per IP (rate-limit.max-requests).
+//   Refresh has its own (rate-limit.refresh-max-requests): phones behind one
+//   hotspot or carrier NAT share an IP and each renew their token every 15
+//   minutes, and a refresh token is random, so there is nothing to guess.
 //
 // WHY A FILTER AND NOT AN INTERCEPTOR/AOP?
 //   Filter runs BEFORE Spring Security. An attacker sending 10,000
@@ -54,13 +61,26 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class RateLimitFilter extends OncePerRequestFilter {
 
     private static final Logger log = LoggerFactory.getLogger(RateLimitFilter.class);
+    private static final String REFRESH_PATH = "/api/v1/auth/refresh";
+    private static final Set<String> LIMITED_PATHS = Set.of(
+            "/api/v1/auth/login",
+            "/api/v1/auth/pin-login",
+            "/api/v1/auth/register",
+            REFRESH_PATH);
+
+    // Decodes the path, drops ;params and merges repeated slashes, as routing does.
+    private static final UrlPathHelper PATHS = new UrlPathHelper();
 
     // Key = client IP, Value = request bucket for this window
     private final ConcurrentHashMap<String, RateBucket> buckets = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, RateBucket> refreshBuckets = new ConcurrentHashMap<>();
 
-    // Configurable from application.yml
+    // Configurable from application.yml, or RATE_LIMIT_MAX_REQUESTS etc.
     @Value("${rate-limit.max-requests:5}")
     private int maxRequests;
+
+    @Value("${rate-limit.refresh-max-requests:60}")
+    private int refreshMaxRequests;
 
     @Value("${rate-limit.window-minutes:15}")
     private int windowMinutes;
@@ -72,7 +92,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
 
-        String path = request.getRequestURI();
+        String path = endpoint(request);
 
         // Only rate limit authentication endpoints — skip everything else
         if (!shouldRateLimit(path)) {
@@ -82,14 +102,17 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
         String clientId = resolveClientIp(request);
         long windowMs = (long) windowMinutes * 60 * 1000;
+        boolean refresh = path.equals(REFRESH_PATH);
+        ConcurrentHashMap<String, RateBucket> pathBuckets = refresh ? refreshBuckets : buckets;
+        int limit = refresh ? refreshMaxRequests : maxRequests;
 
         // ── Get or create the bucket for this IP ──────────────────
         // ConcurrentHashMap.compute() is ATOMIC per key.
         // Only one thread's lambda executes at a time for a given IP.
-        RateBucket bucket = buckets.compute(clientId, (key, existing) -> {
+        RateBucket bucket = pathBuckets.compute(clientId, (key, existing) -> {
             if (existing == null || existing.isWindowExpired(windowMs)) {
                 // No bucket yet, or window expired → fresh bucket
-                return new RateBucket(maxRequests);
+                return new RateBucket(limit);
             }
             // Window still active → reuse existing bucket
             return existing;
@@ -100,13 +123,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (bucket.tryAcquire()) {
             // Request allowed — add standard rate limit headers
             // These headers are industry standard (GitHub, Stripe, Cloudflare all use them)
-            response.setHeader("X-RateLimit-Limit", String.valueOf(maxRequests));
+            response.setHeader("X-RateLimit-Limit", String.valueOf(limit));
             response.setHeader("X-RateLimit-Remaining", String.valueOf(bucket.getRemaining()));
             filterChain.doFilter(request, response);
         } else {
             // Request BLOCKED — too many attempts
             log.warn("Rate limit exceeded for IP={} on path={} (limit={}/{})",
-                    clientId, path, maxRequests, windowMinutes + "min");
+                    clientId, path, limit, windowMinutes + "min");
 
             response.setStatus(429);
             response.setContentType("application/json");
@@ -116,7 +139,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             long retryAfterSeconds = (bucket.getWindowStartMs() + windowMs) / 1000
                     - System.currentTimeMillis() / 1000;
             response.setHeader("Retry-After", String.valueOf(Math.max(1, retryAfterSeconds)));
-            response.setHeader("X-RateLimit-Limit", String.valueOf(maxRequests));
+            response.setHeader("X-RateLimit-Limit", String.valueOf(limit));
             response.setHeader("X-RateLimit-Remaining", "0");
 
             // Structured JSON error (matches your global exception handler style)
@@ -130,13 +153,21 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     // ── Which endpoints to rate limit ────────────────────────────
-    // Be specific — don't rate limit /auth/refresh too aggressively
+    // Be specific. /auth/refresh is limited in its own, larger bucket (above),
     // because the frontend calls it automatically every 15 minutes.
     private boolean shouldRateLimit(String path) {
-        return path.equals("/api/v1/auth/login") ||
-               path.equals("/api/v1/auth/pin-login") ||
-               path.equals("/api/v1/auth/register") ||
-               path.equals("/api/v1/auth/refresh");
+        return LIMITED_PATHS.contains(path);
+    }
+
+    // The path as Spring routes it, not as it was written: Tomcat decodes it
+    // first, so the raw /api/v1/auth/%6Cogin reached login without being
+    // counted. Trailing slashes and letter case are dropped too, so that no
+    // spelling that is or might become routed to an endpoint escapes its bucket.
+    static String endpoint(HttpServletRequest request) {
+        String path = PATHS.getPathWithinApplication(request).toLowerCase(Locale.ROOT);
+        int end = path.length();
+        while (end > 1 && path.charAt(end - 1) == '/') end--;
+        return path.substring(0, end);
     }
 
     // ── Extract the real client IP ───────────────────────────────

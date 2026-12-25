@@ -17,7 +17,7 @@ Finding reliable skilled workers in India still happens mostly by word of mouth.
 - Bookings move through a **validated lifecycle** (`PENDING → CONFIRMED → IN_PROGRESS → COMPLETED`, or `CANCELLED`)
 - Customers **review** a worker only after their own booking is completed
 
-It also holds the backend of the **HunarSetu pilot** (Phase 1A): workers photograph their tasks, mentors assess them, and each worker gets a skill score that explains itself. Workers consent before anything is recorded and can withdraw. Operating it: [docs/runbook.md](docs/runbook.md).
+It also holds the backend of the **HunarSetu pilot** (Phase 1A): workers photograph their tasks, mentors assess them, and each worker gets a skill score that explains itself. Workers consent before anything is recorded and can withdraw. Phase 1B adds the pilot's app in [`frontend/`](#the-pilot-app-frontend), a Hindi-first web app that keeps captured work safe on the phone while offline. Operating it: [docs/runbook.md](docs/runbook.md).
 
 ---
 
@@ -31,7 +31,8 @@ It also holds the backend of the **HunarSetu pilot** (Phase 1A): workers photogr
 | Database | MySQL 8 (Flyway migrations, 24 so far) |
 | ORM | Spring Data JPA / Hibernate |
 | Testing | JUnit 5, Mockito, MockMvc, H2 + real MySQL in CI |
-| CI | GitHub Actions (H2 job + MySQL 8.4 job) |
+| Frontend | Next.js 16 static export, React 19, TypeScript, next-intl, IndexedDB (`idb`) |
+| CI | GitHub Actions: H2, MySQL 8.4, frontend checks, frontend end-to-end |
 | Containers | Docker, Docker Compose |
 | API docs | SpringDoc OpenAPI (Swagger UI) |
 
@@ -56,7 +57,7 @@ Controller → Service → Repository → MySQL
 
 **Authentication**
 - `POST /auth/register` always creates a `CUSTOMER`. There is no public path to `ADMIN`.
-- Access token: HS256 JWT, 24 h by default (`JWT_EXPIRATION`).
+- Access token: HS256 JWT, 15 minutes by default (`JWT_EXPIRATION`). Consent withdrawal refuses it at once.
 - Refresh token: random value, stored only as a SHA-256 hash, 7 days, **rotated on every use** and revocable on logout.
 - `JWT_SECRET` is required. The app refuses to start without a hex key of at least 256 bits; there is no fallback.
 - Workers, mentors and assessors log in with phone and a 6-digit PIN. Five wrong PINs lock the account for 15 minutes. The coordinator creates these accounts.
@@ -67,6 +68,8 @@ Controller → Service → Repository → MySQL
 | Variable | Needed | What it does |
 |---|---|---|
 | `JWT_SECRET` | Required | Signs access tokens. |
+| `JWT_EXPIRATION` | Optional | Access token lifetime in milliseconds. Defaults to `900000` (15 minutes). |
+| `APP_CORS_ALLOWED_ORIGINS` | For a web frontend | Comma-separated exact origins that may call the API from a browser. Defaults to `http://localhost:3000`. |
 | `AUDIT_PSEUDONYM_KEY` | Required | Keys the pseudonym that stands in for a worker's id in the audit log; the app refuses to start without it. Keep it stable. |
 | `PILOT_EXPORT_KEY` | For the research export | Keys the export's pseudonyms. Without it the export answers 503 and everything else works. Generate with `openssl rand -hex 32` and keep it for the whole study: changing it changes every pseudonym. |
 | `MEDIA_STORE` (`media.store`) | Optional | `memory` (default; photos are lost on restart) or `s3`. The `railway` profile sets `s3`; the `prod` demo keeps `memory`. |
@@ -134,6 +137,9 @@ A worker can never hold two overlapping bookings, even when requests arrive at t
 |---|---|---|
 | GET | `/api/v1/consent/current` | Public; the consent wording in force |
 | POST | `/api/v1/admin/mentors` · `/admin/assessors` · `/admin/workers` | Admin; creates the account (a worker with consent) |
+| GET | `/api/v1/me/profile` | Authenticated; the caller's own profile |
+| GET | `/api/v1/pilot/workers` | Admin, assessor or mentor; workers who haven't withdrawn, without phone or scores |
+| GET | `/api/v1/admin/mentors` | Admin |
 | PUT | `/api/v1/admin/workers/{workerProfileId}/supervisor` | Admin |
 | POST | `/api/v1/admin/users/{userId}/pin` | Admin; PIN reset |
 | POST | `/api/v1/admin/trades` · `/admin/trades/{code}/tasks` | Admin |
@@ -150,6 +156,9 @@ A worker can never hold two overlapping bookings, even when requests arrive at t
 | GET | `/api/v1/pilot/practical-tests?workerProfileId=` | Admin or assessor |
 | GET | `/api/v1/pilot/export/competency.csv` · `/pilot/export/ratings.csv` | Admin; pseudonymised |
 | POST | `/api/v1/admin/workers/{workerProfileId}/consent-withdrawal` | Admin; irreversible |
+
+- **Rubrics:** `GET /trades/{code}/tasks` returns each task's `rubricJson`. A `PUT /admin/tasks/{taskId}` without `rubricJson` keeps the stored rubric; `"[]"` clears it.
+- **Scores are experimental:** the skill card and competency responses carry `experimental: true`. A score or level is not a certification.
 
 Interactive docs: `/swagger-ui/index.html` once the app is running.
 
@@ -211,7 +220,7 @@ export AUDIT_PSEUDONYM_KEY=choose-a-value-and-keep-it
 ./mvnw test
 ```
 
-369 tests (unit and integration) run against in-memory H2; the 2 that talk to real object storage are skipped unless the `MEDIA_S3_*` variables are set. CI runs the same suite again on MySQL 8.4 with the real Flyway schema. To do that locally against a MySQL on port 3306:
+405 tests (unit and integration) run against in-memory H2; the 2 that talk to real object storage are skipped unless the `MEDIA_S3_*` variables are set. CI runs the same suite again on MySQL 8.4 with the real Flyway schema. To do that locally against a MySQL on port 3306:
 
 ```bash
 SPRING_DATASOURCE_URL='jdbc:mysql://127.0.0.1:3306/hh_test?useSSL=false&allowPublicKeyRetrieval=true' \
@@ -231,6 +240,71 @@ What's covered:
 - Startup seeding (no hardcoded admin, no re-seeding over Flyway data)
 - The pilot: PIN lockout, onboarding and consent, photo verification, assignment and assessment rules, VCI scores, export pseudonymisation, consent withdrawal
 - The whole pilot flow over real HTTP, with retried requests (`PilotFlowRealHttpIntegrationTest`)
+
+---
+
+## The pilot app (frontend)
+
+`frontend/` is the HunarSetu pilot's app: a Next.js 16 **static export** (plain HTML, JS and CSS, no Next server) that talks to this API over CORS. Hindi is the default language and English the alternative. It has screens for:
+
+- **Workers**: log in with phone and PIN, capture a task with photos, see results and the skill card.
+- **Mentors**: the review queue, and assisted capture for a worker.
+- **Assessors**: blinded practical tests.
+- **The coordinator** (admin, email login): onboarding, workers (PIN reset, supervisor, withdrawal, competency), the task catalogue, the assessment backlog and the research export.
+
+Customer screens are not part of it; customers who log in see a notice. Every score or level it shows carries the label "Experimental — not a certification".
+
+**Offline.** A hand-written service worker saves the built app on the phone at the first online visit, so the app opens with no signal afterwards. Captured work goes into an IndexedDB outbox and is sent by the open page, step by step, through the idempotent evidence endpoints: on app start, when the network returns, and every 30 seconds while something is waiting. The access token is kept only in memory and the refresh token only in IndexedDB. The assessor and admin screens are online only.
+
+### Run, build, test
+
+Requires Node.js 22.
+
+```bash
+cd frontend
+npm ci
+npm run dev          # http://localhost:3000, against the API on http://localhost:8081
+npm run lint
+npm run typecheck
+npm test             # unit tests (Vitest)
+npm run build        # next build, then scripts/build-sw.mjs writes out/sw.js
+```
+
+`npm run dev` has no service worker and no Content-Security-Policy. To try the app as it is deployed, offline included, build it and serve `out/`, e.g. `npx serve@14 out -l 3000`.
+
+The backend's default photo store keeps photos in memory and hands out upload URLs a browser cannot use, so capture needs real object storage. The end-to-end stack below provides one (moto, an S3 stand-in).
+
+**End-to-end tests** (Playwright, against the real backend, MySQL and moto):
+
+```bash
+scripts/e2e-stack.sh up      # MySQL 8.4 in Docker, moto on 9000, the backend jar on 8081
+cd frontend && npm run e2e   # builds the app and serves out/ on 3000
+scripts/e2e-stack.sh down
+```
+
+- `up` needs a running Docker daemon, Java 17+ and Python 3. It rebuilds the backend jar each time and installs moto into a virtualenv at `frontend/test-results/.venv`. Logs go to `frontend/test-results/`.
+- With `E2E_EXTERNAL_MYSQL=1` it uses a MySQL already listening on 3306 instead of Docker (as described by `SPRING_DATASOURCE_URL`/`USERNAME`/`PASSWORD` if set). CI does this.
+- To use a Chromium that is already installed rather than Playwright's download, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/path/to/chromium`. Otherwise run `npx playwright install chromium` once.
+- The stack's admin is `admin@e2e.local` (password in `scripts/e2e-stack.sh`); tests create their own trades, people and phone numbers. `pilot-flow.spec.ts` runs the whole pilot through the screens: onboarding, an offline capture that syncs, two mentors' approvals, the worker's result and the admin's competency page.
+
+### Environment
+
+Both are read at build time; see [`frontend/.env.example`](frontend/.env.example).
+
+| Variable | Default | What it is |
+|---|---|---|
+| `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:8081` | The backend, no trailing slash. |
+| `NEXT_PUBLIC_MEDIA_ORIGIN` | none | The origin of the backend's presigned photo URLs (for R2, `https://<account-id>.r2.cloudflarestorage.com`). It goes into the Content-Security-Policy; the build refuses to run without it for production or a non-local API. |
+
+The backend must list the app's origin in `APP_CORS_ALLOWED_ORIGINS`. Vercel's build settings and headers are in [`frontend/vercel.json`](frontend/vercel.json). Deploying on Vercel, the R2 CORS rule and the post-deploy smoke test: [docs/runbook.md](docs/runbook.md#frontend-on-vercel).
+
+### JavaScript budget
+
+The JavaScript a first load of `/login/` and of `/worker/` transfers must total at most 307,200 bytes **compressed** each (spec 5.1); `e2e/budget.spec.ts` enforces it. Last recorded (brotli): `/login/` 167,810 B and `/worker/` 178,029 B. They were 160,735 B and 169,202 B when the budget test was added.
+
+### CI
+
+Four jobs in `.github/workflows/ci.yml`: **Tests (H2, fast)** and **Tests (MySQL 8.4 + Flyway)** for the backend; **Frontend (lint, types, tests, build)** (`frontend`); and **Frontend end-to-end (Playwright)** (`frontend-e2e`), which runs after `frontend` against MySQL, moto and the backend jar.
 
 ---
 
@@ -276,7 +350,8 @@ src/main/java/com/handymanhub/
 src/main/resources/db/migration/   Flyway V1–V24
 .github/workflows/ci.yml           H2 + MySQL test jobs
 docs/runbook.md                    Operating the pilot
-frontend/                          Git submodule (Next.js client)
+frontend/                          HunarSetu pilot app (Next.js static export)
+scripts/e2e-stack.sh               Backend stack for the frontend's end-to-end tests
 ```
 
 ---
@@ -301,7 +376,7 @@ These are known and deliberate gaps, not hidden ones:
 - **Login ↔ customer link is by email**, not a foreign key. Worker logins are linked by foreign key.
 - **Contractor bookings are not checked for overlaps**; only individual workers are.
 - **The rate limiter is in-memory**, so it is per instance. Running several instances needs a shared store (e.g. Redis + Bucket4j).
-- **The access token is still 24 h until the Phase 1B frontend refreshes tokens.** A PIN reset or consent withdrawal revokes refresh tokens, but an access token already issued works until it expires.
+- **Access tokens last 15 minutes.** Consent withdrawal is effective immediately. A PIN reset revokes refresh tokens, but an access token already issued works until it expires.
 - **The real R2 adapter is tested only when `MEDIA_S3_*` secrets are configured.** Without them CI checks its offline presigning, not real storage calls.
 - **A skill level needs about four assessed items in practice.** A level shows at `n_eff ≥ 3`, and `n_eff` reaches 3 only when three items weigh exactly the same; three real items give slightly less.
 - **Worker listings are public**, including pilot workers' names, until they withdraw. Phone numbers are returned only to an admin (a listing's phone is that worker's login id). A pincode is public if the listing has one.
@@ -309,6 +384,19 @@ These are known and deliberate gaps, not hidden ones:
 - **Unassigned evidence is not reassigned.** It happens when a trade has no eligible mentor; see the runbook.
 - **Workers can't act on bookings** through the API; an admin moves them through the lifecycle.
 - **Reviews are customer ratings**, separate from the mentor assessments behind the skill card.
+
+**The pilot app (frontend):**
+
+- **A crash between the server rotating the refresh token and the phone saving it forces a new login.** Token refresh is single-flight within one tab, not across tabs.
+- **Failed outbox items can only be deleted.** A permanent refusal cannot be fixed on the phone; the work is captured again.
+- **Photos not yet saved are lost if Android kills the tab while the camera is open.**
+- **A lost answer to a practical-test save can lead to a duplicate on resend:** that call has no idempotency key. The page says the test may or may not have been saved and reloads the list.
+- **A session-ending 401 during a practical-test save goes to the login screen**, and the typed mark is lost.
+- **Leaving the capture screen offline before the service worker has installed once shows the browser's offline page.** It installs on the first online visit.
+- **The pilot worker list is saved on a mentor's phone** for offline assisted capture, and deleted at logout.
+- **Unsent work stays on the phone after logout** until the same person logs in there again; another person never sends it.
+- **A failed upload is visible only on the phone that holds it.** The server never received it, so no report shows it.
+- **The Hindi strings need a native speaker's check**, and the consent text is still a draft awaiting ethics approval (owner work).
 
 ---
 

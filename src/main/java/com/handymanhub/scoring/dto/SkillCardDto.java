@@ -6,8 +6,11 @@ import com.handymanhub.scoring.Level;
 
 import java.util.List;
 
-/** The skill card; the competency explanation is the same with each task's terms. */
-public record SkillCardDto(String formulaVersion, List<Trade> trades) {
+/**
+ * The skill card; the competency explanation is the same with each task's terms.
+ * experimental tells clients not to present a score or level as a certification.
+ */
+public record SkillCardDto(String formulaVersion, boolean experimental, List<Trade> trades) {
 
     public record Trade(String tradeCode, String nameEn, String nameHi, Level level, Double tradeScore,
                         boolean safetyCapped, int evidenceCount, List<Task> tasks) {}

@@ -15,6 +15,7 @@ spring:
 
 rate-limit:
   max-requests: 1000
+  refresh-max-requests: 1000
   window-minutes: 60
 
 # Test-only signing key (never used outside tests)

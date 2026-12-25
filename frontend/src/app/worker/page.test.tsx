@@ -1,0 +1,75 @@
+// @vitest-environment jsdom
+import "fake-indexeddb/auto";
+import { cleanup, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { I18nProvider } from "@/i18n/I18nProvider";
+import hi from "@/i18n/messages/hi.json";
+import WorkerPage from "./page";
+
+const services = vi.hoisted(() => ({
+  api: {
+    request: vi.fn(async (_method: string, path: string): Promise<unknown> => {
+      if (path === "/api/v1/me/skill-card") return { formulaVersion: "vci-2", experimental: true, trades: [] };
+      if (path === "/api/v1/me/evidence") return [];
+      if (path === "/api/v1/me/profile") return { preferredLanguage: "hi" };
+      throw new TypeError("Failed to fetch");
+    }),
+  },
+  session: {
+    load: vi.fn(async () => worker),
+    loadSaved: vi.fn(async () => undefined),
+    keepSaved: vi.fn(async () => {}),
+  },
+  outbox: {
+    activeId: null,
+    list: vi.fn(async (): Promise<object[]> => []),
+    drain: vi.fn(async () => {}),
+    wakeNetworkWaiting: vi.fn(async () => {}),
+    subscribe: () => () => {},
+  },
+}));
+const worker = vi.hoisted(() => ({ userId: 7, role: "WORKER", name: "Asha", refreshToken: "r1" }));
+
+vi.mock("@/lib/services", () => ({
+  useServices: () => services,
+  useStoredSession: () => worker,
+  ROLE_HOME: { WORKER: "/worker/" },
+}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }) }));
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe("worker home", () => {
+  // Private browsing, a full disk or a broken database: the outbox can't be read.
+  it("showsTheSkillCardAndMyWorkWhenTheOutboxCannotBeRead", async () => {
+    services.outbox.list.mockRejectedValue(new DOMException("unavailable", "InvalidStateError"));
+
+    render(<WorkerPage />, { wrapper: I18nProvider });
+
+    expect(await screen.findByText(hi.results.empty)).toBeDefined();
+    expect(await screen.findByText(hi.score.notEnough)).toBeDefined();
+    expect((await screen.findByRole("alert")).textContent).toContain(hi.outbox.readFailed);
+    expect(services.api.request).toHaveBeenCalledWith("GET", "/api/v1/me/skill-card", undefined, expect.anything());
+  });
+
+  it("showsTheOutboxOnceItIsRead", async () => {
+    services.outbox.list.mockResolvedValue([]);
+
+    render(<WorkerPage />, { wrapper: I18nProvider });
+
+    expect(await screen.findByText(hi.outbox.allSent)).toBeDefined();
+    expect(await screen.findByText(hi.results.empty)).toBeDefined();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});

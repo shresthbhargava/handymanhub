@@ -1,0 +1,204 @@
+// Mirrors of the backend DTOs the screens use (Java records, without any "Dto"
+// suffix the brief drops). Instants are ISO-8601 strings. Nested records are
+// nested types: QueueItemDto["task"], SkillCardDto["trades"][number].
+
+export type Role = "CUSTOMER" | "WORKER" | "MENTOR" | "ASSESSOR" | "ADMIN";
+export type CaptureMode = "SELF" | "ASSISTED";
+export type EvidenceStatus = "DRAFT" | "SUBMITTED" | "WITHDRAWN";
+export type Decision = "APPROVED" | "REJECTED" | "NEEDS_MORE";
+export type AssignmentReason = "PRIMARY" | "SECOND_RATER" | "AUDIT";
+export type Level = "NOT_ENOUGH_EVIDENCE" | "SUPERVISED_ONLY" | "LEVEL_2" | "LEVEL_3" | "LEVEL_4";
+
+export type AuthResponse = {
+  token: string;
+  refreshToken: string;
+  userId: number;
+  customerId: number | null;
+  name: string;
+  email: string | null;
+  role: Role;
+};
+
+/** Fields that don't belong to the caller's role are null. */
+export type MyProfile = {
+  userId: number;
+  role: Role;
+  name: string;
+  workerProfileId: number | null;
+  preferredLanguage: string | null;
+  district: string | null;
+  mentorProfileId: number | null;
+  tradeId: number | null;
+};
+
+export type TaskResponse = {
+  id: number;
+  code: string;
+  nameEn: string;
+  nameHi: string;
+  difficulty: number;
+  safetyCritical: boolean;
+  nosCode: string | null;
+  rubricJson: string | null;
+};
+
+export type TradeResponse = {
+  id: number;
+  code: string;
+  nameEn: string;
+  nameHi: string;
+};
+
+export type EvidenceDto = {
+  id: string;
+  workerProfileId: number;
+  taskId: number;
+  captureMode: CaptureMode;
+  capturedByUserId: number;
+  status: EvidenceStatus;
+  deviceCapturedAt: string | null;
+  serverReceivedAt: string;
+  submittedAt: string | null;
+  note: string | null;
+};
+
+export type MediaUploadDto = {
+  mediaId: string;
+  uploadUrl: string;
+  method: string;
+  headers: Record<string, string>;
+  expiresAt: string;
+};
+
+export type QueueItemDto = {
+  assignmentId: number;
+  evidenceId: string;
+  task: {
+    code: string;
+    nameEn: string;
+    nameHi: string;
+    rubricJson: string | null;
+  };
+  captureMode: CaptureMode;
+  deviceCapturedAt: string | null;
+  serverReceivedAt: string;
+  note: string | null;
+  dueAt: string;
+  overdue: boolean;
+  photoUrls: string[];
+};
+
+export type AssessmentRequestDto = {
+  decision: Decision;
+  /** 1–5: required for APPROVED, otherwise absent. */
+  rating?: number | null;
+  /** 1–5 */
+  confidence: number;
+  rubricScores?: Record<string, unknown> | null;
+  /** Required for REJECTED and NEEDS_MORE. */
+  comment?: string | null;
+  supersedesId?: number | null;
+};
+
+export type SkillCardDto = {
+  formulaVersion: string;
+  experimental: boolean;
+  trades: {
+    tradeCode: string;
+    nameEn: string;
+    nameHi: string;
+    level: Level;
+    tradeScore: number | null;
+    safetyCapped: boolean;
+    evidenceCount: number;
+    tasks: {
+      code: string;
+      nameEn: string;
+      nameHi: string;
+      score: number;
+      nEff: number;
+      levelShown: boolean;
+      /** Left out of the skill card; present in the competency explanation. */
+      terms?: {
+        evidenceId: string;
+        ageDays: number;
+        recency: number;
+        confidence: number;
+        weight: number;
+        rating: number;
+      }[];
+    }[];
+  }[];
+};
+
+export type MyEvidenceDto = {
+  id: string;
+  taskId: number;
+  captureMode: CaptureMode;
+  status: EvidenceStatus;
+  deviceCapturedAt: string | null;
+  serverReceivedAt: string;
+  submittedAt: string | null;
+  note: string | null;
+  /** null until the item has settled. */
+  outcome: {
+    decisions: Decision[];
+    meanRating: number | null;
+    comments: string[];
+  } | null;
+};
+
+export type PilotWorker = {
+  workerProfileId: number;
+  userId: number;
+  workerListingId: number;
+  name: string;
+  district: string;
+  supervisingMentorProfileId: number | null;
+};
+
+export type MentorSummary = {
+  mentorProfileId: number;
+  userId: number;
+  name: string;
+  tradeId: number;
+};
+
+export type AssessmentBacklogDto = {
+  open: {
+    evidenceId: string;
+    mentorProfileId: number;
+    reason: AssignmentReason;
+    dueAt: string;
+    overdue: boolean;
+  }[];
+  singleRater: string[];
+  unassigned: string[];
+};
+
+export type PracticalTestRequest = {
+  workerProfileId: number;
+  taskId: number;
+  /** 0–100 */
+  score: number;
+  conductedAt: string;
+  notes?: string | null;
+};
+
+export type PracticalTestDto = {
+  id: number;
+  workerProfileId: number;
+  taskId: number;
+  assessorUserId: number;
+  /** 0–100: the assessor's own marks, not the competency score. */
+  score: number;
+  conductedAt: string;
+  notes: string | null;
+  createdAt: string;
+};
+
+export type ConsentText = {
+  version: string;
+  language: "hi" | "en";
+  text: string;
+};

@@ -1,0 +1,152 @@
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
+
+// Seeds the pilot's people through the real API, as the coordinator would.
+// Plain fetch, not the app. Everything is new on every call.
+
+const API = "http://localhost:8081";
+
+export const ADMIN = { email: "admin@e2e.local", password: "E2eAdmin123!" };
+
+export type Person = { name: string; phone: string; pin: string };
+
+const digits = (count: number) =>
+  Array.from({ length: count }, () => randomInt(10)).join("");
+
+function person(role: string): Person {
+  return {
+    name: `E2E ${role} ${randomBytes(3).toString("hex")}`,
+    // The backend accepts Indian mobile numbers: ten digits, the first 6-9.
+    phone: `${randomInt(6, 10)}${digits(9)}`,
+    pin: digits(6),
+  };
+}
+
+export async function api<T>(method: string, path: string, body?: unknown, token?: string): Promise<T> {
+  const response = await fetch(API + path, {
+    method,
+    headers: {
+      ...(body !== undefined && { "Content-Type": "application/json" }),
+      ...(token && { Authorization: `Bearer ${token}` }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await response.text();
+  if (!response.ok) throw new Error(`${method} ${path} answered ${response.status}: ${text}`);
+  return JSON.parse(text) as T;
+}
+
+/** A token from a fresh PIN login, for reading what the server holds. */
+export async function pinToken({ phone, pin }: Pick<Person, "phone" | "pin">) {
+  return (await api<{ token: string }>("POST", "/api/v1/auth/pin-login", { phone, pin })).token;
+}
+
+/** A new trade with one task, two mentors, an assessor and a consenting worker. */
+export async function seedPilot() {
+  const { token } = await api<{ token: string }>("POST", "/api/v1/auth/login", ADMIN);
+  const admin = <T>(path: string, body: unknown) => api<T>("POST", path, body, token);
+
+  const suffix = randomBytes(4).toString("hex").toUpperCase();
+  const trade = await admin<{ id: number; code: string; nameHi: string }>("/api/v1/admin/trades", {
+    code: `E2E_${suffix}`,
+    nameEn: "House wiring",
+    nameHi: "घरेलू वायरिंग",
+  });
+  // Unique, so a test can tell this task's tile from other seeds'.
+  const taskNameHi = `दीवार सॉकेट लगाना ${suffix}`;
+  const task = await admin<{ id: number; code: string }>(`/api/v1/admin/trades/${trade.code}/tasks`, {
+    code: `E2E_TASK_${suffix}`,
+    nameEn: "Install a wall socket",
+    nameHi: taskNameHi,
+    difficulty: 3,
+    safetyCritical: false,
+    rubricJson: JSON.stringify([
+      { id: "r1", textEn: "Correct polarity", textHi: "सही ध्रुवता" },
+      { id: "r2", textEn: "Neat finish", textHi: "साफ़ फिनिश" },
+    ]),
+  });
+
+  const mentor = async () => {
+    const who = person("Mentor");
+    const created = await admin<{ userId: number; mentorProfileId: number }>("/api/v1/admin/mentors", {
+      ...who,
+      tradeId: trade.id,
+      yearsExperience: 8,
+    });
+    return { ...who, userId: created.userId, mentorProfileId: created.mentorProfileId };
+  };
+  const mentors = [await mentor(), await mentor()];
+
+  const assessor = person("Assessor");
+  await admin("/api/v1/admin/assessors", assessor);
+
+  const consent = await api<{ version: string }>("GET", "/api/v1/consent/current?lang=hi");
+  const worker = person("Worker");
+  const listing = await admin<{ id: number }>("/api/v1/workers", {
+    name: worker.name,
+    phone: worker.phone,
+    dailyRate: 650,
+  });
+  const onboarded = await admin<{ userId: number; workerProfileId: number }>("/api/v1/admin/workers", {
+    ...worker,
+    workerId: listing.id,
+    supervisingMentorProfileId: mentors[0].mentorProfileId,
+    district: "Bhopal",
+    preferredLanguage: "hi",
+    consent: { version: consent.version, language: "hi", method: "SELF" },
+  });
+
+  return {
+    trade,
+    task: { ...task, nameHi: taskNameHi },
+    mentors,
+    assessor,
+    worker: {
+      ...worker,
+      userId: onboarded.userId,
+      workerProfileId: onboarded.workerProfileId,
+      workerListingId: listing.id,
+    },
+  };
+}
+
+/** One more assessor, for tests that need two. */
+export async function seedAssessor(): Promise<Person> {
+  const { token } = await api<{ token: string }>("POST", "/api/v1/auth/login", ADMIN);
+  const assessor = person("Assessor");
+  await api("POST", "/api/v1/admin/assessors", assessor, token);
+  return assessor;
+}
+
+type Pilot = Awaited<ReturnType<typeof seedPilot>>;
+
+/** One submitted item with one photo, sent as the worker's phone would send it. */
+export async function submitEvidence({ worker, task }: Pilot, photo: Buffer) {
+  const token = await pinToken(worker);
+  const path = `/api/v1/evidence/${randomUUID()}`;
+  await api("PUT", path, { taskId: task.id, deviceCapturedAt: new Date().toISOString() }, token);
+  const mediaId = randomUUID();
+  const upload = await api<{ uploadUrl: string; method: string; headers: Record<string, string> }>(
+    "POST",
+    `${path}/media-uploads`,
+    { mediaId, contentType: "image/jpeg", bytes: photo.length },
+    token,
+  );
+  const stored = await fetch(upload.uploadUrl, {
+    method: upload.method,
+    headers: upload.headers,
+    body: new Uint8Array(photo),
+  });
+  if (!stored.ok) throw new Error(`Photo upload answered ${stored.status}`);
+  await api("POST", `${path}/submit`, undefined, token);
+  return path.split("/").pop()!;
+}
+
+/** A mentor's verdict on one item. */
+export async function assess(
+  mentor: Person,
+  evidenceId: string,
+  verdict: { decision: "APPROVED" | "REJECTED" | "NEEDS_MORE"; rating?: number; comment?: string },
+) {
+  const token = await pinToken(mentor);
+  await api("POST", `/api/v1/evidence/${evidenceId}/assessments`, { confidence: 4, ...verdict }, token);
+}

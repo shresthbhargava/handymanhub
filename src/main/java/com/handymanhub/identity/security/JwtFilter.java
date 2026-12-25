@@ -66,8 +66,9 @@ public class JwtFilter extends OncePerRequestFilter {
             // 6. Load user from database
             User user = userRepository.findById(userId).orElse(null);
 
-            // 7. Validate token
-            if (user != null && jwtUtil.isTokenValid(token, user)) {
+            // 7. Validate token. A withdrawn participant is refused at once,
+            //    not when the token they already hold expires.
+            if (user != null && user.getWithdrawnAt() == null && jwtUtil.isTokenValid(token, user)) {
 
                 // 8. Create authentication object
                 UsernamePasswordAuthenticationToken authToken =

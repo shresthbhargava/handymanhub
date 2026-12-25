@@ -102,6 +102,28 @@ public class GlobalExceptionHandler {
         body.put("fieldErrors",fieldErrors);
         return ResponseEntity.badRequest().body(body);
     }
+    // Like an unreadable body, these three can never succeed on a retry.
+    @ExceptionHandler(org.springframework.web.bind.MissingServletRequestParameterException.class)
+    public ResponseEntity<Map<String, Object>> handleMissingParameter(
+            org.springframework.web.bind.MissingServletRequestParameterException ex) {
+        log.warn("Bad request: {}", ex.getMessage());
+        return buildError(HttpStatus.BAD_REQUEST, "Missing parameter " + ex.getParameterName());
+    }
+    @ExceptionHandler(org.springframework.web.HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<Map<String, Object>> handleMethodNotSupported(
+            org.springframework.web.HttpRequestMethodNotSupportedException ex) {
+        log.warn("Method not allowed: {}", ex.getMessage());
+        // The headers carry Allow, which a 405 must have.
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+                .headers(ex.getHeaders())
+                .body(buildError(HttpStatus.METHOD_NOT_ALLOWED, ex.getMessage()).getBody());
+    }
+    @ExceptionHandler(org.springframework.web.HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<Map<String, Object>> handleMediaTypeNotSupported(
+            org.springframework.web.HttpMediaTypeNotSupportedException ex) {
+        log.warn("Unsupported media type: {}", ex.getMessage());
+        return buildError(HttpStatus.UNSUPPORTED_MEDIA_TYPE, ex.getMessage());
+    }
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String,Object>> handleGeneric(Exception ex) {
         log.error("Unexpected error:{}", ex.getMessage(), ex);
