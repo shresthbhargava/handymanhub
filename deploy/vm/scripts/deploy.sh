@@ -45,7 +45,11 @@ wait_for 180 is_healthy mysql \
 # The migrations this image carries, counted inside the image, not in the
 # checkout, which can differ after a pull with --no-build.
 expected=$(docker run --rm --entrypoint sh hunarsetu-backend:latest -c \
-  'unzip -l app.jar | grep -cE "BOOT-INF/classes/db/migration/V[^/]*\.sql$"')
+  'unzip -l app.jar | grep -cE "BOOT-INF/classes/db/migration/V[^/]*\.sql$"') || expected=0
+if [ "$expected" -lt 1 ]; then
+  echo "Could not find the database migrations inside hunarsetu-backend:latest; is it the right image?" >&2
+  exit 1
+fi
 migrated() {
   mysql_root -N -B -e "SELECT COUNT(*) FROM \`${MYSQL_DATABASE}\`.flyway_schema_history
                        WHERE success = 1 AND type <> 'BASELINE' AND version IS NOT NULL" 2>/dev/null || true

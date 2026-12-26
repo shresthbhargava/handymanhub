@@ -35,7 +35,9 @@ if [ "$target" = "$MYSQL_DATABASE" ]; then
   live=1
 fi
 
-work=$(mktemp -d)
+# Decrypted personal data stays inside backups/ (mode 700), and is removed on any exit.
+mkdir -p "$VM_DIR/backups" && chmod 700 "$VM_DIR/backups"
+work=$(mktemp -d -p "$VM_DIR/backups" restore.XXXXXX)
 trap 'rm -rf "$work"' EXIT
 
 if [ -f "$backup" ]; then
@@ -78,8 +80,16 @@ if [ "$live" = 1 ]; then
 fi
 
 log "restoring into ${target}"
+if [ "$live" = 1 ]; then
+  # If loading fails part-way, say exactly how to put the old database back.
+  trap 'echo "The restore failed part-way. To put back the database as it was before:" >&2
+        echo "  docker compose exec -T mysql sh -c '"'"'MYSQL_PWD=\"\$MYSQL_ROOT_PASSWORD\" mysql -uroot -e \"DROP DATABASE IF EXISTS ${target}; CREATE DATABASE ${target}\"'"'"'" >&2
+        echo "  gunzip -c ${safety} | docker compose exec -T mysql sh -c '"'"'MYSQL_PWD=\"\$MYSQL_ROOT_PASSWORD\" mysql -uroot ${target}'"'"'" >&2
+        echo "  then ./scripts/grant-app-user.sh and docker compose start backend" >&2' ERR
+fi
 mysql_root -e "DROP DATABASE IF EXISTS \`${target}\`; CREATE DATABASE \`${target}\`;"
 mysql_root "$target" < "$work/dump.sql"
+trap - ERR
 
 mysql_root -N -B -e "
   SELECT 'users', COUNT(*) FROM \`${target}\`.users UNION ALL

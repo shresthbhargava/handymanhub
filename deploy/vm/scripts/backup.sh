@@ -16,7 +16,9 @@ heartbeat() {
   [ -n "${BACKUP_PING_URL:-}" ] || return 0
   curl -fsS -m 10 --retry 3 -o /dev/null "${BACKUP_PING_URL}$1" || log "could not reach BACKUP_PING_URL"
 }
+set -E   # let the ERR trap fire inside functions as well
 trap 'log "backup FAILED"; heartbeat /fail' ERR
+heartbeat /start
 
 backup_dir="$VM_DIR/backups"
 mkdir -p "$backup_dir"

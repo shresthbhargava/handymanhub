@@ -27,6 +27,7 @@ echo "== Firewall inside the VM"
 apt-get update
 apt-get install -y iptables-persistent netfilter-persistent
 reject_at=$(iptables -L INPUT --line-numbers -n | awk '$2 == "REJECT" { print $1; exit }')
+added=0
 for rule in "-p tcp --dport 80" "-p tcp --dport 443" "-p udp --dport 443"; do
   # shellcheck disable=SC2086
   if ! iptables -C INPUT -m state --state NEW $rule -j ACCEPT 2>/dev/null; then
@@ -35,10 +36,27 @@ for rule in "-p tcp --dport 80" "-p tcp --dport 443" "-p udp --dport 443"; do
     else
       iptables -A INPUT -m state --state NEW $rule -j ACCEPT
     fi
+    added=1
   fi
 done
+rules=/etc/iptables/rules.v4
 if ! command -v docker >/dev/null; then
   netfilter-persistent save
+elif [ "$added" = 1 ] && [ -f "$rules" ]; then
+  # Docker is running, so a full save would also store Docker's own chains.
+  # Write just these rules into the saved file, before its first INPUT REJECT.
+  for port in "tcp 80" "tcp 443" "udp 443"; do
+    set -- $port
+    line="-A INPUT -p $1 -m state --state NEW -m $1 --dport $2 -j ACCEPT"
+    grep -qxF -- "$line" "$rules" && continue
+    if grep -q '^-A INPUT .*-j REJECT' "$rules"; then
+      awk -v l="$line" '!done && /^-A INPUT .*-j REJECT/ { print l; done = 1 } { print }' "$rules" > "$rules.new"
+    else
+      awk -v l="$line" '{ print } /^:INPUT / && !done { print l; done = 1 }' "$rules" > "$rules.new"
+    fi
+    mv "$rules.new" "$rules"
+  done
+  echo "Added 80/443 to $rules so they survive a reboot."
 fi
 
 echo "== Docker"

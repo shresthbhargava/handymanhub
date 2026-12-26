@@ -173,6 +173,7 @@ It must answer `{"status":"UP"}`. Then delete the `ADMIN_EMAIL` and `ADMIN_PASSW
 
 - **Certificates** renew themselves. Let's Encrypt no longer sends expiry emails, so the uptime monitor from step 10 is what warns you if a renewal fails.
 - **Security updates** for Ubuntu and the Docker packages install themselves. When `/var/run/reboot-required` exists, reboot at a quiet time. MySQL, Caddy and the Java base image are updated by every `./scripts/deploy.sh` (without `--no-build`), so run it at least monthly even when there is no new code.
+- When an automatic update installs a new Docker version, Docker restarts and the whole stack is down for under a minute (around 06:00 UTC, early morning in India). Phones keep their unsent work and send it once the API is back.
 - **Never run `docker compose down -v`.** The `-v` deletes the database volume. `docker compose down` (without `-v`) and `docker compose restart` are safe.
 - **Leave the VM's timezone at UTC.** The backup runs at 21:00 UTC, which is 02:30 IST.
 - **Rotating a secret:** follow [Rotating secrets](runbook.md#rotating-secrets), change it in `.env`, then run `./scripts/deploy.sh --no-pull --no-build`.
