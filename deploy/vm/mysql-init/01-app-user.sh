@@ -3,9 +3,10 @@
 # created the database and the migration user (MYSQL_USER, all privileges).
 # Here we create the application user with no grants: scripts/grant-app-user.sh
 # gives it table grants after the migrations, and only SELECT/INSERT on
-# audit_events, so the app can never edit or delete the audit log.
+# audit_events, so SQL sent over the app's connection can't change or delete
+# the audit log.
 set -euo pipefail
 
-mysql -uroot -p"${MYSQL_ROOT_PASSWORD}" <<SQL
+MYSQL_PWD="${MYSQL_ROOT_PASSWORD}" mysql -uroot <<SQL
 CREATE USER IF NOT EXISTS '${MYSQL_APP_USER}'@'%' IDENTIFIED BY '${MYSQL_APP_PASSWORD}';
 SQL

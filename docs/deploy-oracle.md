@@ -106,7 +106,7 @@ If the repository is private, clone it with a GitHub [deploy key](https://docs.g
 cd ~/handymanhub/deploy/vm && cp .env.example .env && chmod 600 .env && nano .env
 ```
 
-Generate every password and secret with `openssl rand -hex 32`, run once per value. `.env.example` explains each line. Then **save a copy of the finished `.env` in a password manager**:
+Generate every password and secret with `openssl rand -hex 32`, run once per value. The scripts read `.env` with bash, so a value you type by hand should use only letters, digits and `- _ . : / @ +`, or be wrapped in single quotes. `.env.example` explains each line. Then **save a copy of the finished `.env` in a password manager**:
 
 | Lose this | And this happens |
 |---|---|
@@ -116,7 +116,7 @@ Generate every password and secret with `openssl rand -hex 32`, run once per val
 
 `.env` is listed in `.gitignore`. Never commit it, and never paste it into a chat or an issue.
 
-For the first start, set `ADMIN_EMAIL` and `ADMIN_PASSWORD`. That creates the first admin account on the empty database.
+For the first start, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` (a long generated password). That creates the first admin account on the empty database.
 
 ## 8. Deploy
 
@@ -128,7 +128,7 @@ The first run builds the backend image, which takes several minutes. It then:
 
 1. starts MySQL;
 2. starts the backend, which applies the database migrations as the migration user;
-3. gives the application user table grants, with `SELECT`/`INSERT` only on `audit_events`, so the app can never edit the audit log;
+3. gives the application user table grants, with `SELECT`/`INSERT` only on `audit_events`, so SQL sent over the app's own connection can't change or delete the audit log (a bug or SQL injection can't rewrite it; someone who takes over the whole backend process still could, since it also holds the migration password for Flyway);
 4. waits until the backend is healthy;
 5. starts Caddy, which fetches the HTTPS certificate.
 
@@ -138,20 +138,23 @@ Check from your laptop:
 curl https://hunarsetu-api.duckdns.org/actuator/health
 ```
 
-It must answer `{"status":"UP"}`. Then delete the `ADMIN_EMAIL` and `ADMIN_PASSWORD` lines from `.env`. They are only used while the database is empty.
+It must answer `{"status":"UP"}`. Then delete the `ADMIN_EMAIL` and `ADMIN_PASSWORD` lines from `.env` and run `./scripts/deploy.sh --no-pull --no-build`, so the running container forgets them too. They are only used while the database is empty.
 
 ## 9. Connect the frontend
 
 1. In Vercel, set `NEXT_PUBLIC_API_BASE_URL=https://hunarsetu-api.duckdns.org` and `NEXT_PUBLIC_MEDIA_ORIGIN=https://<account-id>.r2.cloudflarestorage.com`, for Production and Preview. Then redeploy. See [Frontend on Vercel](runbook.md#frontend-on-vercel).
 2. Put the Vercel production URL in `.env` as `APP_CORS_ALLOWED_ORIGINS`, and the same URL in the R2 evidence bucket's CORS rule.
-3. Apply the new `.env`: `./scripts/deploy.sh --no-pull`.
+3. Apply the new `.env`: `./scripts/deploy.sh --no-pull --no-build`.
 
 ## 10. Check it works before anyone relies on it
 
 1. **Smoke test:** do the [post-deploy smoke test](runbook.md#frontend-on-vercel). Log in as a test worker on a real phone, capture one photo, and see it reach `SUBMITTED` and the mentor's queue.
 2. **Client IPs:** do [the two-network rate-limit check](runbook.md#backend-deployment-checklist). With Caddy on the same VM it should pass as is, because Caddy forwards from the Docker network, which the backend trusts.
 3. **A backup:** run `./scripts/backup.sh` by hand and check that the file appears in the `hunarsetu-backups` bucket.
-4. **A restore drill:** `./scripts/restore.sh db/<that file name> restore_drill`. It downloads, decrypts and restores into a scratch database, then prints row counts to compare with the live ones. Drop the scratch database afterwards with the command it prints. Write down the date and how long it took.
+4. **A restore drill:** `./scripts/restore.sh db/<that file name> restore_drill`. It downloads, decrypts and checks the backup is complete, restores it into a scratch database, then prints row counts to compare with the live ones. Drop the scratch database afterwards with the command it prints. Write down the date and how long it took.
+5. **Alerts, so problems find you instead of the other way round** (both free):
+   - **Backups:** create a check at [healthchecks.io](https://healthchecks.io) with a period of 1 day and a grace of 2 hours, and put its ping URL in `.env` as `BACKUP_PING_URL`. Every successful backup pings it; if a night's backup fails or doesn't run, you get an email. Without this, backups could stop unnoticed while the bucket's 30-day rule quietly deletes the old ones.
+   - **The API itself:** add an HTTPS monitor for `https://<API_DOMAIN>/actuator/health` at an uptime service such as UptimeRobot, with certificate-expiry alerts turned on. Let's Encrypt no longer emails before a certificate expires, so this is how you hear about a failed renewal.
 
 ---
 
@@ -168,10 +171,18 @@ It must answer `{"status":"UP"}`. Then delete the `ADMIN_EMAIL` and `ADMIN_PASSW
 | Free old Docker images | `docker image prune -f` |
 | Reboot the VM | `sudo reboot`: every container starts again by itself (`restart: unless-stopped`) |
 
-- **Certificates** renew themselves. Let's Encrypt emails `ACME_EMAIL` if renewal ever fails.
-- **Security updates** install themselves. When `/var/run/reboot-required` exists, reboot at a quiet time.
-- **Rotating a secret:** follow [Rotating secrets](runbook.md#rotating-secrets), change it in `.env`, then run `./scripts/deploy.sh --no-pull`.
-- **Restoring the live database:** see the comments in `scripts/restore.sh` and [Backup and restore](runbook.md#backup-and-restore). It means stopping the backend, restoring with `--into-live`, granting, then starting it again. Then repeat any consent withdrawals made since that backup.
+- **Certificates** renew themselves. Let's Encrypt no longer sends expiry emails, so the uptime monitor from step 10 is what warns you if a renewal fails.
+- **Security updates** for Ubuntu and the Docker packages install themselves. When `/var/run/reboot-required` exists, reboot at a quiet time. MySQL, Caddy and the Java base image are updated by every `./scripts/deploy.sh` (without `--no-build`), so run it at least monthly even when there is no new code.
+- **Never run `docker compose down -v`.** The `-v` deletes the database volume. `docker compose down` (without `-v`) and `docker compose restart` are safe.
+- **Leave the VM's timezone at UTC.** The backup runs at 21:00 UTC, which is 02:30 IST.
+- **Rotating a secret:** follow [Rotating secrets](runbook.md#rotating-secrets), change it in `.env`, then run `./scripts/deploy.sh --no-pull --no-build`.
+- **Rotating a database password** is different: MySQL only reads the `MYSQL_*` passwords when the database is first created, so changing `.env` alone locks the app out. Change it in MySQL first, then in `.env`:
+  ```bash
+  NEW=$(openssl rand -hex 32)
+  docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot' <<< "ALTER USER 'hs_app'@'%' IDENTIFIED BY '$NEW';"
+  ```
+  Put `$NEW` in `.env` as `MYSQL_APP_PASSWORD` (or the migration user and `MYSQL_MIGRATION_PASSWORD`), then run `./scripts/deploy.sh --no-pull --no-build`. For the root password, use `'root'@'%'` and `'root'@'localhost'`, and recreate the container (`docker compose up -d --force-recreate mysql`) so its healthcheck and scripts see the new value.
+- **Restoring the live database:** see the comments in `scripts/restore.sh` and [Backup and restore](runbook.md#backup-and-restore). It means stopping the backend, restoring with `--into-live` (which first checks the backup is complete and saves the current database to `backups/`), granting, then starting it again. Then repeat any consent withdrawals made since that backup.
 
 ## When something goes wrong
 
@@ -184,5 +195,7 @@ It must answer `{"status":"UP"}`. Then delete the `ADMIN_EMAIL` and `ADMIN_PASSW
 | The app says "check your connection", but the API is up | `APP_CORS_ALLOWED_ORIGINS` doesn't exactly match the Vercel URL (scheme, no trailing slash). |
 | Photos stay "waiting to send" | The R2 CORS rule or `NEXT_PUBLIC_MEDIA_ORIGIN` is wrong. See the runbook. |
 | Email from Oracle about reclaiming an idle instance | The account isn't on Pay As You Go yet (step 1.3). |
+| healthchecks.io says a backup is late | `tail backups/backup.log` shows why. Fix it, then run `./scripts/backup.sh` by hand. |
+| Every phone shares one rate limit after you added IPv6 | Docker's proxy hides the client address of IPv6 connections. Keep the domain IPv4-only (an `A` record, no `AAAA`). |
 
 **If Oracle ever changes its terms or closes the account:** the database is in last night's backup in R2, and the photos are in R2 too. Create any Ubuntu VM elsewhere, then follow steps 6–9 with the same `.env`. Then restore the latest backup into the live database (stop the backend, `restore.sh ... --into-live`, grant, start).

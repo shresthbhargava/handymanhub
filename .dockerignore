@@ -1,0 +1,9 @@
+# The backend image needs only pom.xml and src/ (see Dockerfile).
+.git
+frontend
+target
+logs
+docs
+deploy/vm/.env
+deploy/vm/backups
+**/node_modules

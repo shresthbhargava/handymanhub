@@ -4,9 +4,11 @@
 #
 #   sudo ./deploy/vm/scripts/setup-host.sh
 #
-# It installs Docker, opens ports 80/443 in the VM's own firewall, turns on
+# It opens ports 80/443 in the VM's own firewall, installs Docker, turns on
 # automatic security updates and schedules the nightly backup. Safe to re-run.
+# Leave the VM's timezone at UTC: the backup time below assumes it.
 set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
 
 if [ "$(id -u)" -ne 0 ]; then
   echo "Run with sudo." >&2; exit 1
@@ -14,9 +16,33 @@ fi
 RUN_AS="${SUDO_USER:-ubuntu}"
 VM_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+echo "== Firewall inside the VM"
+# Oracle's Ubuntu images ship iptables rules that end INPUT with a REJECT, on top
+# of the cloud firewall (the VCN security list). Accept 80/443 before that REJECT.
+# (Docker forwards published ports through the FORWARD chain, so these rules
+# matter for anything reaching the VM itself; the VCN security list must allow
+# 80/443 as well, see docs/deploy-oracle.md step 3.)
+# This runs before Docker is installed, so the saved rules don't include
+# Docker's own chains, which Docker recreates at every start.
+apt-get update
+apt-get install -y iptables-persistent netfilter-persistent
+reject_at=$(iptables -L INPUT --line-numbers -n | awk '$2 == "REJECT" { print $1; exit }')
+for rule in "-p tcp --dport 80" "-p tcp --dport 443" "-p udp --dport 443"; do
+  # shellcheck disable=SC2086
+  if ! iptables -C INPUT -m state --state NEW $rule -j ACCEPT 2>/dev/null; then
+    if [ -n "$reject_at" ]; then
+      iptables -I INPUT "$reject_at" -m state --state NEW $rule -j ACCEPT
+    else
+      iptables -A INPUT -m state --state NEW $rule -j ACCEPT
+    fi
+  fi
+done
+if ! command -v docker >/dev/null; then
+  netfilter-persistent save
+fi
+
 echo "== Docker"
 if ! command -v docker >/dev/null; then
-  apt-get update
   apt-get install -y ca-certificates curl
   install -m 0755 -d /etc/apt/keyrings
   curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
@@ -30,20 +56,15 @@ fi
 usermod -aG docker "$RUN_AS"
 systemctl enable --now docker
 
-echo "== Firewall inside the VM"
-# Oracle's Ubuntu images ship iptables rules that REJECT everything except SSH,
-# on top of the cloud firewall (the VCN security list). Both must allow 80/443.
-apt-get install -y iptables-persistent netfilter-persistent
-for rule in "-p tcp --dport 80" "-p tcp --dport 443" "-p udp --dport 443"; do
-  # shellcheck disable=SC2086
-  iptables -C INPUT -m state --state NEW $rule -j ACCEPT 2>/dev/null \
-    || iptables -I INPUT 5 -m state --state NEW $rule -j ACCEPT
-done
-netfilter-persistent save
-
-echo "== Automatic security updates"
+echo "== Automatic security updates (Ubuntu and Docker packages)"
 apt-get install -y unattended-upgrades
 dpkg-reconfigure -f noninteractive unattended-upgrades
+cat > /etc/apt/apt.conf.d/52hunarsetu-docker-updates <<'CONF'
+// Docker comes from download.docker.com, which unattended-upgrades skips by default.
+Unattended-Upgrade::Origins-Pattern {
+        "origin=Docker";
+};
+CONF
 
 echo "== Swap (only if the VM has under 4 GB of memory)"
 mem_kb=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
@@ -56,8 +77,9 @@ echo "== Nightly backup at 02:30 IST (21:00 UTC)"
 cron_line="0 21 * * * ${VM_DIR}/scripts/backup.sh >> ${VM_DIR}/backups/backup.log 2>&1"
 mkdir -p "${VM_DIR}/backups"
 chown "$RUN_AS" "${VM_DIR}/backups"
-( crontab -u "$RUN_AS" -l 2>/dev/null | grep -v 'scripts/backup.sh' ; echo "$cron_line" ) | crontab -u "$RUN_AS" -
+chmod 700 "${VM_DIR}/backups"
+( crontab -u "$RUN_AS" -l 2>/dev/null | grep -v 'scripts/backup.sh' || true ; echo "$cron_line" ) | crontab -u "$RUN_AS" -
 
 echo
 echo "Done. Log out and back in (so '$RUN_AS' can use docker), then:"
-echo "  cd ${VM_DIR} && cp .env.example .env && nano .env && ./scripts/deploy.sh"
+echo "  cd ${VM_DIR} && cp .env.example .env && chmod 600 .env && nano .env && ./scripts/deploy.sh"

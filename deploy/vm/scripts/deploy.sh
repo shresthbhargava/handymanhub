@@ -1,14 +1,14 @@
 #!/bin/bash
 # Builds and (re)starts the stack, safely, in this order:
 #   1. pull the latest main (skip with --no-pull)
-#   2. build the backend image
+#   2. update MySQL and Caddy images, build the backend on a fresh base image
 #   3. start MySQL and wait for it
 #   4. start the backend: Flyway migrates as the migration user
 #   5. grant the app user access to every table (new ones too)
 #   6. wait until the backend is healthy, then start Caddy
 # Run it for the first install and for every update:  ./scripts/deploy.sh
 # Options: --no-pull (deploy the checkout as it is), --no-build (use the
-# hunarsetu-backend:latest image already on this machine).
+# hunarsetu-backend:latest image already on this machine, e.g. after editing .env).
 . "$(dirname "$0")/lib.sh"
 
 pull=1; build=1
@@ -26,38 +26,52 @@ if [ "$pull" = 1 ]; then
 fi
 
 if [ "$build" = 1 ]; then
-  log "building the backend image (a few minutes the first time)"
-  compose build backend
+  log "updating MySQL and Caddy images (security fixes)"
+  compose pull --quiet mysql caddy
+  log "building the backend image on a fresh base image (a few minutes the first time)"
+  compose build --pull backend
+  # The image this build replaced is now unused; don't let old ones fill the disk.
+  docker image prune -f >/dev/null
+elif ! docker image inspect hunarsetu-backend:latest >/dev/null 2>&1; then
+  echo "--no-build, but there is no hunarsetu-backend:latest image yet: run without --no-build." >&2
+  exit 1
 fi
 
 log "starting MySQL"
 compose up -d mysql
-wait_for 180 sh -c 'docker compose ps mysql --format "{{.Health}}" | grep -q healthy' \
-  || { echo "MySQL did not become healthy; see: docker compose logs mysql" >&2; exit 1; }
+wait_for 180 is_healthy mysql \
+  || { echo "MySQL is not healthy ($(health_of mysql)); see: docker compose logs mysql" >&2; exit 1; }
 
-expected=$(find "$REPO_DIR/src/main/resources/db/migration" -name 'V*.sql' | wc -l)
+# The migrations this image carries, counted inside the image, not in the
+# checkout, which can differ after a pull with --no-build.
+expected=$(docker run --rm --entrypoint sh hunarsetu-backend:latest -c \
+  'unzip -l app.jar | grep -cE "BOOT-INF/classes/db/migration/V[^/]*\.sql$"')
 migrated() {
   mysql_root -N -B -e "SELECT COUNT(*) FROM \`${MYSQL_DATABASE}\`.flyway_schema_history
-                       WHERE success = 1 AND version IS NOT NULL" 2>/dev/null
+                       WHERE success = 1 AND type <> 'BASELINE' AND version IS NOT NULL" 2>/dev/null || true
 }
 failed_migrations() {
   mysql_root -N -B -e "SELECT COUNT(*) FROM \`${MYSQL_DATABASE}\`.flyway_schema_history
                        WHERE success = 0" 2>/dev/null || echo 0
 }
+show_backend_logs() { compose logs --tail=40 backend >&2 || true; }
 
-log "starting the backend; Flyway applies any new migrations ($expected in this release)"
+before=$(migrated); before=${before:-0}
+log "starting the backend; Flyway applies any new migrations ($expected in this image, $before already applied)"
 compose up -d --no-build backend
 # On a first install the backend migrates, then stops because the app user has
 # no grants yet. Docker restarts it; once granted, it starts normally.
 waited=0
-until [ "$(migrated || echo 0)" -ge "$expected" ]; do
+while :; do
+  done_count=$(migrated); done_count=${done_count:-0}
+  [ "$done_count" -ge "$expected" ] && break
   if [ "$(failed_migrations)" -gt 0 ]; then
-    echo "A migration failed. Fix it before anything else; see: docker compose logs backend" >&2
-    exit 1
+    echo "A migration failed. Fix it before anything else. Last backend log lines:" >&2
+    show_backend_logs; exit 1
   fi
   if [ "$waited" -ge 300 ]; then
-    echo "Migrations did not finish in 5 minutes; see: docker compose logs backend" >&2
-    exit 1
+    echo "Only $done_count of $expected migrations applied after 5 minutes. Last backend log lines:" >&2
+    show_backend_logs; exit 1
   fi
   sleep 5; waited=$((waited + 5))
 done
@@ -66,9 +80,13 @@ log "migrations done ($expected applied)"
 "$VM_DIR/scripts/grant-app-user.sh"
 
 log "waiting for the backend to be healthy"
-compose restart backend >/dev/null
-wait_for 300 sh -c 'docker compose ps backend --format "{{.Health}}" | grep -q healthy' \
-  || { echo "The backend is not healthy; see: docker compose logs backend" >&2; exit 1; }
+# A backend that stopped for lack of grants (first install, or a release with a
+# new table) restarts by itself; give it a minute, then restart it ourselves.
+if ! wait_for 60 is_healthy backend; then
+  compose restart backend >/dev/null
+  wait_for 300 is_healthy backend \
+    || { echo "The backend is not healthy ($(health_of backend)). Last log lines:" >&2; show_backend_logs; exit 1; }
+fi
 
 log "starting Caddy (HTTPS for ${API_DOMAIN})"
 compose up -d --no-build caddy

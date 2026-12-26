@@ -38,6 +38,13 @@ management:
       # internal counts and the database type to anyone.
       show-details: never
 
+# The API description and Swagger UI stay off on the public server.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
 logging:
   level:
     com.handymanhub: INFO

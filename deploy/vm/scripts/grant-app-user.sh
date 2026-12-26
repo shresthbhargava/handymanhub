@@ -1,7 +1,8 @@
 #!/bin/bash
 # Gives the application user table grants on every table the migrations made:
 # SELECT, INSERT, UPDATE, DELETE, except audit_events, which gets SELECT and
-# INSERT only, so the app can never change or delete the audit log.
+# INSERT only, so SQL sent over the app's connection can't change or delete
+# the audit log.
 # Safe to run any number of times. deploy.sh runs it after every migration,
 # so a release that adds a table is covered automatically.
 . "$(dirname "$0")/lib.sh"

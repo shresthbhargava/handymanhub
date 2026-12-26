@@ -9,7 +9,7 @@
 
 	# Health is public for uptime checks; the rest of Actuator stays inside.
 	@actuatorInternal {
-		path /actuator/*
+		path /actuator /actuator/*
 		not path /actuator/health
 	}
 	respond @actuatorInternal 404

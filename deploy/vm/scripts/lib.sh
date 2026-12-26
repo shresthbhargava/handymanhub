@@ -9,6 +9,8 @@ if [ ! -f .env ]; then
   echo "deploy/vm/.env is missing: copy .env.example to .env and fill it in." >&2
   exit 1
 fi
+# .env is read by bash: keep values to letters, digits and - _ . : / @ +
+# (openssl rand -hex 32 gives exactly that), or put a value in single quotes.
 set -a
 # shellcheck disable=SC1091
 . ./.env
@@ -16,11 +18,15 @@ set +a
 
 compose() { docker compose "$@"; }
 
-# Runs SQL as MySQL root inside the container. The password goes in through the
-# environment, never on a command line where `ps` would show it.
+# Runs SQL as MySQL root inside the container, using the password the container
+# already holds, so it never appears on a command line where `ps` would show it.
 mysql_root() {
-  compose exec -T -e MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql mysql -uroot "$@"
+  compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot "$@"' sh "$@"
 }
+
+# The backend's health as Docker reports it: healthy, unhealthy, starting or empty.
+health_of() { docker compose ps "$1" --format '{{.Health}}' 2>/dev/null; }
+is_healthy() { [ "$(health_of "$1")" = "healthy" ]; }
 
 log() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 
