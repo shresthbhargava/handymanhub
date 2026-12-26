@@ -72,7 +72,7 @@ Controller → Service → Repository → MySQL
 | `APP_CORS_ALLOWED_ORIGINS` | For a web frontend | Comma-separated exact origins that may call the API from a browser. Defaults to `http://localhost:3000`. |
 | `AUDIT_PSEUDONYM_KEY` | Required | Keys the pseudonym that stands in for a worker's id in the audit log; the app refuses to start without it. Keep it stable. |
 | `PILOT_EXPORT_KEY` | For the research export | Keys the export's pseudonyms. Without it the export answers 503 and everything else works. Generate with `openssl rand -hex 32` and keep it for the whole study: changing it changes every pseudonym. |
-| `MEDIA_STORE` (`media.store`) | Optional | `memory` (default; photos are lost on restart) or `s3`. The `railway` profile sets `s3`; the `prod` demo keeps `memory`. |
+| `MEDIA_STORE` (`media.store`) | Optional | `memory` (default; photos are lost on restart) or `s3`. The `vm` and `railway` profiles set `s3`; the `prod` demo keeps `memory`. |
 | `MEDIA_S3_ENDPOINT`, `MEDIA_S3_BUCKET`, `MEDIA_S3_ACCESS_KEY_ID`, `MEDIA_S3_SECRET_ACCESS_KEY` | With `s3` | The S3-compatible bucket (Cloudflare R2). Without an endpoint and bucket the app refuses to start. |
 | `MEDIA_S3_REGION` | Optional | Defaults to `auto`, as R2 expects. |
 
@@ -350,9 +350,17 @@ src/main/java/com/handymanhub/
 src/main/resources/db/migration/   Flyway V1–V24
 .github/workflows/ci.yml           H2 + MySQL test jobs
 docs/runbook.md                    Operating the pilot
+docs/deploy-oracle.md              Deploying the backend on a free Oracle Cloud VM
+deploy/vm/                         Compose stack and scripts for that VM
 frontend/                          HunarSetu pilot app (Next.js static export)
 scripts/e2e-stack.sh               Backend stack for the frontend's end-to-end tests
 ```
+
+---
+
+## Deploying the pilot backend
+
+The pilot backend runs on one free Oracle Cloud VM: MySQL 8.4, the backend and Caddy (HTTPS) in Docker Compose, with nightly encrypted backups to R2. Step-by-step guide: [docs/deploy-oracle.md](docs/deploy-oracle.md). The same `deploy/vm/` files work on any Ubuntu VM.
 
 ---
 

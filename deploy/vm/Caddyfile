@@ -1,0 +1,41 @@
+# HTTPS in front of the backend. Caddy gets and renews a Let's Encrypt
+# certificate for API_DOMAIN by itself; ports 80 and 443 must be open.
+{
+	email {$ACME_EMAIL}
+}
+
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	# Health is public for uptime checks; the rest of Actuator stays inside.
+	@actuatorInternal {
+		path /actuator/*
+		not path /actuator/health
+	}
+	respond @actuatorInternal 404
+
+	# Photos go straight from the phone to R2, so requests here stay small.
+	request_body {
+		max_size 1MB
+	}
+
+	# One backend, so no active health checks: they would mark it down during
+	# a deploy's restart and keep answering 503 after it is back. Instead, a
+	# request that can't connect retries for up to 20 s while it restarts.
+	reverse_proxy backend:8080 {
+		lb_try_duration 20s
+		lb_try_interval 1s
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

@@ -1,0 +1,92 @@
+# HunarSetu backend on one VM: MySQL 8.4, the Spring Boot backend and Caddy (HTTPS).
+# Guide: docs/deploy-oracle.md. Settings and secrets come from deploy/vm/.env.
+#
+#   cd deploy/vm && ./scripts/deploy.sh
+#
+# Only Caddy is reachable from outside (ports 80 and 443). MySQL and the backend
+# listen on the private Docker network only.
+name: hunarsetu
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set in .env}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-hunarsetu}
+      # The migration user: all privileges on the database, used by Flyway only.
+      MYSQL_USER: ${MYSQL_MIGRATION_USER:-hs_migrate}
+      MYSQL_PASSWORD: ${MYSQL_MIGRATION_PASSWORD:?set in .env}
+      # The application user: created with no grants by mysql-init/; table grants
+      # are added after migrations by scripts/grant-app-user.sh.
+      MYSQL_APP_USER: ${MYSQL_APP_USER:-hs_app}
+      MYSQL_APP_PASSWORD: ${MYSQL_APP_PASSWORD:?set in .env}
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./mysql-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+  backend:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    image: hunarsetu-backend:latest
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: vm
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-hunarsetu}?useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_APP_USER:-hs_app}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_APP_PASSWORD}
+      SPRING_FLYWAY_USER: ${MYSQL_MIGRATION_USER:-hs_migrate}
+      SPRING_FLYWAY_PASSWORD: ${MYSQL_MIGRATION_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?set in .env (openssl rand -hex 32)}
+      AUDIT_PSEUDONYM_KEY: ${AUDIT_PSEUDONYM_KEY:?set in .env (openssl rand -hex 32)}
+      PILOT_EXPORT_KEY: ${PILOT_EXPORT_KEY:-}
+      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:?set in .env to the Vercel URL}
+      MEDIA_S3_ENDPOINT: ${MEDIA_S3_ENDPOINT:?set in .env}
+      MEDIA_S3_REGION: ${MEDIA_S3_REGION:-auto}
+      MEDIA_S3_BUCKET: ${MEDIA_S3_BUCKET:?set in .env}
+      MEDIA_S3_ACCESS_KEY_ID: ${MEDIA_S3_ACCESS_KEY_ID:?set in .env}
+      MEDIA_S3_SECRET_ACCESS_KEY: ${MEDIA_S3_SECRET_ACCESS_KEY:?set in .env}
+      RATE_LIMIT_MAX_REQUESTS: ${RATE_LIMIT_MAX_REQUESTS:-5}
+      RATE_LIMIT_REFRESH_MAX_REQUESTS: ${RATE_LIMIT_REFRESH_MAX_REQUESTS:-60}
+      # First admin, created only on an empty database. Remove both after first start.
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=50
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 90s
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?set in .env, e.g. hunarsetu-api.duckdns.org}
+      ACME_EMAIL: ${ACME_EMAIL:?set in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  mysql_data:
+  caddy_data:
+  caddy_config:

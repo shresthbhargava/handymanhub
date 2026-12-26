@@ -1,0 +1,48 @@
+# Profile for a single virtual machine running MySQL, the backend and Caddy with
+# Docker Compose (deploy/vm/). Used for the Oracle Cloud Always Free set-up, and
+# unchanged on any other Linux VM.
+spring:
+  # Connection details come from SPRING_DATASOURCE_URL / _USERNAME / _PASSWORD and
+  # the migration user from SPRING_FLYWAY_USER / _PASSWORD (deploy/vm/.env).
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+      connection-timeout: 30000
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    database-platform: org.hibernate.dialect.MySQLDialect
+    show-sql: false
+  # Schema comes from the Flyway migrations, as in every other profile; Hibernate
+  # only checks that the entities match it.
+  flyway:
+    enabled: true
+
+server:
+  # Caddy terminates HTTPS and forwards from the Docker network (172.16-31.x),
+  # which Tomcat's RemoteIpValve trusts by default, so X-Forwarded-For gives the
+  # real client IP that RateLimitFilter keys on.
+  forward-headers-strategy: native
+  port: 8080
+  tomcat:
+    threads:
+      max: 20
+      min-spare: 2
+
+management:
+  endpoint:
+    health:
+      # /actuator/health is public (uptime checks); its details would show
+      # internal counts and the database type to anyone.
+      show-details: never
+
+logging:
+  level:
+    com.handymanhub: INFO
+    org.hibernate.SQL: WARN
+
+media:
+  # Real storage: startup fails unless the MEDIA_S3_* variables are set.
+  store: s3
