@@ -8,8 +8,8 @@ import { useOnline } from "@/components/admin/useOnline";
 import { AppHeader } from "@/components/AppHeader";
 import { Loading } from "@/components/Loading";
 import { RequireRole } from "@/components/RequireRole";
-import { mentorName, overdueFirst, RUNBOOK_UNASSIGNED } from "@/lib/adminData";
-import type { AssessmentBacklogDto, MentorSummary } from "@/lib/api/types";
+import { mentorName, overdueFirst, RUNBOOK_COLLUSION, RUNBOOK_UNASSIGNED } from "@/lib/adminData";
+import type { AssessmentBacklogDto, CollusionReportRow, MentorSummary } from "@/lib/api/types";
 import { useStoredSession } from "@/lib/services";
 import { useDateTime } from "@/lib/useDateTime";
 
@@ -37,7 +37,14 @@ export default function AdminPage() {
             </Link>
           ))}
         </nav>
-        {session ? <Backlog userId={session.userId} /> : <Loading />}
+        {session ? (
+          <>
+            <Backlog userId={session.userId} />
+            <Collusion userId={session.userId} />
+          </>
+        ) : (
+          <Loading />
+        )}
       </main>
     </RequireRole>
   );
@@ -107,6 +114,49 @@ function Backlog({ userId }: { userId: number }) {
       <h2>{t("backlog")}</h2>
       {body}
     </>
+  );
+}
+
+/**
+ * Mentor–worker pairs whose ratings ran above the other mentors' (spec 4.6). Report
+ * only: a prompt to look, not a finding. Online only: it names workers.
+ */
+function Collusion({ userId }: { userId: number }) {
+  const t = useTranslations("admin");
+  const tCommon = useTranslations("common");
+  const report = useOnline<CollusionReportRow[]>(userId, "/api/v1/admin/collusion-report");
+  const id = useId();
+
+  let body: ReactNode;
+  if (report.data === null) body = <LoadFailed retry={report.reload} />;
+  else if (!report.data) body = <p role="status">{tCommon("loading")}</p>;
+  else if (report.data.length === 0) body = <p>{t("collusionNone")}</p>;
+  else
+    body = (
+      <ul className="rows">
+        {report.data.map((row) => (
+          <li key={`${row.mentorProfileId}:${row.workerProfileId}`}>
+            <p>
+              {t("collusionPair", {
+                mentor: row.mentorName ?? String(row.mentorProfileId),
+                worker: row.workerName ?? String(row.workerProfileId),
+              })}
+            </p>
+            <p>{t("collusionDetail", { items: row.items, excess: row.meanExcess.toFixed(2) })}</p>
+          </li>
+        ))}
+      </ul>
+    );
+
+  return (
+    <section aria-labelledby={id}>
+      <h2 id={id}>{t("collusionTitle")}</h2>
+      <p>{t("collusionHelp")}</p>
+      {body}
+      <a href={RUNBOOK_COLLUSION} className="button" target="_blank" rel="noopener noreferrer">
+        <span aria-hidden="true">📖</span> {t("collusionRunbook")}
+      </a>
+    </section>
   );
 }
 

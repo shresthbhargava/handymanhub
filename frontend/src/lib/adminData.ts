@@ -8,6 +8,10 @@ import { problemsFrom, type Problem } from "./onboarding";
 export const RUNBOOK_UNASSIGNED =
   "https://github.com/shresthbhargava/handymanhub/blob/main/docs/runbook.md#unassigned-evidence";
 
+/** The runbook's section on the collusion report. The anchor is kept stable for it. */
+export const RUNBOOK_COLLUSION =
+  "https://github.com/shresthbhargava/handymanhub/blob/main/docs/runbook.md#collusion-report";
+
 type Open = AssessmentBacklogDto["open"][number];
 
 /**

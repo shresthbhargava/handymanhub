@@ -185,6 +185,21 @@ export type AssessmentBacklogDto = {
 };
 
 /**
+ * One row of GET /api/v1/admin/collusion-report (spec 4.6), by meanExcess descending.
+ * A prompt to look, not a finding. A name is null when the account is gone.
+ */
+export type CollusionReportRow = {
+  mentorProfileId: number;
+  mentorName: string | null;
+  workerProfileId: number;
+  workerName: string | null;
+  /** Co-rated items of this worker that this mentor rated: 5 or more. */
+  items: number;
+  /** Mean of (this mentor's rating − the other raters' mean), on the 1–5 scale; above 1. */
+  meanExcess: number;
+};
+
+/**
  * GET /api/v1/admin/ops-report. The window is [from, to). openAssignments,
  * overdueAssignments, needsSecondRater and staleDrafts are as of to; the
  * other counts cover the window.
