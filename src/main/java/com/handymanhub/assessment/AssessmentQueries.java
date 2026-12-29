@@ -9,6 +9,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -25,10 +27,13 @@ public class AssessmentQueries {
 
     private final AssessmentAssignmentRepository assignments;
     private final AssessmentRepository assessments;
+    private final Clock clock;
 
-    public AssessmentQueries(AssessmentAssignmentRepository assignments, AssessmentRepository assessments) {
+    public AssessmentQueries(AssessmentAssignmentRepository assignments, AssessmentRepository assessments,
+                             Clock clock) {
         this.assignments = assignments;
         this.assessments = assessments;
+        this.clock = clock;
     }
 
     /** An entry for every id asked for; one with no raters has 0 and an empty list. */
@@ -65,6 +70,39 @@ public class AssessmentQueries {
                         reasons.getOrDefault(a.getEvidenceId(), Map.of()).get(a.getMentorProfileId()),
                         a.getDecision(), a.getRating(), a.getConfidence(), a.getCreatedAt(),
                         superseded.contains(a.getId())))
+                .toList();
+    }
+
+    /** Open assignments now, and those past due: the backlog's open rows and its overdue flag. */
+    public OpenAssignments openAssignments() {
+        return new OpenAssignments(assignments.countByStatus(AssignmentStatus.OPEN),
+                assignments.countByStatusAndDueAtBefore(AssignmentStatus.OPEN, clock.instant()));
+    }
+
+    /** How many items the backlog lists as single-rater: one assignment row, whatever its status. */
+    public long singleRaterItemCount() {
+        return assignments.findSingleRaterEvidenceIds().size();
+    }
+
+    /**
+     * Every assessment written from {@code from} (inclusive) to {@code to}
+     * (exclusive), live and superseded, oldest first, with when its mentor was
+     * assigned the item.
+     */
+    public List<AssessmentTiming> assessmentsBetween(Instant from, Instant to) {
+        List<Assessment> written = assessments.findWrittenBetween(from, to);
+        if (written.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, Map<Long, Instant>> assignedAt = assignments.findByEvidenceIdIn(
+                        written.stream().map(Assessment::getEvidenceId).collect(Collectors.toSet())).stream()
+                .collect(Collectors.groupingBy(AssessmentAssignment::getEvidenceId,
+                        Collectors.toMap(AssessmentAssignment::getMentorProfileId,
+                                AssessmentAssignment::getAssignedAt)));
+        return written.stream()
+                .map(a -> new AssessmentTiming(a.getMentorProfileId(),
+                        assignedAt.getOrDefault(a.getEvidenceId(), Map.of()).get(a.getMentorProfileId()),
+                        a.getCreatedAt(), a.getSupersedesId() != null))
                 .toList();
     }
 }

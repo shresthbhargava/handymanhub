@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -37,6 +38,10 @@ public interface AssessmentAssignmentRepository extends JpaRepository<Assessment
     long countByMentorProfileIdAndStatus(Long mentorProfileId, AssignmentStatus status);
 
     List<AssessmentAssignment> findByStatusOrderByDueAtAscIdAsc(AssignmentStatus status);
+
+    long countByStatus(AssignmentStatus status);
+
+    long countByStatusAndDueAtBefore(AssignmentStatus status, Instant at);
 
     @Query("SELECT DISTINCT a.evidenceId FROM AssessmentAssignment a")
     List<UUID> findAssignedEvidenceIds();
