@@ -213,6 +213,18 @@ Some mentors rate more generously than others. Where two or more mentors rated t
 - **What to tell mentors before onboarding.** The mentor information sheet should say: "the platform adjusts for how generously each mentor rates compared with the other mentors; a worker may be able to see the size of that adjustment."
 - **If a mentor objects.** Revisit this decision. Hiding the per-item ratings and weights from workers' own explanation would only partly close the gap.
 
+### Collusion report
+
+The admin home screen lists, under **Ratings to look at** (जाँचने लायक रेटिंग), each mentor–worker pair where that mentor's ratings for that worker were more than 1 point above the other mentors' ratings, on average, across 5 or more shared items. It is also `GET /api/v1/admin/collusion-report`, with the mentor's and the worker's names, the number of shared items and the mean excess, highest first (spec §4.6).
+
+- **What a flag means.** That mentor rated that worker noticeably higher than a second rater did on the same items. That can be a friendship or a favour; it can also be a mentor who saw the work in person, or a second rater who is strict. A flag is a prompt to look, not a finding. Do not tell the mentor or the worker they have been flagged as if something were proven.
+- **Report only.** Nothing changes automatically: no rating, score or assignment is touched. The report uses the ratings as the mentors gave them, not the bias-corrected ones, and only items still submitted, so a withdrawn worker drops out.
+- **What to do.**
+  1. **Check the items.** List every rating of that worker's submitted items, revisions included: `SELECT a.evidence_id, a.mentor_profile_id, a.decision, a.rating, a.comment, a.created_at FROM assessments a JOIN evidence e ON e.id = a.evidence_id WHERE e.worker_profile_id = <workerProfileId from the API> AND e.status = 'SUBMITTED' ORDER BY a.evidence_id, a.created_at;`. Compare the flagged mentor's ratings and comments with the other rater's on the same items.
+  2. **Talk to the mentor** about how they judged those items, as a normal calibration conversation.
+  3. **Add a second rater.** The app cannot add one to items already submitted. New items get one when another mentor of the trade is eligible: every item of a supervised worker, and about 1 in 5 of the rest. So make sure the trade has another mentor (onboard one if not). Note what you found and the date.
+- **Expect nothing for weeks.** A pair needs 5 items rated by that mentor and at least one other, and only about 1 item in 5 gets a second rater (more for supervised workers). An empty list early in the pilot means there is not enough shared data yet, not that all is well.
+
 ## Unassigned evidence
 
 An item is unassigned when its trade had no eligible mentor at the moment it was submitted: no mentor of that trade, or only the mentor who captured it. The admin home screen lists these under **No mentor assigned** (कोई मेंटर तय नहीं), highlighted, with a link to this section.
