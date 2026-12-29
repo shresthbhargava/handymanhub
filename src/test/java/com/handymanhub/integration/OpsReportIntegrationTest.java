@@ -230,6 +230,60 @@ class OpsReportIntegrationTest extends AbstractIntegrationTest {
         mvc.perform(get(URL)).andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void csvHasTheReportsFiguresOneRowEach() throws Exception {
+        Long tradeId = fixtures.trade().tradeId();
+        TaskRef task = fixtures.task(tradeId, 3, false);
+        TestStaff mentor = fixtures.mentor(tradeId);
+        TestStaff idle = fixtures.mentor(fixtures.trade().tradeId());
+        rename(mentor, "=Mentor, \"C\"");
+        UUID item = submitAt(fixtures.worker(null), task, from.plus(Duration.ofHours(1)));
+        assessAt(mentor, item, from.plus(Duration.ofHours(4)), null);
+        clock.set(now);
+        JsonNode report = report(14);
+
+        var response = mvc.perform(admin(get(URL + ".csv").param("days", "14")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse();
+        assertEquals("text/csv; charset=UTF-8", response.getContentType());
+        assertEquals("attachment; filename=\"ops-report.csv\"", response.getHeader("Content-Disposition"));
+        String csv = response.getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        String mentorId = String.valueOf(mentor.mentorProfileId());
+        assertEquals(String.join("\r\n",
+                "metric,mentor_profile_id,mentor_name,value",
+                "days,,,14",
+                "from,,," + report.get("from").asText(),
+                "to,,," + report.get("to").asText(),
+                "evidence_submitted,,,1",
+                "assessments_recorded,,,1",
+                "open_assignments,,," + report.get("openAssignments").asLong(),
+                "overdue_assignments,,," + report.get("overdueAssignments").asLong(),
+                "single_rater_items,,," + report.get("singleRaterItems").asLong(),
+                "stale_drafts,,," + report.get("staleDrafts").asLong(),
+                "practical_tests_recorded,,,0",
+                "consent_withdrawals,,,0",
+                "bias_model,,,none",
+                "turnaround_assessments,,,1",
+                "turnaround_median_hours,,,3.000000",
+                "mentor_turnaround_assessments," + mentorId + ",\"'=Mentor, \"\"C\"\"\",1",
+                "mentor_turnaround_median_hours," + mentorId + ",\"'=Mentor, \"\"C\"\"\",3.000000",
+                ""), csv);
+        assertFalse(csv.contains("," + idle.mentorProfileId() + ","), "a mentor with nothing in the window");
+
+        mvc.perform(admin(get(URL + ".csv").param("days", "91"))).andExpect(status().isBadRequest());
+        mvc.perform(get(URL + ".csv").header("Authorization", "Bearer " + mentor.token()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void csvLeavesAMissingMedianEmpty() throws Exception {
+        clock.set(now);
+        String csv = mvc.perform(admin(get(URL + ".csv"))).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(csv.contains("\r\nturnaround_median_hours,,,\r\n"), csv);
+        assertTrue(csv.contains("\r\ndays,,,7\r\n"), csv);
+    }
+
     private void rename(TestStaff mentor, String name) {
         jdbc.update("UPDATE users SET name = ? WHERE id = ?", name, mentor.userId());
     }

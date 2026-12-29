@@ -76,6 +76,32 @@ public class OpsReportService {
                 turnaround(written));
     }
 
+    /** The same report, one figure per row; a per-mentor figure names the mentor. */
+    @Transactional(readOnly = true)
+    public String csv(int days) {
+        OpsReportDto r = report(days);
+        Csv csv = new Csv("metric", "mentor_profile_id", "mentor_name", "value");
+        csv.row("days", null, null, r.days());
+        csv.row("from", null, null, r.from());
+        csv.row("to", null, null, r.to());
+        csv.row("evidence_submitted", null, null, r.evidenceSubmitted());
+        csv.row("assessments_recorded", null, null, r.assessmentsRecorded());
+        csv.row("open_assignments", null, null, r.openAssignments());
+        csv.row("overdue_assignments", null, null, r.overdueAssignments());
+        csv.row("single_rater_items", null, null, r.singleRaterItems());
+        csv.row("stale_drafts", null, null, r.staleDrafts());
+        csv.row("practical_tests_recorded", null, null, r.practicalTestsRecorded());
+        csv.row("consent_withdrawals", null, null, r.consentWithdrawals());
+        csv.row("bias_model", null, null, r.biasModel());
+        csv.row("turnaround_assessments", null, null, r.turnaround().assessments());
+        csv.row("turnaround_median_hours", null, null, r.turnaround().medianHours());
+        for (OpsReportDto.MentorTurnaround m : r.turnaround().perMentor()) {
+            csv.row("mentor_turnaround_assessments", m.mentorProfileId(), m.mentorName(), m.assessments());
+            csv.row("mentor_turnaround_median_hours", m.mentorProfileId(), m.mentorName(), m.medianHours());
+        }
+        return csv.toString();
+    }
+
     private OpsReportDto.Turnaround turnaround(List<AssessmentTiming> written) {
         // Every mentor with an assessment in the window, revisions included, lowest id first.
         Map<Long, List<Double>> hoursByMentor = new TreeMap<>();
