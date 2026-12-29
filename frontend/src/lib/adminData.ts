@@ -67,6 +67,20 @@ export function exportProblem(e: unknown): "exportNotConfigured" | "exportUnavai
   return problemsFrom(e)[0];
 }
 
+// ---- Weekly operations report ----
+
+export const REPORT_DAYS = [7, 14, 30] as const;
+export type ReportDays = (typeof REPORT_DAYS)[number];
+
+/** hunarsetu-ops-report-<days>d-<yyyy-mm-dd>.csv, by the phone's own date. */
+export function reportFileName(days: ReportDays, now = new Date()): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `hunarsetu-ops-report-${days}d-${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}.csv`;
+}
+
+/** Hours to one decimal; null (no median) stays null, so it is never shown as 0. */
+export const hoursText = (hours: number | null): string | null => (hours === null ? null : hours.toFixed(1));
+
 // ---- Competency ----
 
 export const decimals = (value: number, digits: number) => value.toFixed(digits);

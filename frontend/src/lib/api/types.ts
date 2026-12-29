@@ -176,6 +176,33 @@ export type AssessmentBacklogDto = {
   unassigned: string[];
 };
 
+/**
+ * GET /api/v1/admin/ops-report. The window is [from, to). openAssignments,
+ * overdueAssignments, singleRaterItems and staleDrafts are as of to; the
+ * other counts cover the window.
+ */
+export type OpsReportDto = {
+  days: number;
+  from: string;
+  to: string;
+  evidenceSubmitted: number;
+  assessmentsRecorded: number;
+  openAssignments: number;
+  overdueAssignments: number;
+  singleRaterItems: number;
+  staleDrafts: number;
+  practicalTestsRecorded: number;
+  consentWithdrawals: number;
+  /** "none" until a bias model exists. */
+  biasModel: string;
+  turnaround: {
+    /** Hours from assignment to first assessment; null when there were none. */
+    medianHours: number | null;
+    assessments: number;
+    perMentor: { mentorProfileId: number; mentorName: string | null; assessments: number; medianHours: number | null }[];
+  };
+};
+
 export type PracticalTestRequest = {
   workerProfileId: number;
   taskId: number;

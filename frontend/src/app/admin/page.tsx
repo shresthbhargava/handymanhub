@@ -18,6 +18,7 @@ const SCREENS = [
   { href: "/admin/workers/", icon: "👷", label: "workers" },
   { href: "/admin/catalogue/", icon: "🧰", label: "catalogue" },
   { href: "/admin/export/", icon: "📤", label: "export" },
+  { href: "/admin/report/", icon: "📈", label: "report" },
 ] as const;
 
 export default function AdminPage() {
