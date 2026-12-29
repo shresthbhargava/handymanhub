@@ -196,6 +196,23 @@ Weekly, open **Weekly report** on the admin screens (`/admin/report/`), or `GET 
 - **Drafts not submitted after 24 hours**: uploads a worker started but never submitted. A few are normal; many from one worker usually means their phone is stuck offline or the app is failing, so visit them. Failures that never reached the server are only visible on the phone.
 - **Assessment records** include revisions, so they can exceed the number of items assessed.
 
+## Mentor bias correction
+
+Some mentors rate more generously than others. Where two or more mentors rated the same item, the server works out how much higher or lower each mentor rates than the others on those items. It then adjusts that mentor's ratings by that amount before scoring. The adjustment is cautious: a mentor with only a few shared items is barely adjusted, while a mentor with many is adjusted almost fully. No corrected rating goes below 1 or above 5. The method is `dev-shrink-1` (spec §4.6).
+
+- **When it runs:** every night at 01:00 India time. Each run is stored as a new model and is used from then on. Every run is recorded in the audit log as `BIAS_MODEL_RECOMPUTED`.
+- **A missed night is not caught up.** If the server was off at 01:00, that night's run never happens, and scores keep using the last model until the next night. To run it now, call `POST /api/v1/admin/bias-model/recompute` with an admin's token. There is no button for it on the admin screens.
+- **An empty run is normal early in the pilot.** Until some items have two ratings, a run finds no mentor to adjust (`mentors: []`), and no rating is corrected. Before the first run, the model is shown as `none`, and nothing is corrected either.
+- **The current model:** `GET /api/v1/admin/bias-model`. It shows the run id, when it was computed, how many shared items it used, and each mentor's `leniency`, `coRatedItems` and `shrunk` (the amount subtracted from their ratings). The weekly report and the admin's competency page name the same run. On that page, a rating with a number in brackets shows the corrected value, followed by the mentor's original rating.
+- **Reproducing a score:** every past run stays in the database. The explanation names the run it used (`biasModel.runId`), and that run's rows are in `SELECT * FROM mentor_leniency WHERE run_id = <runId>;` (with `bias_model_runs` for the run itself). A score also depends on the time it was computed, because older items count less.
+
+**Known limitation (decided: accept and document).**
+
+- **What a worker can see.** A worker who calls the API directly can work out the size of a mentor's correction on items that only that mentor rated. They can see the mentor's original rating with their feedback, and they can see their own corrected score.
+- **Why it cannot be avoided.** Showing a corrected score next to the mentor's feedback always reveals this.
+- **What to tell mentors before onboarding.** The mentor information sheet should say: "the platform adjusts for how generously each mentor rates compared with the other mentors; a worker may be able to see the size of that adjustment."
+- **If a mentor objects.** Revisit this decision. Hiding the per-item ratings and weights from workers' own explanation would only partly close the gap.
+
 ## Unassigned evidence
 
 An item is unassigned when its trade had no eligible mentor at the moment it was submitted: no mentor of that trade, or only the mentor who captured it. The admin home screen lists these under **No mentor assigned** (कोई मेंटर तय नहीं), highlighted, with a link to this section.
