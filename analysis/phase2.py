@@ -298,8 +298,17 @@ def tested_without_evidence(df: pd.DataFrame) -> TestedWithoutEvidence:
     return TestedWithoutEvidence(int(tested.sum()), int((tested & (df["counted_evidence"] == 0)).sum()))
 
 
+NO_ROWS = "(no rows)"
+NO_MODEL = "none"  # BiasModel.NONE: no run yet, so task_score equals task_score_raw
+
+
 def bias_model(df: pd.DataFrame) -> str:
-    """The bias model that corrected task_score; the export uses one per file."""
+    """The bias model that corrected task_score; the export uses one per file.
+
+    A header-only export names none: that gives NO_ROWS.
+    """
+    if df.empty:
+        return NO_ROWS
     labels = df["bias_model"].dropna().unique()
     if len(labels) != 1:
         raise ValueError(f"competency.csv should name one bias model, found {sorted(labels)}")
@@ -324,15 +333,18 @@ def describe_rho(label: str, result: RhoResult | None, df: pd.DataFrame, score: 
             f"resamples {result.n_boot}, dropped {result.n_dropped}")
     if result.n_dropped > DROPPED_WARNING_SHARE * result.n_boot:
         text += (f" WARNING: more than {DROPPED_WARNING_SHARE:.0%} of resamples had an undefined rho; "
-                 "the CI leaves them out and may be too narrow")
+                 "the CI leaves them out and may be unreliable")
     return text
 
 
 def summary(competency: pd.DataFrame, ratings: pd.DataFrame, n_boot: int = 10000,
             seed: int = DEFAULT_SEED) -> str:
     """Every pre-registered analysis, primary first, as lines of text."""
+    model = bias_model(competency)
+    corrected = ("UNCORRECTED: no bias model has run; equals task_score_raw" if model == NO_MODEL
+                 else "bias-corrected")
     lines = [
-        describe_rho("PRIMARY task_score (bias-corrected) vs practical_test_score",
+        describe_rho(f"PRIMARY task_score ({corrected}) vs practical_test_score",
                      spearman_cluster_ci(competency, n_boot, seed), competency),
         describe_rho("SECONDARY task_score_raw (uncorrected) vs practical_test_score",
                      spearman_cluster_ci(competency, n_boot, seed, score="task_score_raw"),
@@ -351,9 +363,11 @@ def summary(competency: pd.DataFrame, ratings: pd.DataFrame, n_boot: int = 10000
                      f"{len(_first_two(ratings, rated_only=True))}")
     else:
         lines.append(f"weighted kappa (quadratic, fixed 1-5 scale): kappa = {kappa.kappa:.3f}; "
-                     f"n items = {kappa.n_items}; exact agreement {kappa.exact_agreement:.3f}")
+                     f"n items = {kappa.n_items}; exact agreement {kappa.exact_agreement:.3f} "
+                     "(descriptive, no interval)")
     share = "not reported" if decisions.agreement is None else f"{decisions.agreement:.3f}"
     lines.append(f"decision agreement: {decisions.n_agree} of {decisions.n_items} co-rated items "
-                 f"({share}); {decisions.left_out_of_kappa} co-rated items are not in kappa")
-    lines.append(f"bias model: {bias_model(competency)}")
+                 f"({share}); {decisions.left_out_of_kappa} co-rated items are not in kappa "
+                 "(descriptive, no interval)")
+    lines.append(f"bias model: {model}")
     return "\n".join(lines)

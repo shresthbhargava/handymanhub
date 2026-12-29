@@ -81,3 +81,46 @@ def test_many_dropped_resamples_are_flagged():
     clean = phase2.spearman_cluster_ci(load(n_workers=30, n_tasks=4, seed=46)[0], n_boot=200, seed=2)
     assert clean.n_dropped == 0
     assert "WARNING" not in phase2.describe_rho("PRIMARY", clean, df)
+
+
+def test_without_a_bias_model_the_primary_line_says_it_is_uncorrected():
+    competency, ratings = load(n_workers=12, n_tasks=3, seed=47)
+    competency = competency.assign(bias_model="none", task_score=competency["task_score_raw"])
+    first = phase2.summary(competency, ratings, n_boot=100, seed=1).splitlines()[0]
+    assert first.startswith("PRIMARY task_score (UNCORRECTED: no bias model has run; "
+                            "equals task_score_raw)")
+    assert "bias-corrected" not in first
+
+
+def test_with_a_bias_model_the_primary_line_says_corrected():
+    competency, ratings = load(n_workers=12, n_tasks=3, seed=47)
+    first = phase2.summary(competency, ratings, n_boot=100, seed=1).splitlines()[0]
+    assert first.startswith("PRIMARY task_score (bias-corrected)")
+    assert "UNCORRECTED" not in first
+
+
+def test_header_only_exports_give_a_summary_not_a_crash():
+    competency = phase2.load_competency(io.StringIO(",".join(phase2.COMPETENCY_COLUMNS) + "\r\n"))
+    ratings = phase2.load_ratings(io.StringIO(",".join(phase2.RATINGS_COLUMNS) + "\r\n"))
+    text = phase2.summary(competency, ratings, n_boot=100, seed=1)
+    assert "bias model: (no rows)" in text
+    assert "n workers = 0, n pairs = 0" in text.splitlines()[0]
+    assert "rho =" not in text
+
+
+def test_kappa_and_decision_agreement_say_they_are_descriptive():
+    competency, ratings = load(n_workers=40, n_tasks=6, seed=44)
+    lines = phase2.summary(competency, ratings, n_boot=100, seed=1).splitlines()
+    kappa = next(line for line in lines if line.startswith("weighted kappa"))
+    decisions = next(line for line in lines if line.startswith("decision agreement"))
+    assert "descriptive, no interval" in kappa
+    assert "descriptive, no interval" in decisions
+
+
+def test_the_dropped_resample_warning_says_unreliable():
+    df = pd.DataFrame({"worker_pid": ["a", "a", "a"] + list("bbccddee"),
+                       "task_score": [0.1, 0.9, 0.3] + [0.5] * 8,
+                       "practical_test_score": [10, 90, 40] + [50] * 8})
+    text = phase2.describe_rho("PRIMARY", phase2.spearman_cluster_ci(df, n_boot=500, seed=2), df)
+    assert "may be unreliable" in text
+    assert "too narrow" not in text
