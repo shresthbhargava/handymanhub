@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -34,6 +35,19 @@ public class EvidenceQueries {
     /** Ids of the evidence now SUBMITTED (not drafts, not withdrawn), oldest submission first. */
     public List<UUID> submittedEvidenceIds() {
         return evidence.findIdsByStatus(EvidenceStatus.SUBMITTED);
+    }
+
+    /**
+     * How many items were submitted from {@code from} (inclusive) to {@code to}
+     * (exclusive), including those withdrawn since.
+     */
+    public long submittedBetween(Instant from, Instant to) {
+        return evidence.countBySubmittedAtGreaterThanEqualAndSubmittedAtLessThan(from, to);
+    }
+
+    /** How many drafts the server received before {@code olderThan} and that are still drafts. */
+    public long staleDrafts(Instant olderThan) {
+        return evidence.countByStatusAndServerReceivedAtBefore(EvidenceStatus.DRAFT, olderThan);
     }
 
     public Optional<EvidenceSummary> summary(UUID id) {
