@@ -110,6 +110,8 @@ The build refuses to run without `NEXT_PUBLIC_MEDIA_ORIGIN` when it is a product
 **Smoke test after every production deploy:**
 
 1. Log in on a phone as a test worker (not a pilot participant).
+
+   **Keep the test worker out of the research data.** Its captures are real evidence on the pilot server, so it would appear in `competency.csv` and `ratings.csv`, and its photos take a real mentor's time. Before the first real participant is enrolled, withdraw the test worker's consent ([Consent withdrawal](#consent-withdrawal)); for smoke tests after that, use a test worker in a trade with no participants, or skip the capture steps and keep the [pilot switches check](#pilot-switches-check-after-every-deploy).
 2. Capture one task with one photo. "Sending" (भेजने की स्थिति) must reach "Nothing is waiting to be sent" (भेजने के लिए कुछ बाकी नहीं है।).
 3. On the server the item is `SUBMITTED` (`SELECT id, status FROM evidence WHERE worker_profile_id = <id> ORDER BY server_received_at DESC LIMIT 1;`), and the supervising mentor's queue shows it with its photo.
 4. `/sw.js` answers 200 with `Cache-Control: no-cache`, and every saved file answers 200. This prints any that do not:
@@ -171,7 +173,7 @@ Do this after every backend deploy, every `./scripts/deploy.sh` run included (`-
    curl -s -o /dev/null -w '%{http_code}\n' "$API/api/v1/workers"
    ```
 
-3. **...and to workers and mentors** (403). Log in as a **test** worker or mentor (not a participant; this uses one of the 5 logins per 15 minutes from your IP):
+3. **...and to workers** (403). Log in as the **test worker** from the smoke test, or a test assessor (never a participant; this uses one of the 5 logins per 15 minutes from your IP). **Never create a test mentor in a pilot trade:** evidence goes to the least-loaded mentor of its trade, so a new test mentor would be given real participants' items first, and they would sit overdue. Steps 1 and 2 already show whether the marketplace is closed, so skip this step if you have no test worker:
 
    ```bash
    TOKEN=$(curl -s -X POST -H 'Content-Type: application/json' \
@@ -253,7 +255,7 @@ Weekly, open **Weekly report** on the admin screens (`/admin/report/`), or `GET 
 - **Turnaround**: hours from a mentor being assigned to their first verdict. Items still open are not included, so read it next to **Overdue**: a good median with a growing overdue count means someone has stopped assessing.
 - **Drafts not submitted after 24 hours**: uploads a worker started but never submitted. A few are normal; many from one worker usually means their phone is stuck offline or the app is failing, so visit them. Failures that never reached the server are only visible on the phone.
 - **Assessment records** include revisions, so they can exceed the number of items assessed.
-- **Bias model**: the run in use and when it was computed (`biasModelComputedAt`, UTC in the API and CSV, local time on the page). The page warns when it is more than 25 hours older than the report: a nightly run was missed (see [Mentor bias correction](#mentor-bias-correction)).
+- **Bias model**: the run in use and when it was computed (`biasModelComputedAt`, UTC in the API and CSV, local time on the page). The page warns when it is more than 25 hours older than the report: a nightly run was missed (see [Mentor bias correction](#mentor-bias-correction)). If it still says none the day after the first co-rated items exist, or the day after a deploy with such items, the nightly job is not running: check the backend log for `Bias model` and run the recompute by hand.
 
 ## Mentor bias correction
 

@@ -210,7 +210,7 @@ How retention works off-site:
    docker compose logs backend | grep 'Pilot switches' | tail -1   # marketplace public=false, registration enabled=false, demo seed=false (profiles: vm,pilot)
    API=https://<API_DOMAIN>
    curl -s -o /dev/null -w '%{http_code}\n' "$API/api/v1/workers"                                    # 401
-   curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" "$API/api/v1/workers"  # 403, with a test worker's or mentor's token
+   curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" "$API/api/v1/workers"  # 403, with the test worker's token (never create a test mentor in a pilot trade)
    curl -s -w '\n%{http_code}\n' -X POST -H 'Content-Type: application/json' \
      -d '{"name":"Switch Check","email":"switch-check@example.invalid","password":"not-a-real-password"}' \
      "$API/api/v1/auth/register"                                                                  # 403 "Registration is closed"
