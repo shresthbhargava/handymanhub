@@ -27,6 +27,12 @@ const FIGURES = [
   "staleDrafts",
 ] as const;
 
+/** The model runs nightly; a little over a day gives the run time to finish. */
+const STALE_AFTER_MS = 25 * 60 * 60 * 1000;
+
+const missedANight = (computedAt: string, to: string) =>
+  Date.parse(to) - Date.parse(computedAt) > STALE_AFTER_MS;
+
 /** The coordinator's weekly report. Online only: it names mentors. */
 function Report({ userId }: { userId: number }) {
   const t = useTranslations("admin");
@@ -52,6 +58,12 @@ function Report({ userId }: { userId: number }) {
         </ul>
         <p>{t("nowNote")}</p>
         <p>{r.biasModel === "none" ? t("biasModelNone") : t("biasModel", { model: r.biasModel })}</p>
+        {r.biasModelComputedAt && <p>{t("biasModelComputedAt", { time: format(r.biasModelComputedAt) })}</p>}
+        {r.biasModelComputedAt && missedANight(r.biasModelComputedAt, r.to) && (
+          <p role="status">
+            <span aria-hidden="true">⚠️</span> {t("biasModelStale")}
+          </p>
+        )}
         <Turnaround turnaround={r.turnaround} />
       </>
     );

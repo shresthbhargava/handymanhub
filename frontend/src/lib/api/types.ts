@@ -221,6 +221,8 @@ export type OpsReportDto = {
   consentWithdrawals: number;
   /** "none" until a bias model exists. */
   biasModel: string;
+  /** When the current bias model was computed; null until one exists. Nightly at 01:00 IST. */
+  biasModelComputedAt: string | null;
   turnaround: {
     /** Hours from assignment to first assessment; null when there were none. */
     medianHours: number | null;

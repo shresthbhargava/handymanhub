@@ -343,6 +343,8 @@
     "biasModel": "Bias model: {model}",
     "biasModelNone": "Bias model: none yet",
     "biasModelRun": "Bias model: {version}, run {runId}",
+    "biasModelComputedAt": "Computed: {time}",
+    "biasModelStale": "More than 25 hours old: a nightly run was missed. See the runbook, Mentor bias correction.",
     "rawInBrackets": "Ratings are corrected for each mentor's leniency. In brackets: the rating before correction, where it differs.",
     "turnaround": "Time to first assessment",
     "turnaroundHelp": "Hours from a mentor being assigned to their first assessment. Revisions are not counted. Items still open are not included.",

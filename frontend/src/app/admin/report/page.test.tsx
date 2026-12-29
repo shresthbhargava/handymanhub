@@ -20,6 +20,7 @@ const report = (days: number, overrides: Partial<OpsReportDto> = {}): OpsReportD
   practicalTestsRecorded: 6,
   consentWithdrawals: 1,
   biasModel: "none",
+  biasModelComputedAt: null,
   turnaround: {
     medianHours: 4,
     assessments: 5,
@@ -88,6 +89,38 @@ describe("ops report page", () => {
 
     expect(await screen.findByText(hi.admin.biasModel.replace("{model}", "dev-shrink-1 run 12"))).toBeDefined();
     expect(screen.queryByText(hi.admin.biasModelNone)).toBeNull();
+  });
+
+  it("saysWhenTheBiasModelWasComputed", async () => {
+    report7.mockReturnValue(
+      report(7, { biasModel: "dev-shrink-1 run 12", biasModelComputedAt: "2026-12-28T19:30:00Z" }),
+    );
+    render(<ReportPage />, { wrapper: I18nProvider });
+
+    const when = new Intl.DateTimeFormat("hi-IN", { dateStyle: "medium", timeStyle: "short" }).format(
+      new Date("2026-12-28T19:30:00Z"),
+    );
+    expect(await screen.findByText(hi.admin.biasModelComputedAt.replace("{time}", when))).toBeDefined();
+    expect(screen.queryByText(hi.admin.biasModelStale)).toBeNull();
+  });
+
+  // The report's "to" is 2026-12-29T10:00Z: a model from 01:00 IST two nights ago is 38.5 hours old.
+  it("aModelMoreThan25HoursOldSaysANightWasMissed", async () => {
+    report7.mockReturnValue(
+      report(7, { biasModel: "dev-shrink-1 run 11", biasModelComputedAt: "2026-12-27T19:30:00Z" }),
+    );
+    render(<ReportPage />, { wrapper: I18nProvider });
+
+    expect(await screen.findByText(hi.admin.biasModelStale)).toBeDefined();
+  });
+
+  it("noModelYetShowsNoComputedTime", async () => {
+    report7.mockReturnValue(report(7));
+    render(<ReportPage />, { wrapper: I18nProvider });
+
+    await screen.findByText(hi.admin.biasModelNone);
+    expect(screen.queryByText(new RegExp(hi.admin.biasModelComputedAt.split("{time}")[0]))).toBeNull();
+    expect(screen.queryByText(hi.admin.biasModelStale)).toBeNull();
   });
 
   it("countsOfAssessmentsArePlural", async () => {
