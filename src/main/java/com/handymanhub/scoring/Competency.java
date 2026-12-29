@@ -18,7 +18,11 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-/** Workers' competency, computed afresh from their evidence. Callers decide who may see it. */
+/**
+ * Workers' competency, computed afresh from their evidence. Callers decide who
+ * may see it. The task scores' terms carry admin-grade rawRating; worker-facing
+ * callers must use {@link EvidenceTerm#withoutRawRating()} (as SkillCardService does).
+ */
 @Service
 @Transactional(readOnly = true)
 public class Competency {

@@ -1,4 +1,9 @@
 spring:
+  modulith:
+    moments:
+      # Moments enable scheduling of their own; one switch turns all of it off.
+      enabled: ${app.scheduling.enabled}
+
   jackson:
     deserialization:
       # 73.9 in an integer field is a 400, not a silent 73.

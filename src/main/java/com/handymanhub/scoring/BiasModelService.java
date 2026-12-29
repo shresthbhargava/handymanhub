@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Map;
 
 /**
@@ -45,12 +46,18 @@ public class BiasModelService {
      * raters still assigned, of evidence still submitted) and stores it as a
      * new run, which becomes the current model even if it has no mentors.
      * The run and its audit event commit together.
+     * <p>
+     * computedAt is the time before the ratings are read, so it says how fresh
+     * the data is. Overlapping runs are not locked out: each is whole, and the
+     * current model is the highest id, which is the run that inserted last, not
+     * necessarily the one that read last. Either way, the next run supersedes it.
      */
     @Transactional
     public BiasModel recompute(AuditActor actor) {
+        Instant computedAt = clock.instant();
         BiasModel computed = BiasCorrection.compute(
                 assessments.ratingsFor(evidence.submittedEvidenceIds()).values());
-        BiasModel stored = store.save(computed, clock.instant());
+        BiasModel stored = store.save(computed, computedAt);
         audit.record(actor, "BIAS_MODEL_RECOMPUTED", "bias_model_run", String.valueOf(stored.runId()),
                 Map.of("modelVersion", stored.version(), "itemsUsed", stored.itemsUsed(),
                         "mentors", stored.mentors().size()));

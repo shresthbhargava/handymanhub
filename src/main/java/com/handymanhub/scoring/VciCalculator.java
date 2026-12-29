@@ -54,9 +54,19 @@ public final class VciCalculator {
                 score(terms, EvidenceTerm::rating), nEff, terms.size(), atLeast(nEff, MIN_N_EFF), terms);
     }
 
-    /** The task's score from its terms' uncorrected ratings, as if there were no bias model. */
+    /**
+     * The task's score from its terms' uncorrected ratings, as if there were no
+     * bias model. Needs the admin-grade terms scoreTask returns, not ones passed
+     * through {@link EvidenceTerm#withoutRawRating()}.
+     */
     public static double rawScore(TaskScore score) {
-        return score(score.terms(), EvidenceTerm::rawRating);
+        return score(score.terms(), term -> {
+            if (term.rawRating() == null) {
+                throw new IllegalStateException("rawScore needs each term's rawRating; evidence "
+                        + term.evidenceId() + " has none (a worker-facing term?)");
+            }
+            return term.rawRating();
+        });
     }
 
     private static double score(List<EvidenceTerm> terms, ToDoubleFunction<EvidenceTerm> rating) {

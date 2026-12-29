@@ -34,6 +34,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
@@ -284,10 +285,31 @@ class BiasModelIntegrationTest extends AbstractIntegrationTest {
     }
 
     // Tests run with app.scheduling.enabled=false, so the nightly job never fires mid-test.
+    // The same switch turns off Spring Modulith's moments, which enable scheduling too.
     @Test
     void schedulingIsOffInTests() {
         assertEquals("false", context.getEnvironment().getProperty("app.scheduling.enabled"));
         assertEquals(0, context.getBeanNamesForType(NightlyBiasModelJob.class).length);
+        assertEquals(0, context.getBeanNamesForType(ScheduledAnnotationBeanPostProcessor.class).length);
+    }
+
+    // The run and its audit event commit together: if the audit write fails, no run is left behind.
+    @Test
+    void aFailedRecomputeStoresNothing() throws Exception {
+        Scenario s = scenario();
+        biasModels.recompute(AuditActor.system());
+        BiasModel before = biasModels.current();
+        long runsBefore = runCount();
+        long rowsBefore = jdbc.queryForObject("SELECT COUNT(*) FROM mentor_leniency", Long.class);
+
+        // A worker actor with no id: AuditService refuses it after the run and its rows are written.
+        assertThrows(IllegalArgumentException.class,
+                () -> biasModels.recompute(new AuditActor(null, "WORKER")));
+
+        assertEquals(runsBefore, runCount());
+        assertEquals(rowsBefore, jdbc.queryForObject("SELECT COUNT(*) FROM mentor_leniency", Long.class));
+        assertEquals(before, biasModels.current());
+        assertEquals(new BigDecimal("0.5714"), biasModels.current().shrunk(s.m1().mentorProfileId()));
     }
 
     // The POST and the nightly run may overlap: each writes its own run, whole.

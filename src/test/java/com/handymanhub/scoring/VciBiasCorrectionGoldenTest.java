@@ -78,25 +78,30 @@ class VciBiasCorrectionGoldenTest {
 
     /*
      * Model: m1 shrunk = +0.6 (lenient), m2 shrunk = -0.4 (harsh), m3 not in the model (0).
-     * Task: difficulty 3, not safety-critical. corrected = clamp(r - shrunk, 1, 5).
+     * Task: difficulty 3, not safety-critical. corrected = clamp(r - shrunk, 1, 5), per rater,
+     * before the raters' mean.
      *
-     * item age raters (r, c)        corrected           mean  rating        raw rating      conf  weight
-     *  1    0  m1 (5,5), m2 (4,3)   5-0.6=4.4, 4+0.4=4.4  4.4  3.4/4 = 0.85  (4.5-1)/4=0.875  0.8   3*1*0.8 = 2.4
-     *  2  365  m1 (5,5)             4.4                   4.4  0.85          1                1.0   3*0.5*1 = 1.5
-     *  3    0  m2 (5,4)             5.4 → clamped to 5    5    1             1                0.8   2.4
-     *  4    0  m1 (1,4)             0.4 → clamped to 1    1    0             0                0.8   2.4
-     *  5    0  m3 (4,4)             4 (not in the model)  4    0.75          0.75             0.8   2.4
+     * item age raters (r, c)        corrected             mean  rating        raw rating      conf  weight
+     *  1    0  m1 (5,5), m2 (4,3)   5-0.6=4.4, 4+0.4=4.4    4.4  3.4/4 = 0.85  (4.5-1)/4=0.875  0.8   3*1*0.8 = 2.4
+     *  2  365  m1 (5,5)             4.4                     4.4  0.85          1                1.0   3*0.5*1 = 1.5
+     *  3    0  m2 (5,4)             5.4 → clamped to 5      5    1             1                0.8   2.4
+     *  4    0  m1 (1,4)             0.4 → clamped to 1      1    0             0                0.8   2.4
+     *  5    0  m3 (4,4)             4 (not in the model)    4    0.75          0.75             0.8   2.4
+     *  6    0  m1 (5,4), m2 (5,4)   4.4, 5.4 → clamped 5    4.7  3.7/4 = 0.925 1                0.8   2.4
      *
-     * sum w     = 2.4 + 1.5 + 2.4 + 2.4 + 2.4                         = 11.1
-     * sum w^2   = 4 * 5.76 + 2.25                                      = 25.29
-     * sum w*r   = 2.4*0.85 + 1.5*0.85 + 2.4*1 + 0 + 2.4*0.75
-     *           = 2.04 + 1.275 + 2.4 + 0 + 1.8                         = 7.515
-     * score     = (7.515 + 2*0.5) / (11.1 + 2) = 8.515 / 13.1          = 0.65
-     * sum w*raw = 2.4*0.875 + 1.5*1 + 2.4*1 + 0 + 2.4*0.75
-     *           = 2.1 + 1.5 + 2.4 + 0 + 1.8                            = 7.8
-     * raw score = (7.8 + 1) / 13.1 = 88/131                            = 0.671756 (6 dp)
-     * nEff      = 11.1^2 / 25.29 = 123.21 / 25.29                      = 4.871886 (6 dp), so shown
-     * Trade: one shown task, tradeScore = 0.65, in [0.55, 0.70) = LEVEL_2; not capped.
+     * Item 6 is the mixed clamp: clamping the mean instead of each rating would give
+     * clamp((4.4 + 5.4)/2) = 4.9 → 0.975, and the score 10.855/15.5 = 0.700323 (LEVEL_3).
+     *
+     * sum w     = 2.4 + 1.5 + 2.4 + 2.4 + 2.4 + 2.4                       = 13.5
+     * sum w^2   = 5 * 5.76 + 2.25                                          = 31.05
+     * sum w*r   = 2.4*0.85 + 1.5*0.85 + 2.4*1 + 0 + 2.4*0.75 + 2.4*0.925
+     *           = 2.04 + 1.275 + 2.4 + 0 + 1.8 + 2.22                      = 9.735
+     * score     = (9.735 + 2*0.5) / (13.5 + 2) = 10.735 / 15.5 = 2147/3100 = 0.692581 (6 dp)
+     * sum w*raw = 2.4*0.875 + 1.5*1 + 2.4*1 + 0 + 2.4*0.75 + 2.4*1
+     *           = 2.1 + 1.5 + 2.4 + 0 + 1.8 + 2.4                          = 10.2
+     * raw score = (10.2 + 1) / 15.5 = 112/155                              = 0.722581 (6 dp)
+     * nEff      = 13.5^2 / 31.05 = 182.25 / 31.05                          = 5.869565 (6 dp), so shown
+     * Trade: one shown task, tradeScore = 0.692581, in [0.55, 0.70) = LEVEL_2; not capped.
      */
     @Test
     void aKnownModelGivesKnownScores() {
@@ -109,7 +114,8 @@ class VciBiasCorrectionGoldenTest {
                 item(2, 365, approved(1, 5, 5)),
                 item(3, 0, approved(2, 5, 4)),
                 item(4, 0, approved(1, 1, 4)),
-                item(5, 0, approved(3, 4, 4)));
+                item(5, 0, approved(3, 4, 4)),
+                item(6, 0, approved(1, 5, 4), approved(2, 5, 4)));
 
         TaskScore score = VciCalculator.scoreTask(task, inputs, NOW, model);
 
@@ -119,7 +125,8 @@ class VciBiasCorrectionGoldenTest {
                 {1.5, 0.85, 1},
                 {2.4, 1, 1},
                 {2.4, 0, 0},
-                {2.4, 0.75, 0.75}};
+                {2.4, 0.75, 0.75},
+                {2.4, 0.925, 1}};
         assertEquals(terms.length, score.terms().size());
         for (int i = 0; i < terms.length; i++) {
             EvidenceTerm term = score.terms().get(i);
@@ -127,21 +134,35 @@ class VciBiasCorrectionGoldenTest {
             assertEquals(terms[i][1], term.rating(), TOLERANCE, "rating " + (i + 1));
             assertEquals(terms[i][2], term.rawRating(), TOLERANCE, "raw rating " + (i + 1));
         }
-        assertEquals(0.65, score.score(), TOLERANCE);
-        assertEquals(88.0 / 131, VciCalculator.rawScore(score), TOLERANCE);
-        assertEquals(0.671756, VciCalculator.rawScore(score), 1e-6);
-        assertEquals(4.871886, score.nEff(), 1e-6);
-        assertEquals(5, score.countedEvidence());
+        assertEquals(2147.0 / 3100, score.score(), TOLERANCE);
+        assertEquals(0.692581, score.score(), 1e-6);
+        assertEquals(112.0 / 155, VciCalculator.rawScore(score), TOLERANCE);
+        assertEquals(0.722581, VciCalculator.rawScore(score), 1e-6);
+        assertEquals(5.869565, score.nEff(), 1e-6);
+        assertEquals(6, score.countedEvidence());
         assertTrue(score.levelShown());
         TradeLevel trade = VciCalculator.tradeLevel(List.of(score));
-        assertEquals(0.65, trade.tradeScore(), TOLERANCE);
+        assertEquals(2147.0 / 3100, trade.tradeScore(), TOLERANCE);
         assertEquals(Level.LEVEL_2, trade.level());
         assertFalse(trade.safetyCapped());
 
         // The correction changes ratings only: which items count, and their weights, stay.
         TaskScore raw = VciCalculator.scoreTask(task, inputs, NOW);
-        assertEquals(88.0 / 131, raw.score(), TOLERANCE);
+        assertEquals(112.0 / 155, raw.score(), TOLERANCE);
         assertEquals(raw.nEff(), score.nEff());
+    }
+
+    // A worker's terms have no raw rating: rawScore must refuse them, not unbox null.
+    @Test
+    void rawScoreNeedsTheRawRatings() {
+        TaskInfo task = new TaskInfo(1L, 1L, "T", "Task", "कार्य", 3, false, null);
+        TaskScore score = VciCalculator.scoreTask(task, List.of(item(1, 0, approved(1, 5, 5))), NOW);
+        TaskScore stripped = new TaskScore(score.taskId(), score.code(), score.difficulty(), score.safetyCritical(),
+                score.score(), score.nEff(), score.countedEvidence(), score.levelShown(),
+                score.terms().stream().map(EvidenceTerm::withoutRawRating).toList());
+
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> VciCalculator.rawScore(stripped));
+        assertTrue(e.getMessage().contains("rawRating"), e.getMessage());
     }
 
     private static RaterAssessment approved(long mentor, int rating, int confidence) {
