@@ -1,0 +1,59 @@
+# The home set-up's internal router. Tailscale Funnel terminates HTTPS on the
+# public https://<name>.<tailnet>.ts.net address and forwards plain HTTP here;
+# nothing else can reach this port (it is not published on the computer).
+#
+#   /<photo bucket>/...  → Garage (presigned photo uploads and downloads)
+#   everything else       → the backend
+{
+	auto_https off
+	servers {
+		# Tailscale sets X-Forwarded-For to the visitor's real IP (replacing any
+		# value the visitor sent). Trust it from the Docker network only, so the
+		# backend's per-IP rate limits see real phones, not Tailscale.
+		trusted_proxies static private_ranges
+	}
+}
+
+:80 {
+	encode zstd gzip
+
+	# Health is public for uptime checks; the rest of Actuator stays inside.
+	@actuatorInternal {
+		path /actuator /actuator/*
+		not path /actuator/health
+	}
+	respond @actuatorInternal 404
+
+	# Photos: uploaded and viewed through short-lived signed links. The Host
+	# header (the public name) passes through unchanged, which the signature needs.
+	handle /{$MEDIA_S3_BUCKET}/* {
+		request_body {
+			max_size 3MB
+		}
+		reverse_proxy garage:3900
+	}
+
+	handle {
+		request_body {
+			max_size 1MB
+		}
+		# A request that can't connect retries for up to 20 s while the backend
+		# restarts, instead of failing at once.
+		reverse_proxy backend:8080 {
+			lb_try_duration 20s
+			lb_try_interval 1s
+		}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

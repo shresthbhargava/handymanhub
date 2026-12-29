@@ -15,7 +15,7 @@ For the person operating the pilot: the backend, the app in `frontend/` (served 
 2. Add a CORS policy so the app can upload and show photos. `AllowedOrigins` is the Vercel production URL (add any other app origin you use, such as a Preview URL), exact, with no trailing slash:
    `[{"AllowedOrigins":["https://<vercel-production-url>"],"AllowedMethods":["PUT","GET"],"AllowedHeaders":["content-type"],"MaxAgeSeconds":3600}]`
 3. Create an R2 API token with *Object Read & Write* on this bucket only.
-4. Set `MEDIA_S3_ENDPOINT` (`https://<account-id>.r2.cloudflarestorage.com`), `MEDIA_S3_BUCKET`, `MEDIA_S3_ACCESS_KEY_ID`, `MEDIA_S3_SECRET_ACCESS_KEY`, and run the `railway` profile (or set `MEDIA_STORE=s3`).
+4. Set `MEDIA_S3_ENDPOINT` (`https://<account-id>.r2.cloudflarestorage.com`), `MEDIA_S3_BUCKET`, `MEDIA_S3_ACCESS_KEY_ID`, `MEDIA_S3_SECRET_ACCESS_KEY`, and run the `vm` profile ([Oracle VM set-up](deploy-oracle.md)) or the `railway` profile (or set `MEDIA_STORE=s3`).
 5. Set the app's `NEXT_PUBLIC_MEDIA_ORIGIN` to the origin of `MEDIA_S3_ENDPOINT` (see [Frontend on Vercel](#frontend-on-vercel)). The backend signs **path-style** URLs (`https://<account-id>.r2.cloudflarestorage.com/<bucket>/evidence/...`), not bucket-subdomain ones, so the origin has no bucket name in it.
 
 **Leftover uploads.** An upload URL lives 5 minutes and can be used again after the photo was submitted, recreating the original `evidence/{e}/{m}` (which may still carry GPS data). **Do not add a lifecycle expiry rule on `evidence/`**: rules match by prefix, and the verified photos (`evidence/{e}/{m}/verified`) share it, so they would be deleted too. Instead, weekly, list the originals that sit beside a verified copy:
@@ -36,6 +36,8 @@ The audit log must be append-only for the application: `SELECT` and `INSERT` on 
 - A **migration user** with all privileges on `<db>`, set as `SPRING_FLYWAY_USER` / `SPRING_FLYWAY_PASSWORD`.
 - An **application user** with table grants only (on Railway: `MYSQLUSER` / `MYSQLPASSWORD`).
 
+On the Oracle VM set-up this is automatic: `deploy/vm/` creates both users, and `scripts/deploy.sh` runs `scripts/grant-app-user.sh` after every migration, new tables included. The manual steps below are for other hosts.
+
 Start the app once so the migrations create the tables (it fails to start if the application user has no grants yet), then run the statements this query prints:
 
 ```sql
@@ -49,7 +51,7 @@ For `audit_events` this gives `GRANT SELECT, INSERT ON <db>.audit_events TO '<ap
 
 ## Backup and restore
 
-Back up MySQL at least daily (`mysqldump --single-transaction --routines --triggers <db> > backup.sql`, as the migration user with `--no-tablespaces`, or your host's backups). Photos are only in R2: a database backup does not contain them, and deleted photos cannot be restored.
+On the Oracle VM set-up, `deploy/vm/scripts/backup.sh` does this nightly (encrypted, to a separate R2 bucket) and `scripts/restore.sh` restores a backup into a scratch database for the drill, or into the live one; see [deploy-oracle.md](deploy-oracle.md). Elsewhere: back up MySQL at least daily (`mysqldump --single-transaction --routines --triggers <db> > backup.sql`, as the migration user with `--no-tablespaces`, or your host's backups). On the VM set-up photos are only in R2: a database backup does not contain them, and deleted photos cannot be restored. On the home set-up ([deploy-home.md](deploy-home.md)) the nightly backup also copies every photo off-site, and a deleted photo can be restored for 30 days.
 
 To restore: stop the app; create an empty database; `mysql <db> < backup.sql`; apply the grant above; start the app. It must start cleanly (it checks the schema). Then **repeat every consent withdrawal made since the backup** — the restore brings that personal data back. Keep a list of withdrawals (date, `workerProfileId`) outside the database for this.
 
@@ -118,6 +120,8 @@ A deploy that sends the evidence calls to the wrong place must be caught here: t
 
 ## Backend deployment checklist
 
+Two hosting guides use the Compose stack and scripts in [`deploy/vm/`](../deploy/vm/): a cloud VM ([deploy-oracle.md](deploy-oracle.md), Oracle Always Free or any VPS) and a home computer with Tailscale Funnel and local photo storage ([deploy-home.md](deploy-home.md), no card needed). Everything below applies there too; `deploy/vm/.env.example` lists the same variables.
+
 - `APP_CORS_ALLOWED_ORIGINS=https://<vercel-production-url>` (comma-separated if a Preview URL is used too). See [Access and browser settings](#access-and-browser-settings).
 - **Remove any `JWT_EXPIRATION` left on the host.** It overrides the 15-minute access token the app is built for.
 - Secrets, each generated with `openssl rand -hex 32` and kept in a password manager:
@@ -173,6 +177,7 @@ So for a lost phone: reset the PIN, tell the worker that anything not yet sent f
 5. Their access token is refused at once.
 6. After 10 minutes, repeat the call once more: it deletes any photo uploaded through a still-live upload URL.
 7. Add it to the withdrawal list kept for restores. Older backups and downloaded CSV exports still hold their data.
+8. **Home set-up only:** if the worker had more than a handful of photos, the next nightly backup may refuse to sync photos because so many disappeared at once; the backup alert fires. Run `BACKUP_ACCEPT_DELETIONS=1 ./scripts/backup.sh` once, in `deploy/vm`. The deleted photos leave the off-site copy at most 31 days later.
 
 ## Assessment backlog
 

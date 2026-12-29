@@ -55,6 +55,63 @@ class S3MediaStoreTest {
     }
 
     @Test
+    void presignedUrlsUseThePublicEndpointWhenOneIsSet() {
+        // The backend talks to the store on a private address (http://minio:9000),
+        // but phones must be sent to the address the public reaches it on.
+        try (S3MediaStore split = new S3MediaStore("http://minio:9000", "https://hunarsetu.example.ts.net",
+                "us-east-1", "test-bucket", "AKIDEXAMPLE", "not-a-real-secret")) {
+            for (URI url : new URI[] {
+                    split.presignPut("evidence/e/m", "image/jpeg", 1, Duration.ofMinutes(5)),
+                    split.presignGet("evidence/e/m", Duration.ofMinutes(5))}) {
+                assertEquals("https", url.getScheme());
+                assertEquals("hunarsetu.example.ts.net", url.getHost());
+                assertEquals(-1, url.getPort());
+                assertEquals("/test-bucket/evidence/e/m", url.getPath());
+            }
+        }
+    }
+
+    @Test
+    void aBlankPublicEndpointMeansTheSameEndpoint() {
+        try (S3MediaStore same = new S3MediaStore("https://example.invalid", " ",
+                "auto", "test-bucket", "AKIDEXAMPLE", "not-a-real-secret")) {
+            assertEquals("example.invalid", same.presignGet("k", Duration.ofMinutes(5)).getHost());
+        }
+    }
+
+    @Test
+    void aTrailingSlashOnThePublicEndpointIsHarmless() {
+        try (S3MediaStore split = new S3MediaStore("http://minio:9000", "https://hunarsetu.example.ts.net/",
+                "us-east-1", "test-bucket", "AKIDEXAMPLE", "not-a-real-secret")) {
+            assertEquals("/test-bucket/evidence/e/m",
+                    split.presignGet("evidence/e/m", Duration.ofMinutes(5)).getPath());
+        }
+    }
+
+    @Test
+    void aPublicEndpointThatIsNotAPlainHttpsOriginIsRefused() {
+        for (String bad : new String[] {
+                "http://hunarsetu.example.ts.net",          // phones need HTTPS
+                "https://hunarsetu.example.ts.net/photos",  // a path would break the signature
+                "https://hunarsetu.example.ts.net?x=1",
+                "https://user@hunarsetu.example.ts.net",
+                "hunarsetu.example.ts.net"}) {
+            IllegalStateException e = assertThrows(IllegalStateException.class, () -> new S3MediaStore(
+                    "http://minio:9000", bad, "us-east-1", "b", "a", "s"), bad);
+            assertTrue(e.getMessage().contains("MEDIA_S3_PUBLIC_ENDPOINT"), e.getMessage());
+        }
+    }
+
+    @Test
+    void configPassesThePublicEndpointToTheStore() {
+        context.withPropertyValues("media.store=s3", "media.s3.endpoint=http://minio:9000",
+                        "media.s3.public-endpoint=https://hunarsetu.example.ts.net", "media.s3.region=us-east-1",
+                        "media.s3.bucket=b", "media.s3.access-key-id=a", "media.s3.secret-access-key=s")
+                .run(started -> assertEquals("hunarsetu.example.ts.net", started.getBean(MediaStore.class)
+                        .presignGet("k", Duration.ofMinutes(5)).getHost()));
+    }
+
+    @Test
     void presignedUrlExpiresAfterTtl() {
         Duration ttl = Duration.ofMinutes(5);
 
