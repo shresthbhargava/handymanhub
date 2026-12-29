@@ -82,6 +82,14 @@ class PilotSeedCleanupTest {
                 + "VALUES ('Geeta Bai', '9000000002', '462001', 500.00, 1)");
         jdbc.update("INSERT INTO customers (name, phone, email) "
                 + "VALUES ('Priya Sharma', '9000000003', 'priya@real.test')");
+        // A real customer's booking of an unlinked seed worker: the worker and his
+        // contractor (Santosh, named by nothing else once the demo bookings go)
+        // stay, as the booking points at them; his skills go.
+        Long raju = id("SELECT id FROM workers WHERE name = 'Raju Prasad' AND phone = '9633003344'");
+        Long santosh = id("SELECT id FROM contractors WHERE name = 'Santosh Yadav' AND phone = '9722002233'");
+        jdbc.update("INSERT INTO bookings (customer_id, worker_id, skill_id, scheduled_date, status) "
+                + "SELECT c.id, ?, 1, '2027-02-01', 'PENDING' FROM customers c WHERE c.email = 'priya@real.test'",
+                raju);
         // A review on a demo booking: reviews must go before bookings.
         Long booking = id("SELECT id FROM bookings WHERE status = 'COMPLETED' AND worker_id IS NOT NULL "
                 + "ORDER BY id LIMIT 1");
@@ -91,13 +99,15 @@ class PilotSeedCleanupTest {
         flyway(MIGRATIONS, PILOT).migrate();
 
         assertEquals(0, count("reviews"));
-        assertEquals(0, count("bookings"));
+        assertEquals(List.of(raju), jdbc.queryForList("SELECT worker_id FROM bookings", Long.class));
         assertEquals(List.of(Map.of("NAME", "Suresh Chauhan", "PHONE", "9611001122"),
+                        Map.of("NAME", "Raju Prasad", "PHONE", "9633003344"),
                         Map.of("NAME", "Geeta Bai", "PHONE", "9000000002")),
                 jdbc.queryForList("SELECT name, phone FROM workers ORDER BY id"));
-        // The linked listing keeps its contractor and its skills.
+        // The linked listing keeps its contractor and its skills; the booked one its contractor.
         assertEquals(ramesh, id("SELECT contractor_id FROM workers WHERE id = " + suresh));
-        assertEquals(List.of(ramesh), jdbc.queryForList("SELECT id FROM contractors", Long.class));
+        assertEquals(santosh, id("SELECT contractor_id FROM workers WHERE id = " + raju));
+        assertEquals(List.of(ramesh, santosh), jdbc.queryForList("SELECT id FROM contractors ORDER BY id", Long.class));
         assertEquals(count("worker_skills"),
                 jdbc.queryForObject("SELECT COUNT(*) FROM worker_skills WHERE worker_id = ?", Integer.class, suresh));
         assertEquals(2, count("worker_skills"));

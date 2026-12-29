@@ -253,12 +253,40 @@ class CompetencyIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
+    // To a worker, another participant's listing answers exactly like an unknown
+    // or unlinked one, so a worker cannot find out which listings are pilot ones.
     @Test
-    void otherWorkerAndMentorsOfAnyTradeAre403() throws Exception {
+    void anotherWorkersListingAnswersAWorkerLikeAnUnknownId() throws Exception {
+        TestWorker worker = fixtures.worker(null);
+        approved(worker, task, 5, 5);
+        TestWorker other = fixtures.worker(null);
+
+        ResponseEntity<String> theirs = text(other.token(), competencyUrl(worker.workerListingId()));
+        ResponseEntity<String> unknown = text(other.token(), competencyUrl(Long.MAX_VALUE));
+
+        assertEquals(HttpStatus.NOT_FOUND, theirs.getStatusCode());
+        assertEquals(sameShape(unknown, Long.MAX_VALUE), sameShape(theirs, worker.workerListingId()));
+        mvc.perform(head(competencyUrl(worker.workerListingId())).header("Authorization", "Bearer " + other.token()))
+                .andExpect(status().isNotFound());
+    }
+
+    private ResponseEntity<String> text(String token, String url) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(token);
+        return http.exchange(url, HttpMethod.GET, new HttpEntity<>(headers), String.class);
+    }
+
+    private static String sameShape(ResponseEntity<String> response, long id) {
+        return response.getBody()
+                .replaceAll("\"timestamp\":\"[^\"]*\"", "\"timestamp\":\"\"")
+                .replace("id:" + id, "id:ID");
+    }
+
+    @Test
+    void mentorsOfAnyTradeAre403() throws Exception {
         TestWorker worker = fixtures.worker(null);
         approved(worker, task, 5, 5);
         String url = competencyUrl(worker.workerListingId());
-        TestWorker other = fixtures.worker(null);
         TradeRef otherTrade = fixtures.trade();
         TestStaff otherMentor = fixtures.mentor(otherTrade.tradeId());
         // A draft in the mentor's trade is not submitted evidence.
@@ -268,7 +296,7 @@ class CompetencyIntegrationTest extends AbstractIntegrationTest {
         // Same trade, never assigned: still refused.
         TestStaff colleague = fixtures.mentor(trade.tradeId());
 
-        for (String token : List.of(other.token(), otherMentor.token(), colleague.token())) {
+        for (String token : List.of(otherMentor.token(), colleague.token())) {
             mvc.perform(get(url).header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
             assertEquals(HttpStatus.FORBIDDEN, exchange(token, url).getStatusCode());
         }

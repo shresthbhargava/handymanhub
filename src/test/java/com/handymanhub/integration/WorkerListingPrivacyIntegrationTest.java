@@ -191,6 +191,9 @@ class WorkerListingPrivacyIntegrationTest extends AbstractIntegrationTest {
         Market m = market();
         long unknown = 999_999_996L;
         PilotFixtures.TestCustomer customer = fixtures.customer();
+        // Unavailable as well: the hidden check must come before the availability
+        // check, whose message ("is not available") would show that it exists.
+        workerService.toggleAvailability(m.pilotId());
 
         ResponseEntity<String> hidden = book(customer, m.pilotId(), m.skillId());
         ResponseEntity<String> never = book(customer, unknown, m.skillId());
@@ -253,6 +256,42 @@ class WorkerListingPrivacyIntegrationTest extends AbstractIntegrationTest {
         @Autowired WorkerService ownWorkerService;
         @Autowired TestRestTemplate ownHttp;
 
+        // A listing whose link is still pending is not yet private, so the
+        // customer routes that would name its worker are closed outright.
+        @Test
+        void withMarketplaceClosedCustomersCannotBookOrReview() {
+            Long pending = ownWorkerService.create("Pending Worker", "8" + digits(9), digits(6),
+                    new BigDecimal("500"), null).getId();
+            PilotFixtures.TestCustomer customer = ownFixtures.customer();
+            Map<String, Object> booking = new LinkedHashMap<>();
+            booking.put("customerId", customer.customerId());
+            booking.put("workerId", pending);
+            booking.put("skillId", 1);
+            booking.put("scheduledDate", LocalDate.now().plusDays(30).toString());
+            Map<String, Object> review = Map.of("bookingId", 1, "rating", 5);
+
+            for (String token : List.of(customer.token(), ownFixtures.worker(null).token())) {
+                assertEquals(HttpStatus.FORBIDDEN, send(HttpMethod.POST, "/api/v1/bookings", token, booking)
+                        .getStatusCode());
+                assertEquals(HttpStatus.FORBIDDEN, send(HttpMethod.POST, "/api/v1/reviews", token, review)
+                        .getStatusCode());
+                for (String url : List.of("/api/v1/bookings", "/api/v1/bookings/1",
+                        "/api/v1/bookings/customer/" + customer.customerId())) {
+                    assertEquals(HttpStatus.FORBIDDEN, send(HttpMethod.GET, url, token).getStatusCode(), url);
+                }
+                assertEquals(HttpStatus.FORBIDDEN, send(HttpMethod.PATCH, "/api/v1/bookings/1/cancel", token)
+                        .getStatusCode());
+                assertEquals(HttpStatus.FORBIDDEN, send(HttpMethod.PATCH, "/api/v1/bookings/1/status?status=CANCELLED",
+                        token).getStatusCode());
+            }
+            assertEquals(HttpStatus.UNAUTHORIZED, send(HttpMethod.POST, "/api/v1/bookings", null, booking)
+                    .getStatusCode());
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM bookings WHERE worker_id = ?",
+                    Integer.class, pending));
+            assertEquals(HttpStatus.OK, send(HttpMethod.GET, "/api/v1/bookings", ownFixtures.admin().token())
+                    .getStatusCode());
+        }
+
         @Test
         void withMarketplaceClosedAnonymousWorkerListIs401() {
             // Not yet linked, as during an onboarding that failed halfway.
@@ -281,11 +320,15 @@ class WorkerListingPrivacyIntegrationTest extends AbstractIntegrationTest {
         }
 
         private ResponseEntity<String> send(HttpMethod method, String url, String token) {
+            return send(method, url, token, null);
+        }
+
+        private ResponseEntity<String> send(HttpMethod method, String url, String token, Object body) {
             HttpHeaders headers = new HttpHeaders();
             if (token != null) {
                 headers.setBearerAuth(token);
             }
-            return ownHttp.exchange(url, method, new HttpEntity<>(headers), String.class);
+            return ownHttp.exchange(url, method, new HttpEntity<>(body, headers), String.class);
         }
     }
 

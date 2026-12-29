@@ -89,15 +89,23 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(auth -> auth
+                .authorizeHttpRequests(auth -> { auth
                         // Errors sent with sendError() are forwarded to /error. JwtFilter
                         // doesn't run on that dispatch, so without this every 403 (and
                         // any other error) reached clients as a 401.
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 
                         // CORS preflight — browsers send OPTIONS before every cross-origin request
-                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll();
 
+                    // No marketplace on the pilot server: bookings and reviews, by any
+                    // method, are admin-only too. A listing still pending its link is not
+                    // yet private, and a booking's response names its worker.
+                    if (!marketplacePublic) {
+                        auth.requestMatchers("/api/v1/bookings/**", "/api/v1/reviews/**").hasRole("ADMIN");
+                    }
+
+                    auth
                         // ── CHANGED: specific auth endpoints instead of wildcard ──
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
@@ -172,8 +180,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/customers/**").hasRole("ADMIN")
 
                         // Everything else (including /auth/logout, /dashboard, bookings, etc.)
-                        .anyRequest().authenticated()
-                )
+                        .anyRequest().authenticated();
+                })
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((request, response, authException) -> {
                             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);

@@ -45,11 +45,11 @@ public class SkillCardService {
         if (role != User.Role.WORKER && role != User.Role.ADMIN) {
             throw new AccessDeniedException("Not allowed to read competency");
         }
+        // To a worker, another participant's listing answers exactly like an
+        // unknown or unlinked one, so no worker learns which listings are pilot ones.
         WorkerRef worker = profiles.workerByListingId(workerListingId)
+                .filter(w -> role == User.Role.ADMIN || w.userId().equals(actor.getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Worker", workerListingId));
-        if (role == User.Role.WORKER && !worker.userId().equals(actor.getId())) {
-            throw new AccessDeniedException("Another worker's competency");
-        }
         return toDto(competency.forWorker(worker.workerProfileId()), true);
     }
 
