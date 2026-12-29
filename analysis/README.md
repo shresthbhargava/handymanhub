@@ -81,6 +81,12 @@ its reason, and the analysis in this section is still reported as written.
      - The download time, the SHA-256 of both files and the file's `bias_model` label are
        recorded in the deviations log.
      - Analysing any other export is a deviation.
+     - **(amended 2026-12-29)** The logged bias-model run must have been computed after the last
+       practical test was recorded (compare the run's `computedAt` from
+       `GET /api/v1/admin/bias-model` with the last test's time). If the 01:00 run did not happen
+       that night (server off, job failed), do not use that day's export: wait for the next
+       nightly run, or run `POST /api/v1/admin/bias-model/recompute` once, then take the first
+       export pair after it, and log why.
      - Evidence submitted after a worker's practical-test date is accepted and counted in
        that worker's `task_score`. The VCI is what the system shows at the export moment.
    - If the label is `none`, no model has run yet and `task_score` equals `task_score_raw`.
@@ -101,6 +107,18 @@ its reason, and the analysis in this section is still reported as written.
      both files. The report gives the number of workers enrolled and the number exported.
      Withdrawals come from the ops report's `consentWithdrawals` count. The ops report has no
      enrolled-worker count, so that number comes from the coordinator's enrolment record.
+   - **(amended 2026-12-29)** The enrolment record is the coordinator's signed enrolment list
+     (the consent forms). At the analysis download, log in the deviations log: the record's date
+     and its count. The report gives four separate numbers and does not present one as derived
+     from another:
+     - **enrolled**: workers on the enrolment record;
+     - **withdrawn**: the sum of `consentWithdrawals` from `GET /api/v1/admin/ops-report?days=90`
+       windows covering the whole pilot, from the first enrolment to the analysis download;
+     - **with a score**: distinct `worker_pid` in `competency.csv`;
+     - **tested**: distinct `worker_pid` with a `practical_test_score`.
+     - A consenting worker who never submitted evidence has no row in `competency.csv`, so
+       "with a score" can be lower than enrolled minus withdrawn. That difference is reported,
+       not explained away.
 4. **Primary statistic: Spearman ρ with a 95% cluster-bootstrap CI.**
    - ρ uses average ranks for ties and is computed over the pairs.
    - The CI is a two-sided percentile interval (2.5th and 97.5th percentiles) from 10 000
@@ -205,6 +223,9 @@ practical test is held.
    Report enrolled against exported workers (item 3).
 8. The dropped-resample warning says "may be unreliable" (item 4). Added the rationale for
    keeping `counted_evidence = 0` rows (item 3).
+9. The analysis export must carry a bias-model run computed after the last practical test;
+   what to do if the nightly run was missed (item 2).
+10. Named the enrolment record and defined the four worker counts reported (item 3).
 
 ### Deviations log
 
@@ -265,12 +286,11 @@ its reason.
   - A bootstrap of pairs on the same pilots gave 57.5%. This is why workers are resampled.
   - Under the null, at pilot size, the interval is slightly anti-conservative. With 1 000
     synthetic pilots of 20 workers × 6 tasks at q = 0 and 1 000 resamples each, it covered 0:
-    - 94.3% of the time with icc 0.5 (±0.7);
-    - 93.1% of the time with icc 0.8 (±0.8).
-  - So a true null shows a CI excluding 0 about 6–7% of the time, against a nominal 5%. The
-    review's estimate was about 92.7% coverage, i.e. about 7% false positives; it is close
-    to the icc 0.8 figure. A CI that only just excludes 0 is weak evidence and is reported
-    as such.
+    - 93–94.5% of the time across independent runs at icc 0.5 and 0.8 (Monte Carlo SE about
+      ±0.8 each). Two runs gave the icc ordering in opposite directions, so the difference
+      between icc values is noise, not a trend.
+  - So a true null shows a CI excluding 0 about 5.5–7% of the time, against a nominal 5%. A CI
+    that only just excludes 0 is weak evidence and is reported as such.
 - **Dropped resamples.** Leaving out resamples with an undefined ρ conditions the interval on
   resamples with variation. The count is always printed, and above 1% the line warns that
   the CI may be unreliable.
