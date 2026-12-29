@@ -319,7 +319,7 @@ test("aSaveInFlightLocksEveryOtherSave", async ({ page }) => {
 });
 
 const COMPETENCY_HEADER =
-  "worker_pid,trade_code,task_code,difficulty,safety_critical,task_score,n_eff,counted_evidence,practical_test_score,practical_test_date";
+  "worker_pid,trade_code,task_code,difficulty,safety_critical,task_score,task_score_raw,bias_model,n_eff,counted_evidence,practical_test_score,practical_test_date";
 const RATINGS_HEADER =
   "evidence_pid,worker_pid,task_code,capture_mode,mentor_pid,assignment_reason,decision,rating,confidence,assessed_at,superseded";
 
