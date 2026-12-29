@@ -139,7 +139,9 @@ PY
     db_password=${SPRING_DATASOURCE_PASSWORD:-$db_password}
   fi
 
-  # Test-only values. The keys are new on every run.
+  # Test-only values. The keys are new on every run. Scheduling is off, as in
+  # the backend's own tests: a run that crosses 01:00 IST must not get a new
+  # bias model mid-test.
   local key_jwt key_audit key_export
   key_jwt=$(openssl rand -hex 32)
   key_audit=$(openssl rand -hex 32)
@@ -166,6 +168,7 @@ PY
     PILOT_EXPORT_KEY="$key_export" \
     ADMIN_EMAIL=admin@e2e.local \
     ADMIN_PASSWORD='E2eAdmin123!' \
+    APP_SCHEDULING_ENABLED=false \
     nohup java -jar "$JAR" >"$BACKEND_LOG" 2>&1 &
   local backend=$!
   echo "backend $backend" >>"$PIDS"

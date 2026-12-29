@@ -73,7 +73,7 @@ Controller → Service → Repository → MySQL
 | `AUDIT_PSEUDONYM_KEY` | Required | Keys the pseudonym that stands in for a worker's id in the audit log; the app refuses to start without it. Keep it stable. |
 | `PILOT_EXPORT_KEY` | For the research export | Keys the export's pseudonyms. Without it the export answers 503 and everything else works. Generate with `openssl rand -hex 32` and keep it for the whole study: changing it changes every pseudonym. |
 | `MEDIA_S3_PUBLIC_ENDPOINT` (`media.s3.public-endpoint`) | Optional | Where phones reach the photo store, when that differs from `MEDIA_S3_ENDPOINT` (a self-hosted store behind a proxy, as in the home set-up). Presigned links use it; the backend itself keeps using `MEDIA_S3_ENDPOINT`. |
-| `MEDIA_STORE` (`media.store`) | Optional | `memory` (default; photos are lost on restart) or `s3`. The `vm` and `railway` profiles set `s3`; the `prod` demo keeps `memory`. |
+| `MEDIA_STORE` (`media.store`) | Optional | `memory` (default; photos are lost on restart) or `s3`. The `vm` and `railway` host profiles set `s3`; the `prod` demo keeps `memory`. |
 | `MEDIA_S3_ENDPOINT`, `MEDIA_S3_BUCKET`, `MEDIA_S3_ACCESS_KEY_ID`, `MEDIA_S3_SECRET_ACCESS_KEY` | With `s3` | The S3-compatible bucket (Cloudflare R2). Without an endpoint and bucket the app refuses to start. |
 | `MEDIA_S3_REGION` | Optional | Defaults to `auto`, as R2 expects. |
 
@@ -131,6 +131,8 @@ A worker can never hold two overlapping bookings, even when requests arrive at t
 | PATCH | `/api/v1/bookings/{id}/status` · `/bookings/{id}/cancel` | See rules above |
 | GET | `/api/v1/bookings/worker/{workerId}` | Admin |
 | POST | `/api/v1/reviews` | Booking's customer |
+
+**On the pilot server (the `pilot` profile, e.g. `SPRING_PROFILES_ACTIVE=vm,pilot`) the marketplace is closed:** every "Public" `GET`/`HEAD` of `/skills/**`, `/workers/**`, `/contractors/verified` and `/reviews/**` above is admin-only, every method of `/bookings/**` and `/reviews/**` is admin-only, and `POST /api/v1/auth/register` answers 403 "Registration is closed" (accounts are made by an admin). `/trades/**` and `/consent/current` stay public. See [docs/runbook.md](docs/runbook.md#real-participants-only-on-a-pilot-deployment).
 
 ### HunarSetu pilot endpoints
 
