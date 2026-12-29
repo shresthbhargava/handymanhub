@@ -101,6 +101,8 @@ describe("competency page", () => {
     render(<CompetencyPage />, { wrapper: I18nProvider });
 
     expect(await screen.findByText(hi.admin.biasModelNone)).toBeDefined();
+    // Nothing is corrected yet, so there is nothing to explain about brackets.
+    expect(screen.queryByText(hi.admin.rawInBrackets)).toBeNull();
   });
 
   it("keepsTheExperimentalLabel", async () => {

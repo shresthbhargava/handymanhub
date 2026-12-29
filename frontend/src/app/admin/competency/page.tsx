@@ -60,16 +60,16 @@ function Card({ userId, workerId }: { userId: number; workerId: string }) {
   else if (card.data.trades.length === 0) body = <p>{t("noScores")}</p>;
   else {
     const model = card.data.biasModel;
-    const modelLine = (
-      <>
-        <p>
-          {!model || model.runId === null
-            ? t("biasModelNone")
-            : t("biasModelRun", { version: model.version, runId: String(model.runId) })}
-        </p>
-        <p>{t("rawInBrackets")}</p>
-      </>
-    );
+    // Before the first run nothing is corrected, so there are no brackets to explain.
+    const modelLine =
+      !model || model.runId === null ? (
+        <p>{t("biasModelNone")}</p>
+      ) : (
+        <>
+          <p>{t("biasModelRun", { version: model.version, runId: String(model.runId) })}</p>
+          <p>{t("rawInBrackets")}</p>
+        </>
+      );
     const trades = card.data.trades.map((trade) => (
       <section key={trade.tradeCode} aria-label={name(trade)}>
         <h2>{name(trade)}</h2>
