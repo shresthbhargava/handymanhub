@@ -141,23 +141,78 @@ def spearman_cluster_ci(df: pd.DataFrame, n_boot: int = 10000, seed: int = DEFAU
     when ρ is undefined on the data itself.
     """
     pairs = tested_pairs(df, score)
-    n_workers, n_pairs = sample_size(df, score)
-    if n_workers < MIN_WORKERS or n_pairs < MIN_PAIRS:
-        return None
     x = pairs[score].to_numpy(dtype=float)
     y = pairs["practical_test_score"].to_numpy(dtype=float)
-    rho = _spearman(x, y)
+    return _cluster_bootstrap(pairs, score, lambda rows: _spearman(x[rows], y[rows]), n_boot, seed)
+
+
+def _centred_task_ranks(values: np.ndarray, tasks: np.ndarray) -> np.ndarray:
+    """Each value's average rank within its task, divided by the task's size, minus the task mean.
+
+    (rank − (n_t + 1)/2) / n_t: dividing by n_t puts every task on the same
+    scale, so a task with more pairs does not count quadratically more.
+    """
+    n = len(values)
+    order = np.lexsort((values, tasks))
+    g, v = tasks[order], values[order]
+    position = np.arange(n)
+    new_task = np.r_[True, g[1:] != g[:-1]]
+    new_block = new_task | np.r_[True, v[1:] != v[:-1]]  # a run of tied values in one task
+    block = np.cumsum(new_block) - 1
+    block_start = position[new_block]
+    block_end = np.r_[block_start[1:], n]
+    task = np.cumsum(new_task) - 1
+    task_start = position[new_task]
+    task_size = np.diff(np.r_[task_start, n])
+    rank = (block_start + block_end - 1)[block] / 2 - task_start[task] + 1
+    size = task_size[task]
+    out = np.empty(n)
+    out[order] = (rank - (size + 1) / 2) / size
+    return out
+
+
+def _stratified(x: np.ndarray, y: np.ndarray, tasks: np.ndarray) -> float:
+    a = _centred_task_ranks(x, tasks)
+    b = _centred_task_ranks(y, tasks)
+    aa, bb = a @ a, b @ b
+    if aa <= 1e-15 or bb <= 1e-15:
+        return float("nan")
+    return float(a @ b / np.sqrt(aa * bb))
+
+
+def stratified_spearman_cluster_ci(df: pd.DataFrame, n_boot: int = 10000, seed: int = DEFAULT_SEED,
+                                   score: str = "task_score") -> RhoResult | None:
+    """Like spearman_cluster_ci, but on ranks centred within each task.
+
+    Pooled ρ also rewards a score that only knows which tasks are hard: if
+    hard tasks get low VCIs and low test scores, ρ is positive even when the
+    VCI orders no workers within any task. This version removes that between-
+    task part. Same worker-cluster bootstrap, seed and minimums; each resample
+    re-ranks within task.
+    """
+    pairs = df.loc[df[score].notna() & df["practical_test_score"].notna(),
+                   ["worker_pid", "trade_code", "task_code", score, "practical_test_score"]]
+    x = pairs[score].to_numpy(dtype=float)
+    y = pairs["practical_test_score"].to_numpy(dtype=float)
+    tasks, _ = pd.factorize(pairs["trade_code"] + "/" + pairs["task_code"])
+    return _cluster_bootstrap(pairs, score, lambda rows: _stratified(x[rows], y[rows], tasks[rows]),
+                              n_boot, seed)
+
+
+def _cluster_bootstrap(pairs: pd.DataFrame, score: str, statistic, n_boot: int, seed: int) -> RhoResult | None:
+    n_workers, n_pairs = int(pairs["worker_pid"].nunique()), len(pairs)
+    if n_workers < MIN_WORKERS or n_pairs < MIN_PAIRS:
+        return None
+    rho = statistic(np.arange(n_pairs))
     if np.isnan(rho):
         return None
-
     codes, _ = pd.factorize(pairs["worker_pid"], sort=True)
     rows_of = [np.flatnonzero(codes == w) for w in range(n_workers)]
     rng = np.random.default_rng(seed)
     draws = rng.integers(0, n_workers, size=(n_boot, n_workers))
     boot = np.empty(n_boot)
     for i, drawn in enumerate(draws):
-        rows = np.concatenate([rows_of[w] for w in drawn])
-        boot[i] = _spearman(x[rows], y[rows])
+        boot[i] = statistic(np.concatenate([rows_of[w] for w in drawn]))
     kept = boot[~np.isnan(boot)]
     n_dropped = n_boot - len(kept)
     if len(kept) == 0:
@@ -358,6 +413,9 @@ def summary(competency: pd.DataFrame, ratings: pd.DataFrame, n_boot: int = 10000
                      competency, "task_score_raw"),
         describe_rho("SECONDARY n_eff >= 3 subset, task_score vs practical_test_score",
                      rho_where_strong(competency, n_boot, seed), competency.loc[strong(competency)]),
+        describe_rho("SECONDARY task-stratified (ranks centred within task), task_score vs "
+                     "practical_test_score",
+                     stratified_spearman_cluster_ci(competency, n_boot, seed), competency),
     ]
     missing = tested_without_evidence(competency)
     lines.append(f"tested pairs with no counted evidence: {missing.n_without_counted_evidence} of "

@@ -59,7 +59,8 @@ def test_the_summary_runs_every_analysis_and_always_prints_n():
     for label in ("SECONDARY task_score_raw", "SECONDARY n_eff >= 3", "tested pairs with no counted",
                   "weighted kappa", "decision agreement", "bias model: synthetic"):
         assert label in text, label
-    assert text.count("n workers =") == 3  # each ρ line names its n
+    assert "SECONDARY task-stratified" in text
+    assert text.count("n workers =") == 4  # each ρ line names its n
 
 
 def test_a_small_pilot_gets_no_number_but_still_its_n():
