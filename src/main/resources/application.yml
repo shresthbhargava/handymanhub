@@ -93,16 +93,16 @@ app:
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:3000}
   marketplace:
     # Worker listings, reviews, skills and verified contractors are public reads.
-    # Off on the pilot server (application-vm.yml). Either way, a listing linked
+    # Off on the pilot server (the pilot profile, application-pilot.yml). Either way, a listing linked
     # to a pilot worker profile is shown to admins only.
     public: true
   registration:
     # Customer self-registration (POST /api/v1/auth/register). Off on the pilot
-    # server (application-vm.yml).
+    # server (the pilot profile, application-pilot.yml).
     enabled: true
   seed:
     # Demo customer and workers in an empty marketplace (local development).
-    # Off on the pilot server (application-vm.yml).
+    # Off on the pilot server (the pilot profile, application-pilot.yml).
     demo-data: true
     admin-email: ${ADMIN_EMAIL:}
     admin-password: ${ADMIN_PASSWORD:}

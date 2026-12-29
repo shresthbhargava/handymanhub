@@ -2,8 +2,8 @@
 --  HunarSetu: remove the demo data from the pilot database
 -- ══════════════════════════════════════════════════════════════════
 --
--- A Flyway SQL callback, not a migration. Only the vm profile (the pilot
--- server) adds classpath:db/pilot to spring.flyway.locations. Flyway runs this
+-- A Flyway SQL callback, not a migration. Only the pilot profile (a server
+-- with real participants) adds classpath:db/pilot to spring.flyway.locations. Flyway runs this
 -- after every migrate, writes no history row and keeps no checksum, so it can
 -- change without breaking validation, and an image without it still starts.
 --

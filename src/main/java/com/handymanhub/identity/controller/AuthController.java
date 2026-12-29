@@ -52,7 +52,7 @@ public class AuthController {
 
     private final PinLoginService pinLoginService;
 
-    // Off on the pilot server (application-vm.yml): an admin onboards every account.
+    // Off on the pilot server (the pilot profile, application-pilot.yml): an admin onboards every account.
     private final boolean registrationEnabled;
 
     public AuthController(AuthService authService, PinLoginService pinLoginService,

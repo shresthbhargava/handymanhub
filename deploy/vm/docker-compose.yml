@@ -63,7 +63,10 @@ services:
       mysql:
         condition: service_healthy
     environment:
-      SPRING_PROFILES_ACTIVE: vm
+      # vm: this host's settings. pilot: real participants are onboarded here, so
+      # the marketplace and self-registration are closed and no demo data is
+      # seeded (src/main/resources/application-pilot.yml). Never drop pilot.
+      SPRING_PROFILES_ACTIVE: vm,pilot
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-hunarsetu}?useSSL=false&allowPublicKeyRetrieval=true
       SPRING_DATASOURCE_USERNAME: ${MYSQL_APP_USER:-hs_app}
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_APP_PASSWORD}

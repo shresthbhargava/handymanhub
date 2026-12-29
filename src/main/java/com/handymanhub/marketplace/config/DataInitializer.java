@@ -13,7 +13,7 @@ import org.springframework.context.annotation.Configuration;
 
 import java.math.BigDecimal;
 
-// Off on the pilot server (application-vm.yml): once db/pilot/afterMigrate.sql
+// Off on the pilot server (the pilot profile, application-pilot.yml): once db/pilot/afterMigrate.sql
 // has removed the V7 demo rows, the tables can be empty, and real participants
 // must never share the database with demo customers and workers.
 @Configuration

@@ -61,7 +61,7 @@ public class SecurityConfig {
 
     private final JwtFilter jwtFilter;
     private final UserRepository userRepository;
-    // False on the pilot server (application-vm.yml), which has no marketplace:
+    // False on the pilot server (the pilot profile, application-pilot.yml), which has no marketplace:
     // the reads above are then admin-only, so no listing, linked or still
     // pending its link, reaches anyone else.
     private final boolean marketplacePublic;
