@@ -7,7 +7,8 @@ import java.util.List;
  * The pilot coordinator's weekly operations report. The window is [from, to),
  * with to the time the report was made. Counts named for the window cover it;
  * the others (open and overdue assignments, single-rater items, stale drafts)
- * are the state at {@code to}.
+ * are the state at {@code to}. biasModel names the current mentor bias model,
+ * as in "dev-shrink-1 run 12", or is "none" before the first run.
  */
 public record OpsReportDto(
         int days,

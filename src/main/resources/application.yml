@@ -80,6 +80,9 @@ consent:
 # Optional bootstrap admin, created only on an empty database and only when
 # both variables are set. There is deliberately no default.
 app:
+  scheduling:
+    # Scheduled jobs: the nightly bias model (01:00 Asia/Kolkata). Off in tests.
+    enabled: ${APP_SCHEDULING_ENABLED:true}
   cors:
     # Web origins that may call the API from a browser: comma-separated, exact.
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:3000}

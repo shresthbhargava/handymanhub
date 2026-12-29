@@ -5,6 +5,8 @@ import com.handymanhub.catalogue.TradeCatalogue;
 import com.handymanhub.identity.ProfileDirectory;
 import com.handymanhub.identity.User;
 import com.handymanhub.identity.WorkerRef;
+import com.handymanhub.scoring.BiasModel;
+import com.handymanhub.scoring.BiasModelService;
 import com.handymanhub.scoring.Competency;
 import com.handymanhub.scoring.EvidenceTerm;
 import com.handymanhub.scoring.TaskScore;
@@ -24,11 +26,14 @@ import java.util.List;
 public class SkillCardService {
 
     private final Competency competency;
+    private final BiasModelService biasModels;
     private final ProfileDirectory profiles;
     private final TradeCatalogue catalogue;
 
-    public SkillCardService(Competency competency, ProfileDirectory profiles, TradeCatalogue catalogue) {
+    public SkillCardService(Competency competency, BiasModelService biasModels, ProfileDirectory profiles,
+                            TradeCatalogue catalogue) {
         this.competency = competency;
+        this.biasModels = biasModels;
         this.profiles = profiles;
         this.catalogue = catalogue;
     }
@@ -36,7 +41,7 @@ public class SkillCardService {
     public SkillCardDto ownCard(User actor) {
         WorkerRef worker = profiles.workerByUserId(actor.getId())
                 .orElseThrow(() -> new AccessDeniedException("No worker profile"));
-        return toDto(competency.forWorker(worker.workerProfileId()), Terms.NONE);
+        return toDto(worker, Terms.NONE);
     }
 
     public SkillCardDto explanation(Long workerListingId, User actor) {
@@ -51,8 +56,7 @@ public class SkillCardService {
         WorkerRef worker = profiles.workerByListingId(workerListingId)
                 .filter(w -> role == User.Role.ADMIN || w.userId().equals(actor.getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Worker", workerListingId));
-        return toDto(competency.forWorker(worker.workerProfileId()),
-                role == User.Role.ADMIN ? Terms.WITH_RAW_RATING : Terms.CORRECTED_ONLY);
+        return toDto(worker, role == User.Role.ADMIN ? Terms.WITH_RAW_RATING : Terms.CORRECTED_ONLY);
     }
 
     /**
@@ -62,8 +66,12 @@ public class SkillCardService {
      */
     private enum Terms { NONE, CORRECTED_ONLY, WITH_RAW_RATING }
 
-    private SkillCardDto toDto(List<TradeCompetency> trades, Terms withTerms) {
-        return new SkillCardDto(VciCalculator.FORMULA_VERSION, true, trades.stream()
+    // One model for the whole card, so that it names the model every score used.
+    private SkillCardDto toDto(WorkerRef worker, Terms withTerms) {
+        BiasModel model = biasModels.current();
+        List<TradeCompetency> trades = competency.forWorker(worker.workerProfileId(), model);
+        return new SkillCardDto(VciCalculator.FORMULA_VERSION,
+                new SkillCardDto.BiasModelRef(model.version(), model.runId()), true, trades.stream()
                 .map(t -> new SkillCardDto.Trade(t.tradeCode(), t.nameEn(), t.nameHi(), t.level().level(),
                         t.level().tradeScore(), t.level().safetyCapped(), t.evidenceCount(),
                         t.tasks().stream().map(score -> toDto(score, withTerms)).toList()))

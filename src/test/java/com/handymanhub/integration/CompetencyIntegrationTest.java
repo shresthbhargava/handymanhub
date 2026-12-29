@@ -98,7 +98,7 @@ class CompetencyIntegrationTest extends AbstractIntegrationTest {
 
         JsonNode card = card(worker);
 
-        assertEquals(List.of("formulaVersion", "experimental", "trades"), fieldNames(card));
+        assertEquals(List.of("formulaVersion", "biasModel", "experimental", "trades"), fieldNames(card));
         assertEquals("vci-2", card.get("formulaVersion").asText());
         assertEquals(1, card.get("trades").size());
         JsonNode t = card.get("trades").get(0);

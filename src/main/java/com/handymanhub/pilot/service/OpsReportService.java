@@ -11,6 +11,7 @@ import com.handymanhub.identity.User;
 import com.handymanhub.identity.UserDirectory;
 import com.handymanhub.pilot.PracticalTests;
 import com.handymanhub.pilot.dto.OpsReportDto;
+import com.handymanhub.scoring.BiasModelService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,16 +41,19 @@ public class OpsReportService {
     private final ConsentRegistry consents;
     private final ProfileDirectory profiles;
     private final UserDirectory users;
+    private final BiasModelService biasModels;
     private final Clock clock;
 
     public OpsReportService(EvidenceQueries evidence, AssessmentQueries assessments, PracticalTests practicalTests,
-                            ConsentRegistry consents, ProfileDirectory profiles, UserDirectory users, Clock clock) {
+                            ConsentRegistry consents, ProfileDirectory profiles, UserDirectory users,
+                            BiasModelService biasModels, Clock clock) {
         this.evidence = evidence;
         this.assessments = assessments;
         this.practicalTests = practicalTests;
         this.consents = consents;
         this.profiles = profiles;
         this.users = users;
+        this.biasModels = biasModels;
         this.clock = clock;
     }
 
@@ -73,8 +77,7 @@ public class OpsReportService {
                 evidence.staleDrafts(to.minus(STALE_DRAFT_AGE)),
                 practicalTests.recordedBetween(from, to),
                 consents.withdrawalsBetween(from, to),
-                // TODO(B1): BiasModels.current() — the current model's version and run id.
-                "none",
+                biasModels.current().label(),
                 turnaround(written));
     }
 

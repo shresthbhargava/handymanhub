@@ -26,18 +26,28 @@ public class Competency {
     private final EvidenceQueries evidence;
     private final AssessmentQueries assessments;
     private final TradeCatalogue catalogue;
+    private final BiasModelService biasModels;
     private final Clock clock;
 
     public Competency(EvidenceQueries evidence, AssessmentQueries assessments, TradeCatalogue catalogue,
-                      Clock clock) {
+                      BiasModelService biasModels, Clock clock) {
         this.evidence = evidence;
         this.assessments = assessments;
         this.catalogue = catalogue;
+        this.biasModels = biasModels;
         this.clock = clock;
     }
 
-    /** One entry per trade with submitted evidence, by trade code; tasks by task code. */
+    /** With the current bias model. */
     public List<TradeCompetency> forWorker(Long workerProfileId) {
+        return forWorker(workerProfileId, biasModels.current());
+    }
+
+    /**
+     * One entry per trade with submitted evidence, by trade code; tasks by task
+     * code. Ratings are corrected by {@code model}, which the caller loads once.
+     */
+    public List<TradeCompetency> forWorker(Long workerProfileId, BiasModel model) {
         Instant now = clock.instant();
         List<SubmittedEvidence> items = evidence.submittedEvidenceOf(workerProfileId);
         Map<UUID, EvidenceRatings> ratings =
@@ -50,7 +60,7 @@ public class Competency {
         Map<Long, List<TaskScore>> byTrade = byTask.entrySet().stream()
                 .map(entry -> {
                     TaskInfo task = catalogue.findTask(entry.getKey()).orElseThrow();
-                    return Map.entry(task.tradeId(), VciCalculator.scoreTask(task, entry.getValue(), now));
+                    return Map.entry(task.tradeId(), VciCalculator.scoreTask(task, entry.getValue(), now, model));
                 })
                 .collect(Collectors.groupingBy(Map.Entry::getKey,
                         Collectors.mapping(Map.Entry::getValue, Collectors.toList())));

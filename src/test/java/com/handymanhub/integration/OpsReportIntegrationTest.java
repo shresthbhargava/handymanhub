@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.handymanhub.AbstractIntegrationTest;
 import com.handymanhub.evidence.media.MediaStore;
 import com.handymanhub.identity.ConsentRegistry;
+import com.handymanhub.scoring.BiasModelService;
 import com.handymanhub.support.ControllableSampler;
 import com.handymanhub.support.EvidenceFlows;
 import com.handymanhub.support.MutableClock;
@@ -55,6 +56,7 @@ class OpsReportIntegrationTest extends AbstractIntegrationTest {
     @Autowired MutableClock clock;
     @Autowired ControllableSampler sampler;
     @Autowired ConsentRegistry consents;
+    @Autowired BiasModelService biasModels;
 
     private Instant now;
     private Instant from;
@@ -116,12 +118,40 @@ class OpsReportIntegrationTest extends AbstractIntegrationTest {
         assertEquals(1, delta(before, report, "needsSecondRater"));
         assertFalse(report.has("singleRaterItems"));
         assertEquals(1, delta(before, report, "staleDrafts"));
-        assertEquals("none", report.get("biasModel").asText());
+        assertEquals(biasModels.current().label(), report.get("biasModel").asText());
         assertEquals(1, report.get("turnaround").get("assessments").asInt());
         assertEquals(1.0, report.get("turnaround").get("medianHours").asDouble(), 1e-9);
 
         assertEquals(report, read(mvc.perform(admin(get(URL))).andExpect(status().isOk())),
                 "days defaults to 7");
+    }
+
+    // "none" before the first run; then always the latest run.
+    @Test
+    void biasModelNamesTheCurrentRunOrNone() throws Exception {
+        clock.set(now);
+        jdbc.update("DELETE FROM mentor_leniency");
+        jdbc.update("DELETE FROM bias_model_runs");
+
+        assertEquals("none", report(7).get("biasModel").asText());
+        assertTrue(csv(7).contains("\r\nbias_model,,,none\r\n"));
+
+        Long runId = read(mvc.perform(admin(post("/api/v1/admin/bias-model/recompute")))
+                .andExpect(status().isOk())).get("runId").asLong();
+
+        assertEquals("dev-shrink-1 run " + runId, report(7).get("biasModel").asText());
+        assertTrue(csv(7).contains("\r\nbias_model,,,dev-shrink-1 run " + runId + "\r\n"));
+
+        Long next = read(mvc.perform(admin(post("/api/v1/admin/bias-model/recompute")))
+                .andExpect(status().isOk())).get("runId").asLong();
+        assertTrue(next > runId);
+        assertEquals("dev-shrink-1 run " + next, report(7).get("biasModel").asText());
+    }
+
+    private String csv(int days) throws Exception {
+        return mvc.perform(admin(get(URL + ".csv").param("days", String.valueOf(days))))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
     }
 
     @Test
@@ -294,7 +324,7 @@ class OpsReportIntegrationTest extends AbstractIntegrationTest {
                 "stale_drafts,,," + report.get("staleDrafts").asLong(),
                 "practical_tests_recorded,,,0",
                 "consent_withdrawals,,,0",
-                "bias_model,,,none",
+                "bias_model,,," + report.get("biasModel").asText(),
                 "turnaround_assessments,,,1",
                 "turnaround_median_hours,,,3.000000",
                 "mentor_turnaround_assessments," + mentorId + ",\"'=Mentor, \"\"C\"\"\nline two\",1",

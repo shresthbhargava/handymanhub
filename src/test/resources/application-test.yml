@@ -33,3 +33,8 @@ media:
 # Test-only key for the research export's pseudonyms
 pilot:
   export-key: test-only-pilot-export-key
+
+app:
+  # The nightly bias model job must not fire mid-test.
+  scheduling:
+    enabled: false
