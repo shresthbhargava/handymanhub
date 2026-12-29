@@ -12,6 +12,9 @@
 # If BACKUP_PING_URL is set (a free healthchecks.io check, for example), each
 # successful backup pings it and a failed one pings <url>/fail. The service
 # emails you when a ping is missing, so backups can't stop without you knowing.
+# The override counts only when typed on the command line for this run: read it
+# before .env is loaded, so a line left in .env can't make it permanent.
+accept_deletions="${BACKUP_ACCEPT_DELETIONS:-0}"
 . "$(dirname "$0")/lib.sh"
 
 : "${BACKUP_PASSPHRASE:?set BACKUP_PASSPHRASE in .env}"
@@ -30,7 +33,7 @@ heartbeat /start
 backup_dir="$VM_DIR/backups"
 mkdir -p "$backup_dir"
 chmod 700 "$backup_dir"
-rm -f "$backup_dir"/*.part
+rm -f "$backup_dir"/*.part "$backup_dir/rclone.err"
 name="hunarsetu-$(date -u +%Y%m%dT%H%M%SZ).sql.gz.enc"
 
 log "dumping ${MYSQL_DATABASE}"
@@ -78,12 +81,13 @@ if [ -n "${BACKUP_RCLONE_REMOTE:-}" ]; then
   # Only "directory not found" (rclone exit 3: the first backup) counts as 0
   # off-site; any other listing error fails the backup, so the guard can't be
   # skipped by a network or token problem.
-  if listing=$(rclone_run lsf -R --files-only "${remote}photos/" 2>/dev/null); then
+  if listing=$(rclone_run lsf -R --files-only "${remote}photos/" 2>"$backup_dir/rclone.err"); then
     there=$(printf '%s' "$listing" | grep -c . || true)
   else
     rc=$?
     if [ "$rc" -ne 3 ]; then
-      echo "Could not list the off-site photos (rclone exit $rc); not syncing." >&2
+      echo "Could not list the off-site photos (rclone exit $rc); not syncing:" >&2
+      tail -n 3 "$backup_dir/rclone.err" >&2
       false
     fi
     there=0
@@ -92,7 +96,7 @@ if [ -n "${BACKUP_RCLONE_REMOTE:-}" ]; then
   suspicious=0
   if [ "$there" -gt 0 ] && [ "$here" -eq 0 ]; then suspicious=1; fi                                      # emptied
   if [ "$dropped" -gt 5 ] && [ $(( dropped * 10 )) -gt "$there" ]; then suspicious=1; fi   # >10% and >5 gone
-  if [ "$suspicious" = 1 ] && [ "${BACKUP_ACCEPT_DELETIONS:-0}" != 1 ]; then
+  if [ "$suspicious" = 1 ] && [ "$accept_deletions" != 1 ]; then
     echo "Garage has $here photos but the off-site copy has $there: refusing to sync." >&2
     echo "If photos were lost here, restore them:      ./scripts/restore-photos.sh" >&2
     echo "If you deleted them on purpose (a consent withdrawal), accept it once:" >&2
@@ -100,14 +104,17 @@ if [ -n "${BACKUP_RCLONE_REMOTE:-}" ]; then
     false
   fi
   if [ "$suspicious" = 1 ]; then
-    log "accepting $dropped deleted photos for this run (BACKUP_ACCEPT_DELETIONS=1)"
+    log "accepting the deletions for this run (BACKUP_ACCEPT_DELETIONS=1; $dropped fewer photos than off-site)"
   fi
 
   log "syncing $here photos from Garage to ${remote}photos/"
   # A photo deleted here (for example after a consent withdrawal) is moved to
   # photos-deleted/<date>/ off-site; --max-delete is a second brake.
+  # With the override the operator has accepted the loss, so allow as many
+  # deletions as there are off-site photos (the net drop would undercount on a
+  # day that also had new uploads, and stop the run part-way).
   max_delete=20
-  if [ "${BACKUP_ACCEPT_DELETIONS:-0}" = 1 ] && [ "$dropped" -gt "$max_delete" ]; then max_delete=$dropped; fi
+  if [ "$accept_deletions" = 1 ] && [ "$there" -gt "$max_delete" ]; then max_delete=$there; fi
   rclone_run sync "garage:${bucket}" "${remote}photos/" \
     --backup-dir "${remote}photos-deleted/$(date -u +%Y%m%d)" --max-delete "$max_delete" -q
 
