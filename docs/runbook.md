@@ -187,6 +187,15 @@ Check it daily: the admin home screen shows it (Assessment backlog, बाकी
 - **`unassigned`** (No mentor assigned): see [Unassigned evidence](#unassigned-evidence).
 - **`singleRater`**: items with one assessor. Normal for most items; if it happens to every item of a trade, that trade needs another mentor.
 
+## Weekly operations report
+
+Weekly, open **Weekly report** on the admin screens (`/admin/report/`), or `GET /api/v1/admin/ops-report?days=7`. Download the CSV (`/api/v1/admin/ops-report.csv?days=7`) and keep it with the pilot records. The window is the last 7, 14 or 30 days up to the moment you open it, not calendar weeks.
+
+- **Needs a second rater (no other mentor eligible)**: items that should have had two mentors (the supervisor was the primary rater, or the item was picked for an audit check) but had no other eligible mentor in that trade. A supervisor's judgement must never be the only one, so treat a rising number as a sign that the trade needs another mentor. Onboarding one fixes new items only: items already counted stay counted, because nothing adds a second rater later.
+- **Turnaround**: hours from a mentor being assigned to their first verdict. Items still open are not included, so read it next to **Overdue**: a good median with a growing overdue count means someone has stopped assessing.
+- **Drafts not submitted after 24 hours**: uploads a worker started but never submitted. A few are normal; many from one worker usually means their phone is stuck offline or the app is failing, so visit them. Failures that never reached the server are only visible on the phone.
+- **Assessment records** include revisions, so they can exceed the number of items assessed.
+
 ## Unassigned evidence
 
 An item is unassigned when its trade had no eligible mentor at the moment it was submitted: no mentor of that trade, or only the mentor who captured it. The admin home screen lists these under **No mentor assigned** (कोई मेंटर तय नहीं), highlighted, with a link to this section.
