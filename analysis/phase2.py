@@ -7,6 +7,7 @@ those rows. See README.md for what each number means and which one is primary.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -54,6 +55,27 @@ def _numbers(df: pd.DataFrame, columns: list[str]) -> None:
 
 def _instants(df: pd.DataFrame, column: str) -> None:
     df[column] = pd.to_datetime(df[column], utc=True, format="ISO8601")
+
+
+def find_exports(folder) -> tuple[Path, Path] | None:
+    """The (competency, ratings) export files in folder, or None if it has neither.
+
+    The admin page downloads them as hunarsetu-competency-YYYY-MM-DD.csv and
+    hunarsetu-ratings-YYYY-MM-DD.csv, so each is found by *competency*.csv and
+    *ratings*.csv. Only one of the two, or more than one candidate for either,
+    is an error: the analysis must not guess which file is the analysis file.
+    """
+    folder = Path(folder)
+    if not folder.is_dir():
+        return None
+    found = {kind: sorted(folder.glob(f"*{kind}*.csv")) for kind in ("competency", "ratings")}
+    if not any(found.values()):
+        return None
+    for kind, paths in found.items():
+        if len(paths) != 1:
+            names = [p.name for p in paths] or "none"
+            raise ValueError(f"{folder}: expected exactly one *{kind}*.csv, found {names}")
+    return found["competency"][0], found["ratings"][0]
 
 
 def load_competency(source) -> pd.DataFrame:

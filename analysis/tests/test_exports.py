@@ -101,3 +101,38 @@ def test_a_rating_outside_one_to_five_is_refused(rating):
 def test_a_blank_rating_is_allowed():
     df = phase2.load_ratings(io.StringIO(RATINGS_CSV))
     assert df["rating"].isna().sum() == 1
+
+
+def touch(folder, *names):
+    for name in names:
+        (folder / name).write_text("", encoding="utf-8")
+
+
+def test_the_downloaded_file_names_are_found(tmp_path):
+    touch(tmp_path, "hunarsetu-competency-2027-03-16.csv", "hunarsetu-ratings-2027-03-16.csv",
+          "hunarsetu-ops-report-7d-2027-03-16.csv")
+    assert phase2.find_exports(tmp_path) == (tmp_path / "hunarsetu-competency-2027-03-16.csv",
+                                             tmp_path / "hunarsetu-ratings-2027-03-16.csv")
+
+
+def test_the_plain_names_are_found(tmp_path):
+    touch(tmp_path, "competency.csv", "ratings.csv")
+    assert phase2.find_exports(tmp_path) == (tmp_path / "competency.csv", tmp_path / "ratings.csv")
+
+
+def test_no_exports_is_none(tmp_path):
+    assert phase2.find_exports(tmp_path) is None
+    assert phase2.find_exports(tmp_path / "missing") is None
+
+
+def test_one_file_without_the_other_is_an_error(tmp_path):
+    touch(tmp_path, "hunarsetu-competency-2027-03-16.csv")
+    with pytest.raises(ValueError, match="ratings"):
+        phase2.find_exports(tmp_path)
+
+
+def test_two_candidates_for_one_file_is_an_error(tmp_path):
+    touch(tmp_path, "hunarsetu-competency-2027-03-16.csv", "hunarsetu-competency-2027-03-17.csv",
+          "hunarsetu-ratings-2027-03-16.csv")
+    with pytest.raises(ValueError, match="2027-03-17"):
+        phase2.find_exports(tmp_path)
