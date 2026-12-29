@@ -134,18 +134,29 @@ class OpsReportIntegrationTest extends AbstractIntegrationTest {
         jdbc.update("DELETE FROM bias_model_runs");
 
         assertEquals("none", report(7).get("biasModel").asText());
-        assertTrue(csv(7).contains("\r\nbias_model,,,none\r\n"));
+        assertTrue(report(7).has("biasModelComputedAt"));
+        assertTrue(report(7).get("biasModelComputedAt").isNull());
+        assertTrue(csv(7).contains("\r\nbias_model,,,none\r\nbias_model_computed_at,,,\r\n"));
 
-        Long runId = read(mvc.perform(admin(post("/api/v1/admin/bias-model/recompute")))
-                .andExpect(status().isOk())).get("runId").asLong();
+        JsonNode run = read(mvc.perform(admin(post("/api/v1/admin/bias-model/recompute")))
+                .andExpect(status().isOk()));
+        Long runId = run.get("runId").asLong();
 
         assertEquals("dev-shrink-1 run " + runId, report(7).get("biasModel").asText());
-        assertTrue(csv(7).contains("\r\nbias_model,,,dev-shrink-1 run " + runId + "\r\n"));
+        assertEquals(Instant.parse(run.get("computedAt").asText()),
+                Instant.parse(report(7).get("biasModelComputedAt").asText()));
+        assertTrue(csv(7).contains("\r\nbias_model,,,dev-shrink-1 run " + runId + "\r\nbias_model_computed_at,,,"
+                + Instant.parse(run.get("computedAt").asText()) + "\r\n"));
 
-        Long next = read(mvc.perform(admin(post("/api/v1/admin/bias-model/recompute")))
-                .andExpect(status().isOk())).get("runId").asLong();
+        // A later run, a day on: the report names it and its time, so a missed night shows.
+        clock.set(now.plus(Duration.ofDays(1)));
+        JsonNode nextRun = read(mvc.perform(admin(post("/api/v1/admin/bias-model/recompute")))
+                .andExpect(status().isOk()));
+        Long next = nextRun.get("runId").asLong();
         assertTrue(next > runId);
-        assertEquals("dev-shrink-1 run " + next, report(7).get("biasModel").asText());
+        JsonNode later = report(7);
+        assertEquals("dev-shrink-1 run " + next, later.get("biasModel").asText());
+        assertEquals(now.plus(Duration.ofDays(1)), Instant.parse(later.get("biasModelComputedAt").asText()));
     }
 
     private String csv(int days) throws Exception {
@@ -325,6 +336,8 @@ class OpsReportIntegrationTest extends AbstractIntegrationTest {
                 "practical_tests_recorded,,,0",
                 "consent_withdrawals,,,0",
                 "bias_model,,," + report.get("biasModel").asText(),
+                "bias_model_computed_at,,," + (report.get("biasModelComputedAt").isNull() ? ""
+                        : Instant.parse(report.get("biasModelComputedAt").asText()).toString()),
                 "turnaround_assessments,,,1",
                 "turnaround_median_hours,,,3.000000",
                 "mentor_turnaround_assessments," + mentorId + ",\"'=Mentor, \"\"C\"\"\nline two\",1",

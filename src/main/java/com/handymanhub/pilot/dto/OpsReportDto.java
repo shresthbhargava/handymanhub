@@ -8,7 +8,9 @@ import java.util.List;
  * with to the time the report was made. Counts named for the window cover it;
  * the others (open and overdue assignments, single-rater items, stale drafts)
  * are the state at {@code to}. biasModel names the current mentor bias model,
- * as in "dev-shrink-1 run 12", or is "none" before the first run.
+ * as in "dev-shrink-1 run 12", or is "none" before the first run;
+ * biasModelComputedAt is when that model was computed (null before the first
+ * run), so a missed nightly run shows in the report.
  */
 public record OpsReportDto(
         int days,
@@ -23,6 +25,7 @@ public record OpsReportDto(
         long practicalTestsRecorded,
         long consentWithdrawals,
         String biasModel,
+        Instant biasModelComputedAt,
         Turnaround turnaround) {
 
     /**

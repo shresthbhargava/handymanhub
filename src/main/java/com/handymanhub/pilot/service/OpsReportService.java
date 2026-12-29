@@ -11,6 +11,7 @@ import com.handymanhub.identity.User;
 import com.handymanhub.identity.UserDirectory;
 import com.handymanhub.pilot.PracticalTests;
 import com.handymanhub.pilot.dto.OpsReportDto;
+import com.handymanhub.scoring.BiasModel;
 import com.handymanhub.scoring.BiasModelService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -68,6 +69,7 @@ public class OpsReportService {
         Instant from = to.minus(Duration.ofDays(days));
         List<AssessmentTiming> written = assessments.assessmentsBetween(from, to);
         OpenAssignments open = assessments.openAssignments(to);
+        BiasModel model = biasModels.current();
         return new OpsReportDto(days, from, to,
                 evidence.submittedBetween(from, to),
                 written.size(),
@@ -77,7 +79,8 @@ public class OpsReportService {
                 evidence.staleDrafts(to.minus(STALE_DRAFT_AGE)),
                 practicalTests.recordedBetween(from, to),
                 consents.withdrawalsBetween(from, to),
-                biasModels.current().label(),
+                model.label(),
+                model.computedAt(),
                 turnaround(written));
     }
 
@@ -98,6 +101,7 @@ public class OpsReportService {
         csv.row("practical_tests_recorded", null, null, r.practicalTestsRecorded());
         csv.row("consent_withdrawals", null, null, r.consentWithdrawals());
         csv.row("bias_model", null, null, r.biasModel());
+        csv.row("bias_model_computed_at", null, null, r.biasModelComputedAt());
         csv.row("turnaround_assessments", null, null, r.turnaround().assessments());
         csv.row("turnaround_median_hours", null, null, r.turnaround().medianHours());
         for (OpsReportDto.MentorTurnaround m : r.turnaround().perMentor()) {
