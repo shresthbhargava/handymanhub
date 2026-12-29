@@ -201,6 +201,36 @@ class CompetencyIntegrationTest extends AbstractIntegrationTest {
         assertEquals(sum * sum / squares, explained.get("nEff").asDouble(), 1e-9);
     }
 
+    // On a single-rater item, corrected and raw ratings side by side would tell the
+    // worker the mentor's leniency (spec 4.6), so only an admin gets the raw one.
+    @Test
+    void workerExplanationHasNoRawRating() throws Exception {
+        TestWorker worker = fixtures.worker(null);
+        approved(worker, task, 4, 5);
+
+        String own = mvc.perform(get(competencyUrl(worker.workerListingId()))
+                        .header("Authorization", "Bearer " + worker.token()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        String card = mvc.perform(get(CARD).header("Authorization", "Bearer " + worker.token()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode adminTerm = explanation(fixtures.admin().token(), worker)
+                .get("trades").get(0).get("tasks").get(0).get("terms").get(0);
+
+        assertFalse(own.contains("rawRating"), own);
+        assertFalse(card.contains("rawRating"), card);
+        assertFalse(exchange(worker.token(), competencyUrl(worker.workerListingId())).getBody().toString()
+                .contains("rawRating"));
+        JsonNode ownTerm = json.readTree(own).get("trades").get(0).get("tasks").get(0).get("terms").get(0);
+        assertEquals(List.of("evidenceId", "ageDays", "recency", "confidence", "weight", "rating"),
+                fieldNames(ownTerm));
+        assertEquals(List.of("evidenceId", "ageDays", "recency", "confidence", "weight", "rating", "rawRating"),
+                fieldNames(adminTerm));
+        assertEquals(0.75, adminTerm.get("rawRating").asDouble(), 1e-9);
+        assertEquals(ownTerm.get("rating"), adminTerm.get("rating"));
+    }
+
     @Test
     void deviceTimeDoesNotChangeTheScore() throws Exception {
         TestWorker worker = fixtures.worker(null);
