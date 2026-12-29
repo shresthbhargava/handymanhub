@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 
@@ -18,6 +19,8 @@ public interface PracticalTestRepository extends JpaRepository<PracticalTest, Lo
 
     /** Oldest first, so that the last row seen for a (worker, task) is its latest result. */
     List<PracticalTest> findByWorkerProfileIdInOrderByConductedAtAscIdAsc(Collection<Long> workerProfileIds);
+
+    long countByCreatedAtGreaterThanEqualAndCreatedAtLessThan(Instant from, Instant to);
 
     // A bulk update: the entity itself is never changed after it is written.
     @Modifying(flushAutomatically = true)

@@ -12,6 +12,8 @@ public interface ConsentRepository extends JpaRepository<Consent, Long> {
 
     boolean existsByWorkerUserIdAndWithdrawnAtIsNull(Long workerUserId);
 
+    long countByWithdrawnAtGreaterThanEqualAndWithdrawnAtLessThan(Instant from, Instant to);
+
     // Not clearAutomatically: a withdrawal calls this in a transaction whose
     // other entities must stay managed.
     @Modifying(flushAutomatically = true)
