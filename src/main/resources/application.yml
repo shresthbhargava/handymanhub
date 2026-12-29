@@ -83,6 +83,10 @@ app:
   cors:
     # Web origins that may call the API from a browser: comma-separated, exact.
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:3000}
+  registration:
+    # Customer self-registration (POST /api/v1/auth/register). Off on the pilot
+    # server (application-vm.yml).
+    enabled: true
   seed:
     # Demo customer and workers in an empty marketplace (local development).
     # Off on the pilot server (application-vm.yml).

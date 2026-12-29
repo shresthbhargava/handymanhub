@@ -34,4 +34,10 @@ class VmProfileConfigTest {
     void demoDataIsNeverSeeded() {
         assertEquals("false", vm.getProperty("app.seed.demo-data"));
     }
+
+    // Participants are onboarded by an admin; nobody signs themselves up.
+    @Test
+    void selfRegistrationIsClosed() {
+        assertEquals("false", vm.getProperty("app.registration.enabled"));
+    }
 }

@@ -58,6 +58,9 @@ media:
   store: s3
 
 app:
+  registration:
+    # Participants are onboarded by an admin: POST /api/v1/auth/register is a 403.
+    enabled: false
   seed:
     # Real participants are onboarded here: DataInitializer never seeds demo rows.
     demo-data: false
