@@ -7,12 +7,17 @@ import com.handymanhub.marketplace.model.Worker;
 import com.handymanhub.marketplace.repository.CustomerRepository;
 import com.handymanhub.marketplace.repository.WorkerRepository;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.math.BigDecimal;
 
+// Off on the pilot server (application-vm.yml): once db/pilot/afterMigrate.sql
+// has removed the V7 demo rows, the tables can be empty, and real participants
+// must never share the database with demo customers and workers.
 @Configuration
+@ConditionalOnProperty(name = "app.seed.demo-data", havingValue = "true", matchIfMissing = true)
 public class DataInitializer {
 
     @Bean

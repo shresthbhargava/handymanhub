@@ -84,5 +84,8 @@ app:
     # Web origins that may call the API from a browser: comma-separated, exact.
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:3000}
   seed:
+    # Demo customer and workers in an empty marketplace (local development).
+    # Off on the pilot server (application-vm.yml).
+    demo-data: true
     admin-email: ${ADMIN_EMAIL:}
     admin-password: ${ADMIN_PASSWORD:}
