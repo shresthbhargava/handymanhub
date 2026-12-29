@@ -5,6 +5,7 @@ import com.handymanhub.assessment.RaterAssessment;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.MathContext;
 import java.math.RoundingMode;
 import java.util.List;
 
@@ -66,6 +67,12 @@ final class CoRating {
         BigDecimal dividedBy(long by, int scale, RoundingMode rounding) {
             return new BigDecimal(numerator)
                     .divide(new BigDecimal(denominator.multiply(BigInteger.valueOf(by))), scale, rounding);
+        }
+
+        /** The sum divided by {@code by}, to the precision of {@code context}. */
+        BigDecimal dividedBy(long by, MathContext context) {
+            return new BigDecimal(numerator)
+                    .divide(new BigDecimal(denominator.multiply(BigInteger.valueOf(by))), context);
         }
     }
 }
