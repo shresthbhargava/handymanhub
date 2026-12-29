@@ -28,7 +28,8 @@
   - Issuing a new passport supersedes the old ones.
   - Offline, the page shows "signature genuine; could not check whether it is still current".
 - **Endpoints:**
-  - `POST /api/v1/me/passport` (WORKER) issues a passport from the worker's current skill card. It is audited, and it is refused while the experimental label applies to a level? **Open question for the plan review:** should a pilot passport show levels at all while scores are experimental? A safer default is to show only "assessed evidence: N items, mentors: M" until Phase 2 validates the score.
+  - `POST /api/v1/me/passport` (WORKER) issues a passport from the worker's current skill card, and is audited.
+  - **Decided by the project owner (2026-12-29): evidence counts only.** While the experimental label applies, the passport shows per trade only "N assessed pieces of work, reviewed by M mentors" (approved items, distinct mentors). It shows no level and no score. Showing levels is a later switch (`app.passport.show-levels`, default false), to be turned on only after Phase 2 validates the score. The payload's `trades` entries become `{trade, assessedItems, mentors}`, and `formulaVersion` and `biasModel` are dropped while levels are off.
   - `GET /api/v1/passport/{pid}/status` is public and rate-limited.
   - `GET /api/v1/passport/keys` is public.
 - **Storage:** `V27__create_passports.sql`, a `passports` table with columns `pid`, `worker_profile_id`, `kid`, `issued_at`, `expires_at` and `revoked_at`/`superseded_at`. The token itself is not stored; it can be re-derived but doesn't need to be.
