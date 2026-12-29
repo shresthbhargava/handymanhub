@@ -2,7 +2,7 @@ spring:
   modulith:
     moments:
       # Moments enable scheduling of their own; one switch turns all of it off.
-      enabled: ${app.scheduling.enabled}
+      enabled: ${app.scheduling.enabled:true}
 
   jackson:
     deserialization:
