@@ -120,42 +120,49 @@ function Backlog({ userId }: { userId: number }) {
 /**
  * Mentor–worker pairs whose ratings ran above the other mentors' (spec 4.6). Report
  * only: a prompt to look, not a finding. Online only: it names workers.
+ * Closed until tapped: this screen is open while people are onboarded in person,
+ * so the names are not on it at a glance.
  */
 function Collusion({ userId }: { userId: number }) {
   const t = useTranslations("admin");
   const tCommon = useTranslations("common");
   const report = useOnline<CollusionReportRow[]>(userId, "/api/v1/admin/collusion-report");
-  const id = useId();
 
   let body: ReactNode;
   if (report.data === null) body = <LoadFailed retry={report.reload} />;
   else if (!report.data) body = <p role="status">{tCommon("loading")}</p>;
-  else if (report.data.length === 0) body = <p>{t("collusionNone")}</p>;
   else
     body = (
-      <ul className="rows">
-        {report.data.map((row) => (
-          <li key={`${row.mentorProfileId}:${row.workerProfileId}`}>
-            <p>
-              {t("collusionPair", {
-                mentor: row.mentorName ?? String(row.mentorProfileId),
-                worker: row.workerName ?? String(row.workerProfileId),
-              })}
-            </p>
-            <p>{t("collusionDetail", { items: row.items, excess: row.meanExcess.toFixed(2) })}</p>
-          </li>
-        ))}
-      </ul>
+      <details>
+        <summary>{t("collusionSummary", { count: report.data.length })}</summary>
+        <p>{t("collusionHelp")}</p>
+        {report.data.length === 0 ? (
+          <p>{t("collusionNone")}</p>
+        ) : (
+          <ul className="rows">
+            {report.data.map((row) => (
+              <li key={`${row.mentorProfileId}:${row.workerProfileId}`}>
+                <p>
+                  {t("collusionPair", {
+                    mentor: row.mentorName ?? String(row.mentorProfileId),
+                    worker: row.workerName ?? String(row.workerProfileId),
+                  })}
+                </p>
+                {/* The server's 4 places: rounded to 2, a pair just over 1 would read as 1.00. */}
+                <p>{t("collusionDetail", { items: row.items, excess: row.meanExcess.toFixed(4) })}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+        <a href={RUNBOOK_COLLUSION} className="button" target="_blank" rel="noopener noreferrer">
+          <span aria-hidden="true">📖</span> {t("collusionRunbook")}
+        </a>
+      </details>
     );
 
   return (
-    <section aria-labelledby={id}>
-      <h2 id={id}>{t("collusionTitle")}</h2>
-      <p>{t("collusionHelp")}</p>
+    <section aria-label={t("collusionTitle")}>
       {body}
-      <a href={RUNBOOK_COLLUSION} className="button" target="_blank" rel="noopener noreferrer">
-        <span aria-hidden="true">📖</span> {t("collusionRunbook")}
-      </a>
     </section>
   );
 }

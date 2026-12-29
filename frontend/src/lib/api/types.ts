@@ -186,7 +186,9 @@ export type AssessmentBacklogDto = {
 
 /**
  * One row of GET /api/v1/admin/collusion-report (spec 4.6), by meanExcess descending.
- * A prompt to look, not a finding. A name is null when the account is gone.
+ * A prompt to look, not a finding. A name is null only if the server cannot find the
+ * profile or its login, which should not happen (a withdrawal keeps the user row);
+ * the screen then shows the id.
  */
 export type CollusionReportRow = {
   mentorProfileId: number;

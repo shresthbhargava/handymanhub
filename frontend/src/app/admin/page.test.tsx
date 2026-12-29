@@ -54,22 +54,39 @@ async function section() {
   return screen.findByRole("region", { name: hi.admin.collusionTitle });
 }
 
+/** The collapsed list: its summary shows only the title and the count. */
+async function details() {
+  const region = await section();
+  const summary = await within(region).findByText(
+    (_, element) => element?.tagName === "SUMMARY" && element.textContent?.startsWith(hi.admin.collusionTitle) === true,
+  );
+  return { region, summary, details: summary.closest("details")! };
+}
+
+/** Opens the list, as a tap on its summary does. */
+async function expanded() {
+  const found = await details();
+  fireEvent.click(found.summary);
+  expect(found.details.open).toBe(true);
+  return found.region;
+}
+
 describe("admin home: ratings to look at", () => {
   it("listsEachFlaggedPairWithBothNamesInTheServersOrder", async () => {
     collusion.mockReturnValue([row(), row({ mentorName: "Asha", workerName: "Mohan", items: 7, meanExcess: 1.0667 })]);
     render(<AdminPage />, { wrapper: I18nProvider });
 
-    const items = within(await section()).getAllByRole("listitem");
+    const items = within(await expanded()).getAllByRole("listitem");
     expect(items).toHaveLength(2);
     expect(items[0].textContent).toContain(hi.admin.collusionPair.replace("{mentor}", "Ravi").replace("{worker}", "Sita"));
     expect(items[0].textContent).toContain(
-      hi.admin.collusionDetail.replace("{items}", "5").replace("{excess}", "2.00"),
+      hi.admin.collusionDetail.replace("{items}", "5").replace("{excess}", "2.0000"),
     );
     expect(items[1].textContent).toContain(
       hi.admin.collusionPair.replace("{mentor}", "Asha").replace("{worker}", "Mohan"),
     );
     expect(items[1].textContent).toContain(
-      hi.admin.collusionDetail.replace("{items}", "7").replace("{excess}", "1.07"),
+      hi.admin.collusionDetail.replace("{items}", "7").replace("{excess}", "1.0667"),
     );
     expect(services.api.request).toHaveBeenCalledWith("GET", "/api/v1/admin/collusion-report", undefined, {
       asUser: 3,
@@ -77,11 +94,43 @@ describe("admin home: ratings to look at", () => {
     });
   });
 
+  it("namesAreHiddenUntilTheListIsOpenedAndTheCountShows", async () => {
+    collusion.mockReturnValue([row(), row({ mentorProfileId: 5, mentorName: "Asha", workerName: "Mohan" })]);
+    render(<AdminPage />, { wrapper: I18nProvider });
+
+    const { summary, details: list } = await details();
+    expect(list.open).toBe(false);
+    expect(summary.textContent).toBe(hi.admin.collusionSummary.replace("{count}", "2"));
+    expect(summary.textContent).not.toContain("Ravi");
+    // Everything that names someone is inside the closed list, not in its summary.
+    for (const name of ["Ravi", "Sita", "Asha", "Mohan"]) {
+      const shown = screen.getAllByText((_, element) => element?.tagName === "P" && element.textContent?.includes(name) === true);
+      for (const element of shown) {
+        expect(list.contains(element)).toBe(true);
+        expect(summary.contains(element)).toBe(false);
+      }
+    }
+
+    fireEvent.click(summary);
+    expect(list.open).toBe(true);
+  });
+
+  // The server's 4 places: a pair just over the line never reads as 1.00.
+  it("showsTheExcessToFourPlacesSoAFlagNeverReadsAsOne", async () => {
+    collusion.mockReturnValue([row({ meanExcess: 1.0033 })]);
+    render(<AdminPage />, { wrapper: I18nProvider });
+
+    const item = within(await expanded()).getAllByRole("listitem")[0];
+    expect(item.textContent).toContain(hi.admin.collusionDetail.replace("{items}", "5").replace("{excess}", "1.0033"));
+    expect(item.textContent).not.toContain("1.00 ");
+  });
+
   it("saysWhenNothingIsFlagged", async () => {
     collusion.mockReturnValue([]);
     render(<AdminPage />, { wrapper: I18nProvider });
 
-    const region = await section();
+    expect((await details()).summary.textContent).toBe(hi.admin.collusionSummary.replace("{count}", "0"));
+    const region = await expanded();
     expect(await within(region).findByText(hi.admin.collusionNone)).toBeDefined();
     expect(within(region).queryByRole("listitem")).toBeNull();
   });
@@ -90,7 +139,7 @@ describe("admin home: ratings to look at", () => {
     collusion.mockReturnValue([row()]);
     render(<AdminPage />, { wrapper: I18nProvider });
 
-    const region = await section();
+    const region = await expanded();
     expect(within(region).getByText(hi.admin.collusionHelp)).toBeDefined();
     const link = within(region).getByRole("link", { name: (name) => name.includes(hi.admin.collusionRunbook) });
     expect(link.getAttribute("href")).toBe(RUNBOOK_COLLUSION);
@@ -100,7 +149,7 @@ describe("admin home: ratings to look at", () => {
     collusion.mockReturnValue([row({ mentorName: null, workerName: null })]);
     render(<AdminPage />, { wrapper: I18nProvider });
 
-    const item = (await within(await section()).findAllByRole("listitem"))[0];
+    const item = (await within(await expanded()).findAllByRole("listitem"))[0];
     expect(item.textContent).toContain(hi.admin.collusionPair.replace("{mentor}", "4").replace("{worker}", "9"));
   });
 
@@ -116,6 +165,7 @@ describe("admin home: ratings to look at", () => {
     expect(await screen.findByRole("heading", { name: hi.admin.openSection })).toBeDefined();
     fireEvent.click(within(region).getByRole("button", { name: (name) => name.includes(hi.admin.retry) }));
 
+    fireEvent.click((await details()).summary);
     expect(await within(region).findByText(hi.admin.collusionNone)).toBeDefined();
   });
 });

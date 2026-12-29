@@ -399,6 +399,16 @@ fieldset.plain {
   border-color: #b91c1c;
 }
 
+/* A closed list's summary is a tap target too: the whole row, at least 48 high. */
+summary {
+  min-height: 48px;
+  padding-block: 0.75rem;
+  box-sizing: border-box;
+  font-size: 1.25rem;
+  font-weight: bold;
+  cursor: pointer;
+}
+
 .rubric-item {
   margin-block: 0.75rem;
 }
