@@ -198,14 +198,23 @@ its reason, and the analysis in this section is still reported as written.
    If a secondary result disagrees with the primary, the disagreement is reported. It is
    not a reason to promote the secondary result.
 
-### Open item: owner decision before the first practical test (not yet decided)
+### Practical-test task selection (decided 2026-12-29, before any pilot data existed)
 
-**How the practical-test tasks are chosen for each worker.** It could be a fixed list per
-trade, or a random draw. Either way, the choice must be made independently of the worker's
-evidence. If assessors pick the tasks a worker has evidence for, or the ones the worker is
-known to be good at, the tested pairs are selected on the outcome and ρ is biased. **This is
-not yet decided.** It must be decided, and recorded here with its date, before the first
-practical test is held.
+**Decision (project owner): a fixed list of tasks per trade.** Every worker in a trade is
+tested on the same tasks.
+
+- **Frozen per cohort.** The list for this pilot cohort is written down before the first
+  practical test is held, and does not change during the cohort. Changing it mid-cohort would
+  mix two different tests in one ρ.
+- **Independent of evidence.** The list is chosen from the task catalogue for coverage of the
+  trade (a spread of difficulties, and every safety-critical task), not from what any worker
+  has submitted or is known to be good at.
+- **Recorded.** Before the first test, record in the deviations log: the trade, the task codes
+  on the list, the date the list was fixed, and who fixed it. That is version 1 of the list.
+- **Between cohorts the list may change.** A later cohort can use a revised list (version 2,
+  and so on), recorded the same way. Results are only pooled within one list version.
+- If an assessor cannot test a listed task for a worker (no materials, safety), that pair is
+  missing and the reason is logged; no other task is substituted.
 
 ### Amendments (all 2026-12-29, all before any pilot data existed)
 
@@ -226,6 +235,8 @@ practical test is held.
 9. The analysis export must carry a bias-model run computed after the last practical test;
    what to do if the nightly run was missed (item 2).
 10. Named the enrolment record and defined the four worker counts reported (item 3).
+11. Decided the practical-test task selection: a fixed list per trade, frozen per cohort and
+    versioned between cohorts.
 
 ### Deviations log
 
