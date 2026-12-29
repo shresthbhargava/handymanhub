@@ -6,7 +6,7 @@ those rows. See README.md for what each number means and which one is primary.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
@@ -157,3 +157,107 @@ def spearman_cluster_ci(df: pd.DataFrame, n_boot: int = 10000, seed: int = DEFAU
         return None
     low, high = np.percentile(kept, [2.5, 97.5])
     return RhoResult(score, rho, float(low), float(high), n_workers, n_pairs, n_boot, n_dropped)
+
+
+# ---------------------------------------------------------------------------
+# Inter-rater agreement
+# ---------------------------------------------------------------------------
+
+CATEGORIES = (1, 2, 3, 4, 5)
+DECISIONS = ("APPROVED", "REJECTED", "NEEDS_MORE")
+MIN_ITEMS = 10
+# Quadratic disagreement weights on the fixed 1-5 scale: (i − j)² / 4².
+_DISAGREEMENT = np.subtract.outer(np.arange(5), np.arange(5)) ** 2 / 16.0
+
+
+def _first_two(ratings: pd.DataFrame, rated_only: bool) -> pd.DataFrame:
+    """Per item, its first two current assessments by assessed_at, by two mentors.
+
+    Current means not superseded. With rated_only, only rows that carry a rating
+    (decision APPROVED) take part. Items with fewer than two such rows are left out.
+    Columns of the result: <column>_1 for the first, <column>_2 for the second.
+    """
+    current = ratings.loc[~ratings["superseded"]]
+    if rated_only:
+        current = current.loc[current["rating"].notna()]
+    current = current.sort_values(["evidence_pid", "assessed_at"], kind="stable")
+    # A mentor's later current row on the same item cannot happen through the
+    # API (a re-assessment supersedes the earlier one); guard against it anyway.
+    current = current.drop_duplicates(["evidence_pid", "mentor_pid"], keep="first")
+    position = current.groupby("evidence_pid").cumcount()
+    first = current.loc[position == 0].set_index("evidence_pid")
+    second = current.loc[position == 1].set_index("evidence_pid")
+    return first.join(second, how="inner", suffixes=("_1", "_2"))
+
+
+@dataclass(frozen=True)
+class KappaResult:
+    """Quadratic-weighted Cohen's κ between each item's first and second rater.
+
+    observed and expected are weighted agreements, 1 − Σw·p; exact_agreement
+    is the share of items rated identically. table is the 5×5 count matrix.
+    """
+    kappa: float
+    n_items: int
+    observed: float
+    expected: float
+    exact_agreement: float
+    table: pd.DataFrame = field(compare=False, repr=False)
+
+
+def weighted_kappa(ratings: pd.DataFrame) -> KappaResult | None:
+    """κ on the ratings, so only on items both raters approved (a rating needs APPROVED).
+
+    None with fewer than MIN_ITEMS co-rated items, or when the expected
+    agreement is 1 (both raters gave one and the same rating to everything).
+    """
+    both = _first_two(ratings, rated_only=True)
+    n = len(both)
+    if n < MIN_ITEMS:
+        return None
+    a = both["rating_1"].to_numpy(dtype=float)
+    b = both["rating_2"].to_numpy(dtype=float)
+    for values in (a, b):
+        if not np.isin(values, CATEGORIES).all():
+            raise ValueError(f"ratings must be whole numbers 1-5, found {sorted(set(values) - set(CATEGORIES))}")
+    counts = np.zeros((5, 5))
+    np.add.at(counts, (a.astype(int) - 1, b.astype(int) - 1), 1)
+    p = counts / n
+    chance = np.outer(p.sum(axis=1), p.sum(axis=0))
+    observed_disagreement = float((_DISAGREEMENT * p).sum())
+    expected_disagreement = float((_DISAGREEMENT * chance).sum())
+    if expected_disagreement <= 1e-12:
+        return None
+    table = pd.DataFrame(counts.astype(int), index=pd.Index(CATEGORIES, name="first rater"),
+                         columns=pd.Index(CATEGORIES, name="second rater"))
+    return KappaResult(1 - observed_disagreement / expected_disagreement, n,
+                       1 - observed_disagreement, 1 - expected_disagreement,
+                       float(np.trace(counts) / n), table)
+
+
+@dataclass(frozen=True)
+class DecisionAgreement:
+    """How often an item's first two decisions agree (APPROVED, REJECTED, NEEDS_MORE).
+
+    n_items counts co-rated items: two current decisions by two mentors.
+    left_out_of_kappa is how many of them κ could not use, because it needs
+    two ratings and a rating comes only with APPROVED. agreement is None under
+    MIN_ITEMS items; the counts are still there.
+    """
+    n_items: int
+    n_agree: int
+    agreement: float | None
+    left_out_of_kappa: int
+    table: pd.DataFrame = field(compare=False, repr=False)
+
+
+def decision_agreement(ratings: pd.DataFrame) -> DecisionAgreement:
+    both = _first_two(ratings, rated_only=False)
+    n = len(both)
+    agree = int((both["decision_1"] == both["decision_2"]).sum())
+    in_kappa = len(_first_two(ratings, rated_only=True))
+    table = (pd.crosstab(pd.Categorical(both["decision_1"], categories=DECISIONS),
+                         pd.Categorical(both["decision_2"], categories=DECISIONS),
+                         dropna=False)
+             .rename_axis(index="first decision", columns="second decision"))
+    return DecisionAgreement(n, agree, agree / n if n >= MIN_ITEMS else None, n - in_kappa, table)
