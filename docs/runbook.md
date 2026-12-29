@@ -51,7 +51,7 @@ For `audit_events` this gives `GRANT SELECT, INSERT ON <db>.audit_events TO '<ap
 
 ## Backup and restore
 
-On the Oracle VM set-up, `deploy/vm/scripts/backup.sh` does this nightly (encrypted, to a separate R2 bucket) and `scripts/restore.sh` restores a backup into a scratch database for the drill, or into the live one; see [deploy-oracle.md](deploy-oracle.md). Elsewhere: back up MySQL at least daily (`mysqldump --single-transaction --routines --triggers <db> > backup.sql`, as the migration user with `--no-tablespaces`, or your host's backups). Photos are only in R2: a database backup does not contain them, and deleted photos cannot be restored.
+On the Oracle VM set-up, `deploy/vm/scripts/backup.sh` does this nightly (encrypted, to a separate R2 bucket) and `scripts/restore.sh` restores a backup into a scratch database for the drill, or into the live one; see [deploy-oracle.md](deploy-oracle.md). Elsewhere: back up MySQL at least daily (`mysqldump --single-transaction --routines --triggers <db> > backup.sql`, as the migration user with `--no-tablespaces`, or your host's backups). On the VM set-up photos are only in R2: a database backup does not contain them, and deleted photos cannot be restored. On the home set-up ([deploy-home.md](deploy-home.md)) the nightly backup also copies every photo off-site, and a deleted photo can be restored for 30 days.
 
 To restore: stop the app; create an empty database; `mysql <db> < backup.sql`; apply the grant above; start the app. It must start cleanly (it checks the schema). Then **repeat every consent withdrawal made since the backup** — the restore brings that personal data back. Keep a list of withdrawals (date, `workerProfileId`) outside the database for this.
 

@@ -1,6 +1,7 @@
 # HTTPS in front of the backend. Caddy gets and renews a Let's Encrypt
 # certificate for API_DOMAIN by itself; ports 80 and 443 must be open.
 {
+	# Required here (the VM set-up); deploy.sh refuses to start without it.
 	email {$ACME_EMAIL}
 }
 

@@ -69,15 +69,37 @@ if [ -n "${BACKUP_RCLONE_REMOTE:-}" ]; then
   rclone_run delete "${remote}db/" --min-age 30d -q
 
   bucket="${MEDIA_S3_BUCKET:-hunarsetu-evidence}"
-  log "syncing photos from Garage to ${remote}photos/"
+  # Guard: a photo store that comes back empty or much smaller (a lost Docker
+  # volume, a reset Docker Desktop) must not make the off-site copy follow it.
+  here=$(rclone_run lsf -R --files-only "garage:${bucket}" | wc -l)
+  # No off-site folder yet (first backup) counts as 0.
+  there=$(rclone_run lsf -R --files-only "${remote}photos/" 2>/dev/null | wc -l) || true
+  dropped=$(( there - here ))
+  suspicious=0
+  if [ "$there" -gt 0 ] && [ "$here" -eq 0 ]; then suspicious=1; fi                                      # emptied
+  if [ "$dropped" -gt 5 ] && [ $(( dropped * 10 )) -gt "$there" ]; then suspicious=1; fi   # >10% and >5 gone
+  if [ "$suspicious" = 1 ]; then
+    echo "Garage has $here photos but the off-site copy has $there: refusing to sync." >&2
+    echo "If photos really were lost here, restore them: ./scripts/restore-photos.sh" >&2
+    false
+  fi
+
+  log "syncing $here photos from Garage to ${remote}photos/"
   # A photo deleted here (for example after a consent withdrawal) is moved to
-  # photos-deleted/<date>/ off-site and removed for good after 30 days.
-  # --max-delete stops a damaged or emptied bucket from wiping the off-site copy.
+  # photos-deleted/<date>/ off-site; --max-delete is a second brake.
   rclone_run sync "garage:${bucket}" "${remote}photos/" \
-    --backup-dir "${remote}photos-deleted/$(date -u +%Y%m%d)" --max-delete 100 -q
-  rclone_run mkdir "${remote}photos-deleted"   # exists only after the first deletion otherwise
-  rclone_run delete "${remote}photos-deleted/" --min-age 30d -q
-  rclone_run rmdirs "${remote}photos-deleted/" --leave-root -q   # only folders left empty
+    --backup-dir "${remote}photos-deleted/$(date -u +%Y%m%d)" --max-delete 20 -q
+
+  # Purge whole photos-deleted/<date>/ folders once that date is 30 days past.
+  # (By folder name, the day of deletion; a file's own time is its upload time.)
+  cutoff=$(date -u -d '30 days ago' +%Y%m%d)
+  rclone_run mkdir "${remote}photos-deleted"
+  for day in $(rclone_run lsf --dirs-only "${remote}photos-deleted/" | tr -d '/'); do
+    if [[ "$day" =~ ^[0-9]{8}$ ]] && [ "$day" -lt "$cutoff" ]; then
+      rclone_run purge "${remote}photos-deleted/${day}" -q
+      log "removed photos deleted on ${day} from the off-site copy (over 30 days ago)"
+    fi
+  done
 fi
 
 find "$backup_dir" -name 'hunarsetu-*.sql.gz.enc*' -mtime +"${BACKUP_KEEP_DAYS:-7}" -delete

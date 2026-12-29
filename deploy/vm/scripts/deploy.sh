@@ -11,7 +11,11 @@
 # hunarsetu-backend:latest image already on this machine, e.g. after editing .env).
 . "$(dirname "$0")/lib.sh"
 
-if ! compose config --services | grep -qx tailscale && [ -z "${ACME_EMAIL:-}" ]; then
+# Read once: a broken .env fails here, with compose's own message.
+services=$(compose config --services) || exit 1
+has() { grep -qx "$1" <<<"$services"; }
+
+if ! has tailscale && [ -z "${ACME_EMAIL:-}" ]; then
   echo "Set ACME_EMAIL in .env: Caddy needs it to get the HTTPS certificate." >&2
   exit 1
 fi
@@ -31,8 +35,12 @@ if [ "$pull" = 1 ]; then
 fi
 
 if [ "$build" = 1 ]; then
-  log "updating MySQL and Caddy images (security fixes)"
-  compose pull --quiet mysql caddy
+  log "updating base images (security fixes)"
+  # Garage is pinned to a version in docker-compose.home.yml and only changes
+  # when you change that tag (docs/deploy-home.md, Upgrading Garage).
+  compose pull --quiet mysql caddy $(has tailscale && echo tailscale) $(has garage && echo garage)
+  docker pull -q amazon/aws-cli:latest >/dev/null
+  if has garage; then docker pull -q rclone/rclone:1 >/dev/null; fi
   log "building the backend image on a fresh base image (a few minutes the first time)"
   compose build --pull backend
   # The image this build replaced is now unused; don't let old ones fill the disk.
@@ -48,7 +56,7 @@ wait_for 180 is_healthy mysql \
   || { echo "MySQL is not healthy ($(health_of mysql)); see: docker compose logs mysql" >&2; exit 1; }
 
 # Home set-up only: local photo storage (Garage) must be ready before the backend.
-if compose config --services | grep -qx garage; then
+if has garage; then
   log "starting photo storage (Garage)"
   compose up -d garage
   wait_for 120 is_healthy garage \
@@ -106,7 +114,7 @@ if ! wait_for 60 is_healthy backend; then
     || { echo "The backend is not healthy ($(health_of backend)). Last log lines:" >&2; show_backend_logs; exit 1; }
 fi
 
-log "starting the front door (Caddy$(compose config --services | grep -qx tailscale && echo ' and Tailscale Funnel'))"
+log "starting the front door (Caddy$(has tailscale && echo ' and Tailscale Funnel' || true))"
 compose up -d --no-build
 
 log "done. Check from anywhere:  curl https://${API_DOMAIN}/actuator/health"

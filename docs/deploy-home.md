@@ -62,9 +62,10 @@ This installs Docker, turns on automatic security updates and schedules the nigh
 4. **Windows only starts Docker after you sign in.** To let the server come back by itself after a power cut, turn on automatic sign-in for this account, or accept that someone has to sign in after each outage.
 5. **Nightly backup:** create a Task Scheduler task, *daily at 02:30*, with the action:
    - Program: `wsl.exe`
-   - Arguments: `-d Ubuntu -- /home/<you>/handymanhub/deploy/vm/scripts/backup.sh`
+   - Arguments: `-d Ubuntu -- bash -lc '/home/<you>/handymanhub/deploy/vm/scripts/backup.sh >> /home/<you>/handymanhub/deploy/vm/backups/backup.log 2>&1'`
 
-   Tick "Run whether user is logged on or not".
+   Choose **"Run only when user is logged on"**: Docker Desktop only runs while you're signed in anyway.
+6. **Never use Docker Desktop's "Reset to factory defaults", "Clean / Purge data" or an uninstall** on this computer. They delete the database and the photos (the Docker volumes). If you must, take a backup first and restore afterwards.
 
 ## 3. Tailscale: account, HTTPS and Funnel
 
@@ -73,17 +74,29 @@ This installs Docker, turns on automatic security updates and schedules the nigh
    - turn on **MagicDNS**;
    - turn on **HTTPS Certificates**;
    - note your **tailnet name**, which looks like `tail1234.ts.net`.
-3. In **Access controls**, make sure the policy has a Funnel attribute. The admin console offers to add it the first time a device asks for Funnel. If it doesn't, add it yourself:
+3. In **Access controls**, give the server its own **tag** and allow Funnel for that tag only. Add these entries to the policy file, next to what is already there:
    ```json
+   "tagOwners": {
+     "tag:hunarsetu": ["autogroup:admin"]
+   },
    "nodeAttrs": [
-     { "target": ["autogroup:member"], "attr": ["funnel"] }
+     { "target": ["tag:hunarsetu"], "attr": ["funnel"] }
    ]
    ```
-4. In **Settings → Keys**, **generate an auth key**: one-off, not ephemeral, "pre-approved" on if offered. You'll paste it into `.env` once.
+   A tagged server:
+   - **does not expire** (an untagged device must log in again after 180 days, which would silently take the pilot offline);
+   - **can't reach your laptop or phone** on the tailnet unless a rule allows it. If your policy still has the default "everyone can reach everything" rule, change it so devices don't need to reach `tag:hunarsetu` except through Funnel, and `tag:hunarsetu` reaches nothing.
+4. In **Settings → Keys**, **generate an auth key**:
+   - one-off;
+   - not ephemeral;
+   - with the tag **`tag:hunarsetu`**;
+   - "pre-approved" turned on if offered.
+
+   You'll paste it into `.env` once.
 
 You don't need to install the Tailscale app on the computer. The stack runs its own Tailscale container.
 
-Your public address will be **`https://hunarsetu.<tailnet-name>`**, for example `https://hunarsetu.tail1234.ts.net`.
+Your public address will be **`https://hunarsetu.<tailnet-name>`**, for example `https://hunarsetu.tail1234.ts.net`. If you ever set the stack up again from scratch, **delete the old `hunarsetu` machine in the admin console first**. Otherwise the new one becomes `hunarsetu-1`, and photo links (made for the old name) stop working.
 
 ## 4. Fill in the settings
 
@@ -92,15 +105,17 @@ cd ~/handymanhub/deploy/vm && cp .env.home.example .env && chmod 600 .env && nan
 ```
 
 - Generate each password and secret with `openssl rand -hex 32`.
-- The photo storage key needs two special formats: `echo "GK$(openssl rand -hex 12)"` for `GARAGE_KEY_ID`, and `openssl rand -hex 32` for `GARAGE_SECRET_KEY`.
+- The two photo storage keys need special formats: `echo "GK$(openssl rand -hex 12)"` for `GARAGE_KEY_ID` and `GARAGE_BACKUP_KEY_ID`, and `openssl rand -hex 32` for the two secrets. The backend's key can read and write photos; the backup key can only read them.
 - `TS_AUTHKEY` is the key from step 3.
 - `API_DOMAIN` is your public name without `https://`, e.g. `hunarsetu.tail1234.ts.net`.
-- `MEDIA_S3_PUBLIC_ENDPOINT` is `https://` plus that same name. It must match exactly, or photo uploads are refused.
+- `MEDIA_S3_PUBLIC_ENDPOINT` is filled in from `API_DOMAIN` automatically. Leave it as `https://${API_DOMAIN}`.
 - `APP_CORS_ALLOWED_ORIGINS` is your Vercel URL.
 - Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` for the first start.
 - **Save a copy of the finished `.env` in a password manager.** Losing `BACKUP_PASSPHRASE` makes backups unreadable. Losing `AUDIT_PSEUDONYM_KEY` or `PILOT_EXPORT_KEY` breaks the research data's continuity.
 
 ## 5. Deploy
+
+First check that Docker Compose is version 2.24 or newer (`docker compose version`); the home set-up needs it. Then:
 
 ```bash
 ./scripts/deploy.sh
@@ -142,21 +157,20 @@ Both go through an rclone **crypt** remote, so Google only ever sees scrambled n
 
 **Create the remotes once.**
 
-1. **Get a Google Drive token** on any computer with a browser. Install rclone from [rclone.org/downloads](https://rclone.org/downloads/), run the following, sign in with Google, and copy the token it prints:
+1. **Start the setup on the server:**
    ```bash
-   rclone authorize "drive"
+   cd ~/handymanhub/deploy/vm && mkdir -p rclone && docker run --rm -it --user "$(id -u):$(id -g)" -e XDG_CACHE_HOME=/tmp -v "$PWD/rclone:/config/rclone" rclone/rclone:1 config
    ```
-2. **Run the setup on the server:**
-   ```bash
-   cd ~/handymanhub/deploy/vm && mkdir -p rclone && docker run --rm -it -v "$PWD/rclone:/config/rclone" rclone/rclone:1 config
-   ```
-3. **Make `gdrive`:** choose *n* (new remote), name it **`gdrive`**, storage **`drive`**, and scope **`drive.file`**. That scope lets rclone see only the files it creates. Leave client id and secret empty. When asked about auto config, answer *n*, then paste the token from step 1.
+2. **Make `gdrive`:**
+   - choose *n* (new remote), name it **`gdrive`**, storage **`drive`**;
+   - leave client id and secret empty;
+   - choose scope **`drive.file`**, which lets rclone see only the files it creates, never the rest of your Drive.
+
+   When asked "Use web browser to automatically authenticate?", answer **n**. rclone then prints a command like `rclone authorize "drive" "eyJzY29wZSI6…"`.
+3. **Get the token, with that scope:** on any computer with a browser, install rclone from [rclone.org/downloads](https://rclone.org/downloads/). Run **exactly the command it printed**, including the long quoted part, which carries the `drive.file` scope. Sign in with Google, then paste the token it gives back into the server's prompt. (A bare `rclone authorize "drive"` would grant access to your whole Drive.)
 4. **Make `hsbackup`:** choose *n* again, name it **`hsbackup`**, storage **`crypt`**, and remote **`gdrive:hunarsetu-backups`**. Choose to *generate* a strong password, and a second one (the salt). **Save both in your password manager**: without them the off-site copies can never be decrypted.
-5. **Lock down the config file.** The rclone config now holds a Google token:
-   ```bash
-   chmod 600 rclone/rclone.conf
-   ```
-   It is listed in `.gitignore`.
+
+The config file `rclone/rclone.conf` now holds a Google token. rclone keeps it private (mode 600, owned by you), and it is listed in `.gitignore`.
 
 `.env` already says `BACKUP_RCLONE_REMOTE=hsbackup:`. Now run a backup by hand:
 
@@ -170,13 +184,23 @@ You should see the database copied and the photos synced. In Google Drive, a `hu
 
 How retention works off-site:
 - **Database backups** are kept for 30 days.
-- **Photos** are mirrored. A photo deleted on the server, for example after a consent withdrawal, moves to `photos-deleted/<date>/` and is removed for good after 30 days.
-- **A run deletes at most 100 photos,** so a damaged photo store can't wipe the backup.
+- **Photos** are mirrored. A photo deleted on the server, for example after a consent withdrawal, moves to `photos-deleted/<date>/`. That folder is removed for good 30 days after the date of deletion.
+- **These deletions bypass Google Drive's trash.** So the longest a deleted item survives off-site is 30 days. Use that number in the consent wording and the withdrawal procedure.
+- **Safety brakes:**
+  - if the photo store looks empty, or smaller by more than 10% and more than 5 photos, the backup **refuses to sync** and the alert fires, instead of letting the off-site copy follow it;
+  - a single run deletes at most 20 photos.
 
 ## 8. Check it before anyone relies on it
 
 1. **Smoke test:** do the [smoke test](runbook.md#frontend-on-vercel) on a real phone on mobile data. Log in as a test worker, capture one photo, see it reach `SUBMITTED`, and see the mentor open the photo.
-2. **Separate rate limits per phone:** do [the two-network check](runbook.md#backend-deployment-checklist), using your public address. Tailscale passes each phone's real IP and replaces any value the phone sends, so each phone gets its own login limit.
+2. **Separate rate limits per phone, and they can't be faked.** These two checks verify it (Tailscale is expected to pass each phone's real IP and replace any value the phone sends):
+   - **Two networks:** do [the two-network check](runbook.md#backend-deployment-checklist) against your public address. The second network must start again at `4`.
+   - **Spoofing:** from one network, send six wrong logins, each claiming a different address:
+     ```bash
+     for n in 1 2 3 4 5 6; do curl -s -o /dev/null -w '%{http_code} ' -X POST -H 'Content-Type: application/json' \
+       -H "X-Forwarded-For: 203.0.113.$n" -d '{"phone":"9000000000","pin":"000000"}' https://<API_DOMAIN>/api/v1/auth/pin-login; done; echo
+     ```
+     The sixth must print `429`. If all six print `401`, faked addresses get through: stop and look at it before onboarding anyone.
 3. **Restore drill:** `./scripts/restore.sh db/<a backup file name> restore_drill` downloads from Google Drive, decrypts, checks and restores into a scratch database, then prints row counts. Drop the scratch database with the command it prints. Write down the date.
 4. **Photo restore, so you know it works:** `./scripts/restore-photos.sh` copies the off-site photos back into Garage. Files already there are skipped, and nothing is deleted. To bring back photos deleted on a given day, run `./scripts/restore-photos.sh deleted/20261229`.
 
@@ -184,7 +208,7 @@ How retention works off-site:
 
 | Task | Command (in `~/handymanhub/deploy/vm`) |
 |---|---|
-| Deploy the latest `main`, with security updates for MySQL, Caddy, Garage and Java | `./scripts/deploy.sh`, at least monthly |
+| Deploy the latest `main`, with security updates for MySQL, Caddy, Tailscale and Java | `./scripts/deploy.sh`, at least monthly |
 | What's running | `docker compose ps` |
 | Backend logs | `docker compose logs -f --tail=200 backend` |
 | Tailscale / Funnel status | `docker compose exec tailscale tailscale funnel status` |
@@ -192,6 +216,12 @@ How retention works off-site:
 
 - **After a power cut:** the computer boots by itself (step 1). On Linux the stack then starts on its own; on Windows it starts after sign-in. Check with `docker compose ps`.
 - **Never run `docker compose down -v`.** The `-v` deletes the database and the photos.
+- **Upgrading Garage:** it is pinned to a version (`dxflrs/garage:v2.6.0` in `docker-compose.home.yml`), so a deploy never changes it by surprise. Every few months, check [Garage's releases](https://git.deuxfleurs.fr/Deuxfleurs/garage/releases) for security fixes. To upgrade:
+  1. read the release notes;
+  2. run `./scripts/backup.sh`;
+  3. change the tag;
+  4. run `./scripts/deploy.sh`;
+  5. confirm `docker compose exec garage /garage status` shows the node with its role, and that a mentor can still open a photo.
 - **Changing a database password** works as described in [deploy-oracle.md → Rotating a database password](deploy-oracle.md#running-it-day-to-day).
 
 ## When something goes wrong

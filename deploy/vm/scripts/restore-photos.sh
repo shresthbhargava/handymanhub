@@ -16,5 +16,6 @@ case "${1:-}" in
 esac
 
 log "copying ${BACKUP_RCLONE_REMOTE}${source_dir} into Garage bucket ${bucket}"
-rclone_run copy "${BACKUP_RCLONE_REMOTE}${source_dir}" "garage:${bucket}/" --stats-one-line -v 2>&1 | tail -n 3
+GARAGE_ACCESS=write rclone_run copy "${BACKUP_RCLONE_REMOTE}${source_dir}" "garage:${bucket}/" \
+  --ignore-existing --stats-one-line -v 2>&1 | tail -n 3
 log "done. Photos restored after a consent withdrawal must be deleted again (docs/runbook.md, Backup and restore)."

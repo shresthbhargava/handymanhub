@@ -1,9 +1,17 @@
 # Garage: S3-compatible photo storage on the home computer (one node, no
-# replication). Secrets come from the environment (GARAGE_RPC_SECRET,
-# GARAGE_ADMIN_TOKEN in .env), not from this file.
+# replication). The RPC secret comes from the environment (GARAGE_RPC_SECRET in
+# .env), not from this file. Upgrading: see docs/deploy-home.md.
 metadata_dir = "/var/lib/garage/meta"
 data_dir = "/var/lib/garage/data"
 db_engine = "sqlite"
+# A home computer can lose power at any moment and there is only one copy, so
+# every write reaches the disk before the phone is told "saved". At pilot scale
+# the slower writes don't matter.
+metadata_fsync = true
+data_fsync = true
+# A consistent copy of the metadata database every 6 hours, to recover from if
+# the live one is ever damaged.
+metadata_auto_snapshot_interval = "6h"
 
 replication_factor = 1
 
@@ -17,5 +25,5 @@ api_bind_addr = "0.0.0.0:3900"
 # Path-style URLs only (https://host/bucket/key), which is what the backend signs.
 root_domain = ".s3.garage.invalid"
 
-[admin]
-api_bind_addr = "0.0.0.0:3903"
+# No [admin] section: nothing uses the admin API (the CLI and the healthcheck
+# go over RPC), so it isn't started at all.

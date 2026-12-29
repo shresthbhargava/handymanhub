@@ -22,8 +22,9 @@ import java.time.Duration;
 
 // Any S3-compatible store; written for Cloudflare R2, which needs an endpoint
 // override and path-style URLs, and takes the region "auto". With a self-hosted
-// store (MinIO) the backend reaches it on a private address while phones reach
-// it on a public one, so presigned URLs can use a separate public endpoint.
+// store (Garage, in the home set-up) the backend reaches it on a private address
+// while phones reach it on a public one, so presigned URLs can use a separate
+// public endpoint.
 public class S3MediaStore implements MediaStore, AutoCloseable {
 
     private final String bucket;
@@ -47,7 +48,7 @@ public class S3MediaStore implements MediaStore, AutoCloseable {
         this.bucket = bucket;
         URI endpointUri = URI.create(endpoint.trim());
         URI presignUri = publicEndpoint == null || publicEndpoint.isBlank()
-                ? endpointUri : URI.create(publicEndpoint.trim());
+                ? endpointUri : publicOrigin(publicEndpoint.trim());
         StaticCredentialsProvider credentials = StaticCredentialsProvider.create(
                 AwsBasicCredentials.create(accessKeyId, secretAccessKey));
         this.client = S3Client.builder()
@@ -114,6 +115,25 @@ public class S3MediaStore implements MediaStore, AutoCloseable {
     public void close() {
         presigner.close();
         client.close();
+    }
+
+    // Phones load the app over HTTPS and may only upload to an https: origin; a
+    // path, query or user part would also change what gets signed.
+    private static URI publicOrigin(String value) {
+        URI uri;
+        try {
+            uri = new URI(value);
+        } catch (URISyntaxException e) {
+            throw new IllegalStateException("MEDIA_S3_PUBLIC_ENDPOINT is not a valid URL: " + value, e);
+        }
+        String path = uri.getRawPath();
+        if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
+                || uri.getRawUserInfo() != null || uri.getRawQuery() != null || uri.getRawFragment() != null
+                || (path != null && !path.isEmpty() && !path.equals("/"))) {
+            throw new IllegalStateException(
+                    "MEDIA_S3_PUBLIC_ENDPOINT must be a plain https:// address such as https://example.ts.net, not: " + value);
+        }
+        return uri;
     }
 
     private GetObjectRequest get(String key) {

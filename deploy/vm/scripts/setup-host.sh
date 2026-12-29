@@ -6,7 +6,6 @@
 #
 # It opens ports 80/443 in the VM's own firewall, installs Docker, turns on
 # automatic security updates and schedules the nightly backup. Safe to re-run.
-# Leave the VM's timezone at UTC: the backup time below assumes it.
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
@@ -25,8 +24,13 @@ echo "== Firewall inside the VM"
 # This runs before Docker is installed, so the saved rules don't include
 # Docker's own chains, which Docker recreates at every start.
 apt-get update
+reject_at=$(iptables -L INPUT --line-numbers -n 2>/dev/null | awk '$2 == "REJECT" { print $1; exit }' || true)
+if [ -z "$reject_at" ]; then
+  # A home computer or a plain VPS: nothing blocks INPUT by default, and installing
+  # iptables-persistent would remove ufw on Ubuntu Desktop. Leave the firewall alone.
+  echo "No REJECT rule in INPUT: firewall left as it is."
+else
 apt-get install -y iptables-persistent netfilter-persistent
-reject_at=$(iptables -L INPUT --line-numbers -n | awk '$2 == "REJECT" { print $1; exit }')
 added=0
 for rule in "-p tcp --dport 80" "-p tcp --dport 443" "-p udp --dport 443"; do
   # shellcheck disable=SC2086
@@ -57,6 +61,7 @@ elif [ "$added" = 1 ] && [ -f "$rules" ]; then
     mv "$rules.new" "$rules"
   done
   echo "Added 80/443 to $rules so they survive a reboot."
+fi
 fi
 
 echo "== Docker"
@@ -91,8 +96,11 @@ if [ "$mem_kb" -lt 4000000 ] && ! swapon --show | grep -q /swapfile; then
   grep -q '/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
 fi
 
-echo "== Nightly backup at 02:30 IST (21:00 UTC)"
-cron_line="0 21 * * * ${VM_DIR}/scripts/backup.sh >> ${VM_DIR}/backups/backup.log 2>&1"
+echo "== Nightly backup at 02:30 IST"
+# cron uses this computer's own timezone: work out what 02:30 IST is here.
+at=$(TZ="$(cat /etc/timezone 2>/dev/null || echo UTC)" date -d "02:30 IST" +'%M %H' 2>/dev/null \
+  || date -d "21:00 UTC" +'%M %H')
+cron_line="${at} * * * ${VM_DIR}/scripts/backup.sh >> ${VM_DIR}/backups/backup.log 2>&1"
 mkdir -p "${VM_DIR}/backups"
 chown "$RUN_AS" "${VM_DIR}/backups"
 chmod 700 "${VM_DIR}/backups"
