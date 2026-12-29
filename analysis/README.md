@@ -33,19 +33,36 @@ python3.13 -m venv .venv                 # .venv/ is gitignored
 
 For the real analysis:
 
-1. Download `competency.csv` and `ratings.csv` from the admin export and put them in
-   `analysis/data/`. That folder, and every `*.csv` under `analysis/`, is gitignored.
-   **Never commit an export.** To read the exports from another folder, set
-   `HUNARSETU_EXPORT_DIR`.
+1. Download the two exports from the admin page and put them in `analysis/data/`. That
+   folder, and every `*.csv` under `analysis/`, is gitignored. **Never commit an export.**
+   - The notebook finds them by name: exactly one `*competency*.csv` and one
+     `*ratings*.csv`. The downloads are named `hunarsetu-competency-YYYY-MM-DD.csv` and
+     `hunarsetu-ratings-YYYY-MM-DD.csv`.
+   - If only one of the two is there, or there are two candidates for either, it stops with
+     an error naming the files. Keep only the analysis file pair (item 2 below) in the folder.
+   - To read the exports from another folder, set `HUNARSETU_EXPORT_DIR`.
 2. Open `phase2_analysis.ipynb` and run all cells, or run it headless with nbclient.
 3. Clear the outputs before committing the notebook. `tests/test_notebook.py` fails if any
-   output is committed.
+   output is committed. See "Clearing outputs" below.
+
+### Clearing outputs
+
+`nbconvert` is not in `requirements.txt`. Clear the outputs with nbformat, which is:
+
+```bash
+.venv/bin/python -I -c "import nbformat as n; f='phase2_analysis.ipynb'; nb=n.read(f, 4)
+for c in nb.cells:
+    if c.cell_type == 'code': c.outputs, c.execution_count = [], None
+n.write(nb, f)"
+```
 
 ## Pre-registered decisions (2026-12-29)
 
-These were fixed on 2026-12-29, before any pilot data existed. Any change made after data
-arrives is a **deviation**. A deviation is recorded here, dated, with its reason, and the
-analysis below is still reported as written.
+These were fixed on 2026-12-29, before any pilot data existed. Items marked **(amended
+2026-12-29)** were changed on the same day after a review, also before any pilot data
+existed; the amendments are listed at the end of this section. Any change made after data
+arrives is a **deviation**. A deviation is recorded in the deviations log below, dated, with
+its reason, and the analysis in this section is still reported as written.
 
 1. **Hypothesis.** H1: `task_score` and `practical_test_score` have a positive rank
    correlation over tested (worker, task) pairs. H0: they have none.
@@ -57,25 +74,45 @@ analysis below is still reported as written.
      better. On small samples the two can swap places by chance. The notebook's synthetic
      dry run shows this: there the raw score comes out higher, although by construction it
      is the noisier of the two.
-   - The analysis uses one `competency.csv`, exported after the last practical test and
-     after the last bias-model run. The report gives the file's `bias_model` label.
+   - **The analysis file (amended 2026-12-29).** The analysis uses the first pair of exports
+     (`competency.csv` and `ratings.csv`) downloaded after 02:00 IST on the day after the
+     last practical test is recorded. The nightly bias-model run is at 01:00 IST, so that
+     pair carries the model computed after the last test.
+     - The download time, the SHA-256 of both files and the file's `bias_model` label are
+       recorded in the deviations log.
+     - Analysing any other export is a deviation.
+     - Evidence submitted after a worker's practical-test date is accepted and counted in
+       that worker's `task_score`. The VCI is what the system shows at the export moment.
    - If the label is `none`, no model has run yet and `task_score` equals `task_score_raw`.
-     The report then says that the primary result is uncorrected.
+     The primary line then reads
+     `PRIMARY task_score (UNCORRECTED: no bias model has run; equals task_score_raw)`.
 3. **Unit of analysis.** The unit is a (worker, task) row of `competency.csv` that has both a
    `task_score` and a `practical_test_score`.
-   - Rows with `counted_evidence = 0` are included. They score exactly the prior, 0.5, which
-     is what the system would show for them.
-   - All trades in the file are pooled. The pilot has one trade.
+   - Rows with `counted_evidence = 0` are included. Their stored score is the prior, 0.5, and
+     the skill card shows "not enough evidence yet" for them. Leaving them out would drop
+     exactly the tested tasks where the VCI had nothing to go on, and so flatter it.
+   - **(amended 2026-12-29)** All tasks, and all trades in the file, are pooled. The pilot has
+     one trade. The pooled ρ therefore includes differences *between* tasks: a VCI that
+     only knew which tasks are hard would still correlate. Secondary analysis 9.4 removes
+     that part.
+   - **(amended 2026-12-29)** A pair that was tested more than once uses its latest test by
+     `conducted_at` (ties by id), as `PracticalTests.latestFor` does in the export.
+   - **(amended 2026-12-29)** Workers who withdraw consent before the export are absent from
+     both files. The report gives the number of workers enrolled and the number exported.
+     Withdrawals come from the ops report's `consentWithdrawals` count. The ops report has no
+     enrolled-worker count, so that number comes from the coordinator's enrolment record.
 4. **Primary statistic: Spearman ρ with a 95% cluster-bootstrap CI.**
    - ρ uses average ranks for ties and is computed over the pairs.
-   - The CI is a percentile interval (2.5th and 97.5th percentiles) from 10 000 bootstrap
-     resamples, with seed `20261229`.
+   - The CI is a two-sided percentile interval (2.5th and 97.5th percentiles) from 10 000
+     bootstrap resamples, with seed `20261229`. **(amended 2026-12-29)** Only two-sided 95%
+     intervals are reported, for every ρ in this section; no one-sided interval or other
+     level.
    - Each resample draws **workers** with replacement, and each drawn worker brings all of
      their pairs. A worker's pairs are not independent, so resampling pairs would make the
      interval too narrow.
    - A resample whose ρ is undefined (one column all tied) is dropped and counted. The CI is
      taken over the remaining resamples. If more than 1% are dropped, the result carries a
-     warning that the CI may be too narrow.
+     warning that the CI may be unreliable.
 5. **How the result is read.**
    - CI lower bound > 0: evidence of a positive rank correlation.
    - CI includes 0: no evidence of a correlation at this sample size. This is not evidence
@@ -94,18 +131,24 @@ analysis below is still reported as written.
      matrix of the rating categories 1–5. The matrix is fixed, not limited to the
      categories seen.
    - For each item it compares the first two current assessments that carry a rating:
-     current means `superseded = false`, they are ordered by `assessed_at`, and they come
-     from two different mentors. The first is rater 1 and the second is rater 2.
+     current means `superseded = false`, and they come from two different mentors.
+   - **(amended 2026-12-29) Rater order.** Raters are ordered by their *current* row's
+     `assessed_at`: the earlier one is rater 1 and the later one is rater 2. A mentor who
+     revised their assessment is placed by the time of the revision, not of their first
+     assessment. Rater 1 and rater 2 are different mentors on different items, so κ
+     measures agreement between pairs of mentors in general, not between two fixed people.
    - κ uses the exported (raw) ratings, not bias-corrected ones. The correction is itself
      estimated from these disagreements.
    - κ is `None` with fewer than 10 items, or when the expected agreement is 1 (both raters
      gave everything one and the same rating).
    - A rating exists only with `APPROVED`, so κ covers only items that both raters
      approved. It is always reported next to the decision agreement (item 8).
+   - **(amended 2026-12-29)** κ and the decision agreement are **descriptive**. They have no
+     interval and test no hypothesis, and their printed lines say so.
 8. **Decision agreement.**
    - This is the share of co-rated items whose first two current decisions agree. A
      co-rated item has two current decisions by two mentors, each `APPROVED`, `REJECTED` or
-     `NEEDS_MORE`.
+     `NEEDS_MORE`. The order is the same as in item 7.
    - It is reported with the 3×3 table and with the number of co-rated items that κ had to
      leave out.
 9. **Secondary analyses (pre-declared; none of them replaces the primary).**
@@ -113,11 +156,64 @@ analysis below is still reported as written.
    2. The primary statistic on the subset `n_eff ≥ 3` (with the VCI's tolerance,
       `n_eff ≥ 3 − 1e-9`). This is the evidence strength at which the skill card shows a
       level.
-   3. The number of tested (worker, task) pairs with no counted evidence
-      (`counted_evidence = 0`), out of all tested pairs.
+   3. **(amended 2026-12-29)** Tested pairs without evidence, out of all tested pairs.
+      - The primary analysis stays as defined: pairs that have a VCI row. Restricting it to
+        those is correct, since a pair with no row has no VCI to correlate.
+      - Today `competency.csv` has rows only for pairs with submitted evidence, so a tested
+        pair with no submitted evidence is invisible. A Java export change is planned before
+        the final export. It will add a row for each tested pair with no submitted
+        evidence, with empty scores and `counted_evidence = 0`.
+      - After that change this item is two counts: "tested, no submitted evidence" (the new
+        rows, which have no `task_score`) and "tested, submitted but not counted"
+        (`counted_evidence = 0` with a score).
+      - Until then the code reports only the second count.
+   4. **(added 2026-12-29) Task-stratified ρ.** This is the primary statistic on ranks
+      centred within each task, so that differences between tasks drop out.
+      - Within each (trade, task), each pair's score and test are given average ranks. Each
+        rank becomes `(rank − (n_t + 1)/2) / n_t`, with n_t the task's tested pairs.
+        Dividing by n_t keeps a large task from counting quadratically more.
+      - ρ is the correlation of the centred ranks, pooled over tasks. A task with one tested
+        pair contributes nothing.
+      - It uses the same worker-cluster bootstrap, resampling workers and re-ranking within
+        task each time, the same seed (`20261229`), 10 000 resamples and the same minimums.
 
    If a secondary result disagrees with the primary, the disagreement is reported. It is
    not a reason to promote the secondary result.
+
+### Open item: owner decision before the first practical test (not yet decided)
+
+**How the practical-test tasks are chosen for each worker.** It could be a fixed list per
+trade, or a random draw. Either way, the choice must be made independently of the worker's
+evidence. If assessors pick the tasks a worker has evidence for, or the ones the worker is
+known to be good at, the tested pairs are selected on the outcome and ρ is biased. **This is
+not yet decided.** It must be decided, and recorded here with its date, before the first
+practical test is held.
+
+### Amendments (all 2026-12-29, all before any pilot data existed)
+
+1. Pinned the analysis file: the first export pair after 02:00 IST on the day after the
+   last practical test, with its download time, SHA-256 and bias-model label logged.
+   Evidence submitted after a worker's test date counts (item 2).
+2. The primary line is labelled UNCORRECTED when the bias model is `none` (item 2).
+3. The pooled ρ includes differences between tasks. Added task-stratified ρ as secondary
+   analysis 9.4 (items 3 and 9.4).
+4. Item 9.3 is split into two counts once the planned export change lands. Added the open
+   item on how test tasks are chosen.
+5. κ and the decision agreement are descriptive, with no interval (item 7).
+6. Rater order is by the current row's `assessed_at`, and raters vary across items (item 7).
+7. Only two-sided 95% intervals (item 4). Repeat tests use the latest `conducted_at`.
+   Report enrolled against exported workers (item 3).
+8. The dropped-resample warning says "may be unreliable" (item 4). Added the rationale for
+   keeping `counted_evidence = 0` rows (item 3).
+
+### Deviations log
+
+Record the analysis file here when it is downloaded, and any later deviation, dated, with
+its reason.
+
+| Date (IST) | What | Detail |
+|---|---|---|
+| | Analysis file downloaded | download time; SHA-256 of the competency file; SHA-256 of the ratings file; `bias_model` label |
 
 ## What each number means
 
@@ -129,21 +225,23 @@ analysis below is still reported as written.
 | `resamples N, dropped k` | Bootstrap resamples drawn, and how many had an undefined ρ and were left out of the CI. |
 | `not reported` | The sample is below the minimum in item 6, or ρ is undefined on the data. **This is not a zero.** |
 | `tested pairs with no counted evidence` | Tested pairs whose score is just the prior, 0.5. A high share means the VCI had little to say about the tested tasks. |
+| `task-stratified` | ρ with differences between tasks removed: does the VCI order workers *within* a task the way the test does? If the pooled ρ is clearly above the stratified one, part of the pooled ρ comes from task difficulty. |
+| `(descriptive, no interval)` | κ and the decision agreement describe the sample. They are not estimates with an interval and test nothing. |
 | `kappa` | Chance-corrected agreement between two mentors on the 1–5 rating. 1 is perfect, 0 is chance level, and below 0 is worse than chance. Quadratic weights count a 2-step disagreement as 4 times a 1-step one. |
 | `exact agreement` | The share of κ's items that both mentors rated identically. |
 | `decision agreement` | The share of co-rated items whose first two decisions match. The table shows where they differ. |
 | `co-rated items are not in kappa` | Co-rated items where at least one of the two raters did not approve, so there are not two ratings to compare. |
-| `bias model` | The model that corrected `task_score` in this file, for example `dev-shrink-1 run 12`, or `none`. |
+| `bias model` | The model that corrected `task_score` in this file, for example `dev-shrink-1 run 12`; `none` if no model has run (the primary line then says UNCORRECTED); `(no rows)` for an export with only a header. |
 
 ## Known gaps and caveats
 
-- **Tested tasks with no submitted evidence are not in the export.**
+- **Tested tasks with no submitted evidence are not in the export yet.**
   - `competency.csv` has a row only for a (worker, task) pair with submitted evidence:
     `Competency.forWorker` builds the skill card from evidence. A practical test on a task
     the worker never submitted evidence for therefore has no row.
-  - The analysis cannot see such a test. Secondary analysis 9.3 counts only tested pairs
-    that have submitted evidence but no counted evidence.
-  - Counting the rest needs a change to the export (not made here) or database access.
+  - A Java export change is planned before the final export to add those rows (item 9.3).
+    Until it lands, the analysis cannot see such a test, and item 9.3 reports only tested
+    pairs that have submitted evidence but no counted evidence.
 - **There is no `bias_model.csv` (B1 review, M8).**
   - The export carries only the model's label, in the `bias_model` column. It does not
     carry the per-mentor leniency rows.
@@ -161,11 +259,21 @@ analysis below is still reported as written.
     `shrunk` in the 4th decimal. Scores use the stored `shrunk`, so use that column.
 - **κ uses raw ratings.** It measures how far mentors agree before correction.
 - **The percentile interval runs slightly narrow with few workers.**
-  - In `tests/test_spearman.py`, 200 synthetic pilots of 25 strongly clustered workers gave
-    93.5% coverage for a nominal 95%.
-  - A bootstrap of pairs on the same pilots gave 57.5%, which is why workers are resampled.
+  - In `tests/test_spearman.py`, 200 synthetic pilots of 25 strongly clustered workers
+    (icc 0.8, q 0.5) gave 93.5% coverage for a nominal 95%. The Monte Carlo SE of that
+    figure is ±1.5 points.
+  - A bootstrap of pairs on the same pilots gave 57.5%. This is why workers are resampled.
+  - Under the null, at pilot size, the interval is slightly anti-conservative. With 1 000
+    synthetic pilots of 20 workers × 6 tasks at q = 0 and 1 000 resamples each, it covered 0:
+    - 94.3% of the time with icc 0.5 (±0.7);
+    - 93.1% of the time with icc 0.8 (±0.8).
+  - So a true null shows a CI excluding 0 about 6–7% of the time, against a nominal 5%. The
+    review's estimate was about 92.7% coverage, i.e. about 7% false positives; it is close
+    to the icc 0.8 figure. A CI that only just excludes 0 is weak evidence and is reported
+    as such.
 - **Dropped resamples.** Leaving out resamples with an undefined ρ conditions the interval on
-  resamples with variation. The count is always printed, and there is a warning above 1%.
+  resamples with variation. The count is always printed, and above 1% the line warns that
+  the CI may be unreliable.
 - **Rounding in the export.** `task_score`, `task_score_raw` and `n_eff` are written with 6
   decimals. An `n_eff` within 5e-7 of 3 can therefore land on the other side of the
   threshold than the skill card's own comparison. This affects only secondary analysis 9.2.
