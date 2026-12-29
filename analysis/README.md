@@ -87,6 +87,21 @@ its reason, and the analysis in this section is still reported as written.
        that night (server off, job failed), do not use that day's export: wait for the next
        nightly run, or run `POST /api/v1/admin/bias-model/recompute` once, then take the first
        export pair after it, and log why.
+     - **(amended 2026-12-29) Times are UTC.** Every time the API returns (`computedAt`, a
+       practical test's `conductedAt` and `createdAt`, the ops report's `from`, `to` and
+       `biasModelComputedAt`) is a UTC instant ending in `Z`. India is UTC+05:30 all year, so
+       the 01:00 IST run is at **19:30Z on the previous calendar day**: the run on the morning
+       of 17 March IST has a `computedAt` of `2027-03-16T19:30…Z`.
+       - Compare instants, not dates. Do not compare an IST date with the date part of
+         `computedAt`: the example run's date part reads 16 March although it ran on 17 March IST.
+       - With the last test's `createdAt` (UTC), the run's `computedAt` must be later.
+       - With only an IST test date D, the run's `computedAt` must be at or after D at 18:30Z
+         (midnight IST at the end of D). The run on the morning after D is at D 19:30Z, which
+         passes; the run on the morning of D itself (D−1 at 19:30Z) does not.
+     - **(amended 2026-12-29)** The weekly ops report shows when the current model was
+       computed (`biasModelComputedAt`, null before the first run; also a CSV row and a line
+       on `/admin/report/`). If it is more than 25 hours before the report's `to`, a night was
+       missed (the page then says so), and the coordinator can see it without calling the bias-model API.
      - Evidence submitted after a worker's practical-test date is accepted and counted in
        that worker's `task_score`. The VCI is what the system shows at the export moment.
    - If the label is `none`, no model has run yet and `task_score` equals `task_score_raw`.
@@ -112,8 +127,25 @@ its reason, and the analysis in this section is still reported as written.
      and its count. The report gives four separate numbers and does not present one as derived
      from another:
      - **enrolled**: workers on the enrolment record;
-     - **withdrawn**: the sum of `consentWithdrawals` from `GET /api/v1/admin/ops-report?days=90`
-       windows covering the whole pilot, from the first enrolment to the analysis download;
+     - **withdrawn**: consent withdrawals from the first enrolment to the analysis download,
+       counted once, at the download **(amended 2026-12-29, before any data; replaces a sum of
+       90-day windows, whose edges could count a withdrawal twice or miss it)**:
+       - **If the pilot spans 90 days or less** (first enrolment to download): one call,
+         `GET /api/v1/admin/ops-report?days=90`, made at the download. Its `consentWithdrawals`
+         covers the 90 days up to the call, so the whole pilot.
+       - **Otherwise:** this query, run at the download. The start is midnight IST at the
+         start of the first enrolment day (from the enrolment record), written in UTC: the day
+         before, at 18:30. For a first enrolment on 2 February 2027 that is
+         `'2027-02-01 18:30:00'`. The backend stores these times in UTC on the `deploy/vm/`
+         set-up (the container's time zone):
+         ```sql
+         SELECT COUNT(*) FROM consents
+         WHERE withdrawn_at IS NOT NULL AND withdrawn_at >= '<the day before the first enrolment> 18:30:00';
+         ```
+         It counts consent rows, as the ops report does; a withdrawn account is erased and
+         cannot consent again, so each row is one worker.
+       - Either way, log the number, how it was counted and when. A test account (dry run) whose
+         consent was withdrawn in the counted period is subtracted, and logged.
      - **with a score**: distinct `worker_pid` in `competency.csv`;
      - **tested**: distinct `worker_pid` with a `practical_test_score`.
      - A consenting worker who never submitted evidence has no row in `competency.csv`, so
@@ -237,6 +269,11 @@ tested on the same tasks.
 10. Named the enrolment record and defined the four worker counts reported (item 3).
 11. Decided the practical-test task selection: a fixed list per trade, frozen per cohort and
     versioned between cohorts.
+12. API times are UTC; how to compare a run's `computedAt` with an IST test date. The ops
+    report shows `biasModelComputedAt`, so a missed night is visible (item 2).
+13. Withdrawals are counted once at the download: one `days=90` ops report call if the pilot
+    spans 90 days or less, otherwise a SQL count on `consents` since the first enrolment. This
+    replaces summing 90-day windows (item 3).
 
 ### Deviations log
 

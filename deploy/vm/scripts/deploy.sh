@@ -118,3 +118,5 @@ log "starting the front door (Caddy$(has tailscale && echo ' and Tailscale Funne
 compose up -d --no-build
 
 log "done. Check from anywhere:  curl https://${API_DOMAIN}/actuator/health"
+log "then do the pilot switches check (docs/runbook.md, after every deploy). The backend logged:"
+compose logs backend 2>/dev/null | grep 'Pilot switches' | tail -n 1 || echo "  (no 'Pilot switches' line yet: see docker compose logs backend)"
