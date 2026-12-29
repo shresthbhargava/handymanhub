@@ -20,11 +20,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
-/** The EvidenceQueries methods behind the weekly operations report. */
+/** The EvidenceQueries methods behind the weekly operations report and the collusion report. */
 @AutoConfigureMockMvc
 class EvidenceQueriesReportIntegrationTest extends AbstractIntegrationTest {
 
@@ -87,6 +90,25 @@ class EvidenceQueriesReportIntegrationTest extends AbstractIntegrationTest {
         draft();
 
         assertEquals(before + 1, queries.staleDrafts(cutOff));
+    }
+
+    // For the collusion report: each submitted item's worker, in one read.
+    @Test
+    void workerOfSubmittedMapsEachSubmittedItemToItsWorker() throws Exception {
+        TestWorker other = fixtures.worker(null);
+        UUID mine = submit();
+        UUID theirs = flows().submit(other.token(), null, task.taskId(), DEVICE_TIME);
+        UUID withdrawn = submit();
+        UUID draft = draft();
+        jdbc.update("UPDATE evidence SET status = 'WITHDRAWN' WHERE id = ?", withdrawn.toString());
+
+        Map<UUID, Long> workers = queries.workerOfSubmitted();
+
+        assertEquals(worker.workerProfileId(), workers.get(mine));
+        assertEquals(other.workerProfileId(), workers.get(theirs));
+        assertFalse(workers.containsKey(withdrawn));
+        assertFalse(workers.containsKey(draft));
+        assertEquals(Set.copyOf(queries.submittedEvidenceIds()), workers.keySet());
     }
 
     private UUID submit() throws Exception {

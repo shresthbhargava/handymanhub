@@ -14,8 +14,10 @@ import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** Read access to evidence for other modules. Callers decide who may see it. */
 @Service
@@ -35,6 +37,13 @@ public class EvidenceQueries {
     /** Ids of the evidence now SUBMITTED (not drafts, not withdrawn), oldest submission first. */
     public List<UUID> submittedEvidenceIds() {
         return evidence.findIdsByStatus(EvidenceStatus.SUBMITTED);
+    }
+
+    /** Each item now SUBMITTED (not drafts, not withdrawn), by id, with its worker's profile id. */
+    public Map<UUID, Long> workerOfSubmitted() {
+        return evidence.findWorkersByStatus(EvidenceStatus.SUBMITTED).stream()
+                .collect(Collectors.toMap(EvidenceRepository.ItemWorker::getId,
+                        EvidenceRepository.ItemWorker::getWorkerProfileId));
     }
 
     /**
