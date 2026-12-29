@@ -79,6 +79,7 @@ class OpsReportIntegrationTest extends AbstractIntegrationTest {
         TestWorker worker = fixtures.worker(null);
         Long withdrawsBefore = fixtures.worker(null).userId();
         Long withdrawsInside = fixtures.worker(null).userId();
+        TestWorker supervised = fixtures.worker(mentor.mentorProfileId());
         clock.set(now);
         JsonNode before = report(7);
 
@@ -98,20 +99,22 @@ class OpsReportIntegrationTest extends AbstractIntegrationTest {
         draft(worker, task);                                    // a stale draft
         clock.set(now.minus(Duration.ofHours(1)));
         submit(worker, task);                                   // open, not yet due
+        submit(supervised, task);                               // wants a second rater; there is none
         draft(worker, task);
-        clock.set(now);
+        clock.set(now.plusNanos(999));                          // the report reads the clock to the µs
 
         JsonNode report = report(7);
         assertEquals(7, report.get("days").asInt());
         assertEquals(from, Instant.parse(report.get("from").asText()));
         assertEquals(now, Instant.parse(report.get("to").asText()));
-        assertEquals(3, report.get("evidenceSubmitted").asLong());
+        assertEquals(4, report.get("evidenceSubmitted").asLong());
         assertEquals(1, report.get("assessmentsRecorded").asLong());
         assertEquals(1, report.get("practicalTestsRecorded").asLong());
         assertEquals(1, report.get("consentWithdrawals").asLong());
-        assertEquals(2, delta(before, report, "openAssignments"));
+        assertEquals(3, delta(before, report, "openAssignments"));
         assertEquals(1, delta(before, report, "overdueAssignments"));
-        assertEquals(4, delta(before, report, "singleRaterItems"));
+        assertEquals(1, delta(before, report, "needsSecondRater"));
+        assertFalse(report.has("singleRaterItems"));
         assertEquals(1, delta(before, report, "staleDrafts"));
         assertEquals("none", report.get("biasModel").asText());
         assertEquals(1, report.get("turnaround").get("assessments").asInt());
@@ -157,6 +160,35 @@ class OpsReportIntegrationTest extends AbstractIntegrationTest {
         assertEquals(2, perMentor.size());
         assertMentor(perMentor.get(0), a, 2, 3.5);
         assertMentor(perMentor.get(1), b, 3, 4.0);
+    }
+
+    // Each rater from their own assignment: not from the submission, nor the item's first assignment.
+    @Test
+    void turnaroundIsFromEachRatersOwnAssignedAt() throws Exception {
+        Long tradeId = fixtures.trade().tradeId();
+        TaskRef task = fixtures.task(tradeId, 3, false);
+        TestStaff primary = fixtures.mentor(tradeId);
+        TestStaff audit = fixtures.mentor(tradeId);
+        sampler.set(true);
+        Instant submitted = from.plus(Duration.ofHours(1));
+        UUID item = submitAt(fixtures.worker(null), task, submitted);
+        assertEquals(1, jdbc.update("UPDATE assessment_assignments SET assigned_at = ? "
+                        + "WHERE evidence_id = ? AND mentor_profile_id = ? AND reason = 'AUDIT'",
+                java.sql.Timestamp.from(submitted.plus(Duration.ofHours(3))), item.toString(),
+                audit.mentorProfileId()));
+
+        assessAt(primary, item, submitted.plus(Duration.ofHours(2)), null);
+        assessAt(audit, item, submitted.plus(Duration.ofHours(4)), null);
+        clock.set(now);
+
+        JsonNode turnaround = report(7).get("turnaround");
+        JsonNode perMentor = turnaround.get("perMentor");
+        assertEquals(2, perMentor.size());
+        assertEquals(primary.mentorProfileId(), perMentor.get(0).get("mentorProfileId").asLong());
+        assertEquals(2.0, perMentor.get(0).get("medianHours").asDouble(), 1e-9);
+        assertEquals(audit.mentorProfileId(), perMentor.get(1).get("mentorProfileId").asLong());
+        assertEquals(1.0, perMentor.get(1).get("medianHours").asDouble(), 1e-9);
+        assertEquals(1.5, turnaround.get("medianHours").asDouble(), 1e-9);
     }
 
     @Test
@@ -236,7 +268,7 @@ class OpsReportIntegrationTest extends AbstractIntegrationTest {
         TaskRef task = fixtures.task(tradeId, 3, false);
         TestStaff mentor = fixtures.mentor(tradeId);
         TestStaff idle = fixtures.mentor(fixtures.trade().tradeId());
-        rename(mentor, "=Mentor, \"C\"");
+        rename(mentor, "=Mentor, \"C\"\nline two");
         UUID item = submitAt(fixtures.worker(null), task, from.plus(Duration.ofHours(1)));
         assessAt(mentor, item, from.plus(Duration.ofHours(4)), null);
         clock.set(now);
@@ -258,15 +290,15 @@ class OpsReportIntegrationTest extends AbstractIntegrationTest {
                 "assessments_recorded,,,1",
                 "open_assignments,,," + report.get("openAssignments").asLong(),
                 "overdue_assignments,,," + report.get("overdueAssignments").asLong(),
-                "single_rater_items,,," + report.get("singleRaterItems").asLong(),
+                "needs_second_rater,,," + report.get("needsSecondRater").asLong(),
                 "stale_drafts,,," + report.get("staleDrafts").asLong(),
                 "practical_tests_recorded,,,0",
                 "consent_withdrawals,,,0",
                 "bias_model,,,none",
                 "turnaround_assessments,,,1",
                 "turnaround_median_hours,,,3.000000",
-                "mentor_turnaround_assessments," + mentorId + ",\"'=Mentor, \"\"C\"\"\",1",
-                "mentor_turnaround_median_hours," + mentorId + ",\"'=Mentor, \"\"C\"\"\",3.000000",
+                "mentor_turnaround_assessments," + mentorId + ",\"'=Mentor, \"\"C\"\"\nline two\",1",
+                "mentor_turnaround_median_hours," + mentorId + ",\"'=Mentor, \"\"C\"\"\nline two\",3.000000",
                 ""), csv);
         assertFalse(csv.contains("," + idle.mentorProfileId() + ","), "a mentor with nothing in the window");
 

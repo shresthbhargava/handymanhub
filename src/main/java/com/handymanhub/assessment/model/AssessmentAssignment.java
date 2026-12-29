@@ -1,6 +1,7 @@
 package com.handymanhub.assessment.model;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -39,6 +40,13 @@ public class AssessmentAssignment {
     @Column(nullable = false, length = 10)
     private AssignmentStatus status = AssignmentStatus.OPEN;
 
+    // On the PRIMARY row: the item was supervised or sampled for audit, so it
+    // wanted a second rater whether or not one was eligible.
+    // The default matches V25's, for rows written by SQL without the column.
+    @ColumnDefault("false")
+    @Column(name = "second_rater_wanted", nullable = false)
+    private boolean secondRaterWanted;
+
     protected AssessmentAssignment() {}
 
     /** A new open assignment. */
@@ -49,6 +57,11 @@ public class AssessmentAssignment {
         this.reason = reason;
         this.assignedAt = assignedAt;
         this.dueAt = dueAt;
+    }
+
+    /** The item wanted a second rater; set before the row is first saved. */
+    public void wantSecondRater() {
+        this.secondRaterWanted = true;
     }
 
     /** The mentor has assessed the item. */
@@ -68,4 +81,5 @@ public class AssessmentAssignment {
     public Instant getDueAt()            { return dueAt; }
     public AssignmentReason getReason()  { return reason; }
     public AssignmentStatus getStatus()  { return status; }
+    public boolean isSecondRaterWanted() { return secondRaterWanted; }
 }

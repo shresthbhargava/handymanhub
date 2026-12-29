@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -58,16 +59,17 @@ public class OpsReportService {
         if (days < MIN_DAYS || days > MAX_DAYS) {
             throw new IllegalArgumentException("days must be from " + MIN_DAYS + " to " + MAX_DAYS);
         }
-        Instant to = clock.instant();
+        // Microseconds, the precision of the columns it is compared with.
+        Instant to = clock.instant().truncatedTo(ChronoUnit.MICROS);
         Instant from = to.minus(Duration.ofDays(days));
         List<AssessmentTiming> written = assessments.assessmentsBetween(from, to);
-        OpenAssignments open = assessments.openAssignments();
+        OpenAssignments open = assessments.openAssignments(to);
         return new OpsReportDto(days, from, to,
                 evidence.submittedBetween(from, to),
                 written.size(),
                 open.open(),
                 open.overdue(),
-                assessments.singleRaterItemCount(),
+                assessments.needsSecondRaterCount(),
                 evidence.staleDrafts(to.minus(STALE_DRAFT_AGE)),
                 practicalTests.recordedBetween(from, to),
                 consents.withdrawalsBetween(from, to),
@@ -88,7 +90,7 @@ public class OpsReportService {
         csv.row("assessments_recorded", null, null, r.assessmentsRecorded());
         csv.row("open_assignments", null, null, r.openAssignments());
         csv.row("overdue_assignments", null, null, r.overdueAssignments());
-        csv.row("single_rater_items", null, null, r.singleRaterItems());
+        csv.row("needs_second_rater", null, null, r.needsSecondRater());
         csv.row("stale_drafts", null, null, r.staleDrafts());
         csv.row("practical_tests_recorded", null, null, r.practicalTestsRecorded());
         csv.row("consent_withdrawals", null, null, r.consentWithdrawals());

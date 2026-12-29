@@ -30,6 +30,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** The AssessmentQueries methods behind the weekly operations report. */
@@ -65,13 +66,12 @@ class AssessmentQueriesReportIntegrationTest extends AbstractIntegrationTest {
         TestStaff mentor = fixtures.mentor(trade.tradeId());
         TestWorker worker = fixtures.worker(null);
         Instant reportAt = start.plus(Duration.ofDays(10));
-        clock.set(reportAt);
-        OpenAssignments before = queries.openAssignments();
+        OpenAssignments before = queries.openAssignments(reportAt);
 
         clock.set(reportAt.minus(Duration.ofHours(72)).minusSeconds(1));
-        submit(worker); // due a second ago: overdue
+        submit(worker); // due a second before reportAt: overdue
         clock.set(reportAt.minus(Duration.ofHours(72)));
-        submit(worker); // due now: not yet overdue
+        submit(worker); // due at reportAt: not yet overdue
         clock.set(reportAt.minus(Duration.ofHours(1)));
         submit(worker);
         UUID done = submit(worker);
@@ -79,12 +79,13 @@ class AssessmentQueriesReportIntegrationTest extends AbstractIntegrationTest {
         UUID cancelled = submit(worker);
         jdbc.update("UPDATE assessment_assignments SET status = 'CANCELLED' WHERE evidence_id = ?",
                 cancelled.toString());
-        clock.set(reportAt);
 
-        OpenAssignments after = queries.openAssignments();
+        // Evaluated at the instant given, not the clock's: the clock is still an hour earlier.
+        OpenAssignments after = queries.openAssignments(reportAt);
         assertEquals(before.open() + 3, after.open());
         assertEquals(before.overdue() + 1, after.overdue());
 
+        clock.set(reportAt);
         JsonNode open = backlog().get("open");
         long overdueInBacklog = 0;
         for (JsonNode row : open) {
@@ -93,17 +94,64 @@ class AssessmentQueriesReportIntegrationTest extends AbstractIntegrationTest {
         assertEquals(new OpenAssignments(open.size(), overdueInBacklog), after);
     }
 
+    // Spec §4.3 rule 4: a second rater was wanted, but no other mentor was eligible.
     @Test
-    void singleRaterItemsAreTheBacklogsSingleRaterItems() throws Exception {
+    void aSupervisedItemWithOnlyTheSupervisorEligibleNeedsASecondRater() throws Exception {
+        TestStaff supervisor = fixtures.mentor(trade.tradeId());
+        long before = queries.needsSecondRaterCount();
+
+        UUID id = submit(fixtures.worker(supervisor.mentorProfileId()));
+
+        assertEquals(before + 1, queries.needsSecondRaterCount());
+        assertEquals(List.of(true), jdbc.queryForList(
+                "SELECT second_rater_wanted FROM assessment_assignments WHERE evidence_id = ?",
+                Boolean.class, id.toString()));
+        approve(supervisor, id);
+        assertEquals(before + 1, queries.needsSecondRaterCount(), "still one rater once assessed");
+    }
+
+    @Test
+    void anAuditSampledItemWithNoOtherMentorEligibleNeedsASecondRater() throws Exception {
+        fixtures.mentor(trade.tradeId());
+        sampler.set(true);
+        long before = queries.needsSecondRaterCount();
+
+        submit(fixtures.worker(null));
+
+        assertEquals(before + 1, queries.needsSecondRaterCount());
+    }
+
+    @Test
+    void itemsThatGotTheirSecondRaterOrNeverWantedOneAreNotCounted() throws Exception {
         TestStaff supervisor = fixtures.mentor(trade.tradeId());
         fixtures.mentor(trade.tradeId());
-        long before = queries.singleRaterItemCount();
+        long before = queries.needsSecondRaterCount();
 
-        submit(fixtures.worker(null)); // one rater
-        submit(fixtures.worker(supervisor.mentorProfileId())); // supervisor and a second rater
+        submit(fixtures.worker(null));                              // unsampled: one rater by design
+        submit(fixtures.worker(supervisor.mentorProfileId()));      // supervisor and a second rater
+        sampler.set(true);
+        UUID sampled = submit(fixtures.worker(null));               // primary and an audit rater
 
-        assertEquals(before + 1, queries.singleRaterItemCount());
-        assertEquals(backlog().get("singleRater").size(), queries.singleRaterItemCount());
+        assertEquals(before, queries.needsSecondRaterCount());
+        assertEquals(List.of(false, true), jdbc.queryForList(
+                "SELECT second_rater_wanted FROM assessment_assignments WHERE evidence_id = ? ORDER BY id",
+                Boolean.class, sampled.toString()).stream().sorted().toList());
+    }
+
+    @Test
+    void aWithdrawnItemNoLongerNeedsASecondRater() throws Exception {
+        TestStaff supervisor = fixtures.mentor(trade.tradeId());
+        TestWorker worker = fixtures.worker(supervisor.mentorProfileId());
+        UUID assessed = submit(worker);
+        approve(supervisor, assessed); // its assignment stays DONE after the withdrawal
+        submit(worker);
+        long flagged = queries.needsSecondRaterCount();
+
+        mvc.perform(post("/api/v1/admin/workers/" + worker.workerProfileId() + "/consent-withdrawal")
+                        .header("Authorization", "Bearer " + fixtures.admin().token()))
+                .andExpect(status().isNoContent());
+
+        assertEquals(flagged - 2, queries.needsSecondRaterCount());
     }
 
     @Test

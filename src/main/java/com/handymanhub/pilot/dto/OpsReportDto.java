@@ -17,7 +17,7 @@ public record OpsReportDto(
         long assessmentsRecorded,
         long openAssignments,
         long overdueAssignments,
-        long singleRaterItems,
+        long needsSecondRater,
         long staleDrafts,
         long practicalTestsRecorded,
         long consentWithdrawals,

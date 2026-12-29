@@ -5,13 +5,14 @@ import com.handymanhub.assessment.model.AssessmentAssignment;
 import com.handymanhub.assessment.model.AssignmentStatus;
 import com.handymanhub.assessment.repository.AssessmentAssignmentRepository;
 import com.handymanhub.assessment.repository.AssessmentRepository;
+import com.handymanhub.evidence.EvidenceQueries;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -27,13 +28,13 @@ public class AssessmentQueries {
 
     private final AssessmentAssignmentRepository assignments;
     private final AssessmentRepository assessments;
-    private final Clock clock;
+    private final EvidenceQueries evidence;
 
     public AssessmentQueries(AssessmentAssignmentRepository assignments, AssessmentRepository assessments,
-                             Clock clock) {
+                             EvidenceQueries evidence) {
         this.assignments = assignments;
         this.assessments = assessments;
-        this.clock = clock;
+        this.evidence = evidence;
     }
 
     /** An entry for every id asked for; one with no raters has 0 and an empty list. */
@@ -73,15 +74,27 @@ public class AssessmentQueries {
                 .toList();
     }
 
-    /** Open assignments now, and those past due: the backlog's open rows and its overdue flag. */
-    public OpenAssignments openAssignments() {
+    /**
+     * Open assignments, and those past due at {@code at}: the backlog's open
+     * rows and its overdue flag (due strictly before the instant).
+     */
+    public OpenAssignments openAssignments(Instant at) {
         return new OpenAssignments(assignments.countByStatus(AssignmentStatus.OPEN),
-                assignments.countByStatusAndDueAtBefore(AssignmentStatus.OPEN, clock.instant()));
+                assignments.countByStatusAndDueAtBefore(AssignmentStatus.OPEN, at));
     }
 
-    /** How many items the backlog lists as single-rater: one assignment row, whatever its status. */
-    public long singleRaterItemCount() {
-        return assignments.findSingleRaterEvidenceIds().size();
+    /**
+     * Items still SUBMITTED that wanted a second rater (supervised, or sampled
+     * for audit) but have only one assignment that is not CANCELLED: no other
+     * mentor was eligible (spec §4.3 rule 4).
+     */
+    public long needsSecondRaterCount() {
+        List<UUID> alone = assignments.findSecondRaterWantedButAlone();
+        if (alone.isEmpty()) {
+            return 0;
+        }
+        Set<UUID> submitted = new HashSet<>(evidence.submittedEvidenceIds());
+        return alone.stream().filter(submitted::contains).count();
     }
 
     /**

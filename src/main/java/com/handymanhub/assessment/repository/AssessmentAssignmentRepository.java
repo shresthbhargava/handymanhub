@@ -46,6 +46,19 @@ public interface AssessmentAssignmentRepository extends JpaRepository<Assessment
     @Query("SELECT DISTINCT a.evidenceId FROM AssessmentAssignment a")
     List<UUID> findAssignedEvidenceIds();
 
+    /**
+     * Evidence that wanted a second rater (see AssessmentAssignment) but has
+     * just one assignment that is not CANCELLED. The evidence's own status is
+     * the caller's to check.
+     */
+    @Query("""
+            SELECT a.evidenceId FROM AssessmentAssignment a
+            WHERE a.status <> com.handymanhub.assessment.model.AssignmentStatus.CANCELLED
+              AND a.evidenceId IN (SELECT w.evidenceId FROM AssessmentAssignment w WHERE w.secondRaterWanted = true)
+            GROUP BY a.evidenceId
+            HAVING COUNT(a) = 1""")
+    List<UUID> findSecondRaterWantedButAlone();
+
     /** Evidence with exactly one assignment row, whatever its status. */
     @Query("SELECT a.evidenceId FROM AssessmentAssignment a GROUP BY a.evidenceId HAVING COUNT(a) = 1")
     List<UUID> findSingleRaterEvidenceIds();
