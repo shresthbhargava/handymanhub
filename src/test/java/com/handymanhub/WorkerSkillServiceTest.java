@@ -7,6 +7,7 @@ import com.handymanhub.marketplace.model.WorkerSkill;
 import com.handymanhub.marketplace.repository.SkillRepository;
 import com.handymanhub.marketplace.repository.WorkerRepository;
 import com.handymanhub.marketplace.repository.WorkerSkillRepository;
+import com.handymanhub.marketplace.service.ListingVisibility;
 import com.handymanhub.marketplace.service.WorkerSkillService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -19,6 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -30,6 +32,7 @@ class WorkerSkillServiceTest {
     @Mock WorkerSkillRepository workerSkillRepository;
     @Mock WorkerRepository workerRepository;
     @Mock SkillRepository skillRepository;
+    @Mock ListingVisibility listingVisibility;
 
     @InjectMocks
     WorkerSkillService workerSkillService;
@@ -172,7 +175,8 @@ class WorkerSkillServiceTest {
     @Test
     @DisplayName("Should return available workers for skill and pincode")
     void search_returnsAvailableWorkers() {
-        when(workerSkillRepository.findAvailableWorkersBySkillAndPincode(1L, "110024"))
+        when(listingVisibility.hiddenFromCaller()).thenReturn(Set.of());
+        when(workerSkillRepository.findAvailableWorkersBySkillAndPincode(1L, "110024", Set.of()))
                 .thenReturn(List.of(workerSkill));
 
         List<WorkerSkill> result = workerSkillService.searchBySkillAndPincode(1L, "110024");
@@ -184,12 +188,13 @@ class WorkerSkillServiceTest {
     @Test
     @DisplayName("Should return empty list when no workers found")
     void search_noResults_returnsEmptyList() {
-        when(workerSkillRepository.findAvailableWorkersBySkillAndPincode(1L, "999999"))
+        when(listingVisibility.hiddenFromCaller()).thenReturn(Set.of());
+        when(workerSkillRepository.findAvailableWorkersBySkillAndPincode(1L, "999999", Set.of()))
                 .thenReturn(List.of());
 
         List<WorkerSkill> result = workerSkillService.searchBySkillAndPincode(1L, "999999");
 
         assertTrue(result.isEmpty());
-        verify(workerSkillRepository).findAvailableWorkersBySkillAndPincode(1L, "999999");
+        verify(workerSkillRepository).findAvailableWorkersBySkillAndPincode(1L, "999999", Set.of());
     }
 }

@@ -40,4 +40,10 @@ class VmProfileConfigTest {
     void selfRegistrationIsClosed() {
         assertEquals("false", vm.getProperty("app.registration.enabled"));
     }
+
+    // The pilot has no marketplace: worker, review, skill and contractor reads are admin-only.
+    @Test
+    void theMarketplaceIsClosed() {
+        assertEquals("false", vm.getProperty("app.marketplace.public"));
+    }
 }

@@ -273,20 +273,25 @@ class ConsentWithdrawalIntegrationTest extends AbstractIntegrationTest {
                 "/api/v1/workers/available?pincode=110001&size=2000",
                 "/api/v1/workers/contractor/" + listed.contractorId(),
                 "/api/v1/workers/search?pincode=110001&skillId=" + listed.skillId());
+        // A pilot participant's listing is shown to admins only (WorkerListingPrivacyIntegrationTest),
+        // and after a withdrawal not even to them.
+        String admin = s.admin().token();
         for (String url : byId) {
-            assertEquals(HttpStatus.OK, http.getForEntity(url, String.class).getStatusCode(), url);
+            assertEquals(HttpStatus.OK, read(url, admin).getStatusCode(), url);
         }
         for (String url : lists) {
-            assertTrue(listingsAt(url).contains(listingId), url);
+            assertTrue(listingsAt(url, admin).contains(listingId), url);
         }
 
         withdraw(s).andExpect(status().isNoContent());
 
         for (String url : byId) {
-            assertEquals(HttpStatus.NOT_FOUND, http.getForEntity(url, String.class).getStatusCode(), url);
+            assertEquals(HttpStatus.NOT_FOUND, read(url, admin).getStatusCode(), url);
+            assertEquals(HttpStatus.NOT_FOUND, read(url, null).getStatusCode(), url);
         }
         for (String url : lists) {
-            assertFalse(listingsAt(url).contains(listingId), url);
+            assertFalse(listingsAt(url, admin).contains(listingId), url);
+            assertFalse(listingsAt(url, null).contains(listingId), url);
         }
         assertNull(jdbc.queryForObject("SELECT comment FROM reviews WHERE worker_id = ?", String.class, listingId));
         assertEquals(4, jdbc.queryForObject("SELECT rating FROM reviews WHERE worker_id = ?",
@@ -593,8 +598,16 @@ class ConsentWithdrawalIntegrationTest extends AbstractIntegrationTest {
     }
 
     /** The listing ids a public list returns, whichever its shape. */
-    private List<Long> listingsAt(String url) throws Exception {
-        ResponseEntity<String> response = http.getForEntity(url, String.class);
+    private ResponseEntity<String> read(String url, String token) {
+        HttpHeaders headers = new HttpHeaders();
+        if (token != null) {
+            headers.setBearerAuth(token);
+        }
+        return http.exchange(url, HttpMethod.GET, new HttpEntity<>(headers), String.class);
+    }
+
+    private List<Long> listingsAt(String url, String token) throws Exception {
+        ResponseEntity<String> response = read(url, token);
         assertEquals(HttpStatus.OK, response.getStatusCode(), url);
         JsonNode body = json.readTree(response.getBody());
         String field = body.isArray() ? "workerId" : "id";

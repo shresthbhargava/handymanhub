@@ -58,6 +58,10 @@ media:
   store: s3
 
 app:
+  marketplace:
+    # The pilot has no marketplace: every GET of /api/v1/workers/**, /reviews/**,
+    # /skills/** and /contractors/verified is admin-only.
+    public: false
   registration:
     # Participants are onboarded by an admin: POST /api/v1/auth/register is a 403.
     enabled: false

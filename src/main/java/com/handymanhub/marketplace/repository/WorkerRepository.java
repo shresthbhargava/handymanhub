@@ -10,7 +10,9 @@ import org.springframework.data.jpa.repository.Query;
 import java.util.Optional;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 public interface WorkerRepository extends JpaRepository<Worker, Long> {
 
@@ -25,22 +27,49 @@ public interface WorkerRepository extends JpaRepository<Worker, Long> {
 
     boolean existsByPhoneAndIdNot(String phone, Long id);
 
-    // The lists below are public: a withdrawn listing is in none of them.
+    // The lists below are public: a withdrawn listing is in none of them, and
+    // neither is any listing in `linked` (pilot participants', for a non-admin;
+    // see ListingVisibility). JPQL, never native SQL: Spring Data passes sort
+    // properties into native SQL as written, so ?sort=dailyRate would break.
 
-    // Old List methods (kept for old service methods)
-
-
-    // Paginated versions (different param count = valid overloading)
     @Query("SELECT w FROM Worker w WHERE " +
            "w.withdrawnAt IS NULL AND " +
            "(:available IS NULL OR w.available = :available) AND " +
-           "(:pincode IS NULL OR w.pincode = :pincode)")
+           "(:pincode IS NULL OR w.pincode = :pincode) AND " +
+           "(:noLinked = true OR w.id NOT IN :linked)")
     Page<Worker> findAllFiltered(@Param("available") Boolean available,
                                  @Param("pincode") String pincode,
+                                 @Param("noLinked") boolean noLinked,
+                                 @Param("linked") Collection<Long> linked,
                                  Pageable pageable);
 
-    Page<Worker> findByPincodeAndAvailableTrueAndWithdrawnAtIsNull(String pincode, Pageable pageable);
+    default Page<Worker> findAllFiltered(Boolean available, String pincode, Set<Long> linked, Pageable pageable) {
+        return findAllFiltered(available, pincode, LinkedListings.none(linked), LinkedListings.inClause(linked),
+                pageable);
+    }
 
-    Page<Worker> findByContractorIdAndWithdrawnAtIsNull(Long contractorId, Pageable pageable);
+    @Query("SELECT w FROM Worker w WHERE " +
+           "w.withdrawnAt IS NULL AND w.available = true AND w.pincode = :pincode AND " +
+           "(:noLinked = true OR w.id NOT IN :linked)")
+    Page<Worker> findAvailableByPincode(@Param("pincode") String pincode,
+                                        @Param("noLinked") boolean noLinked,
+                                        @Param("linked") Collection<Long> linked,
+                                        Pageable pageable);
+
+    default Page<Worker> findAvailableByPincode(String pincode, Set<Long> linked, Pageable pageable) {
+        return findAvailableByPincode(pincode, LinkedListings.none(linked), LinkedListings.inClause(linked), pageable);
+    }
+
+    @Query("SELECT w FROM Worker w WHERE " +
+           "w.withdrawnAt IS NULL AND w.contractor.id = :contractorId AND " +
+           "(:noLinked = true OR w.id NOT IN :linked)")
+    Page<Worker> findByContractor(@Param("contractorId") Long contractorId,
+                                  @Param("noLinked") boolean noLinked,
+                                  @Param("linked") Collection<Long> linked,
+                                  Pageable pageable);
+
+    default Page<Worker> findByContractor(Long contractorId, Set<Long> linked, Pageable pageable) {
+        return findByContractor(contractorId, LinkedListings.none(linked), LinkedListings.inClause(linked), pageable);
+    }
 
 }

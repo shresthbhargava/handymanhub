@@ -40,17 +40,20 @@ public class BookingService {
     private final WorkerRepository workerRepository;
     private final ContractorRepository contractorRepository;
     private final SkillRepository skillRepository;
+    private final ListingVisibility visibility;
 
     public BookingService(BookingRepository bookingRepository,
                           CustomerRepository customerRepository,
                           WorkerRepository workerRepository,
                           ContractorRepository contractorRepository,
-                          SkillRepository skillRepository) {
+                          SkillRepository skillRepository,
+                          ListingVisibility visibility) {
         this.bookingRepository = bookingRepository;
         this.customerRepository = customerRepository;
         this.workerRepository = workerRepository;
         this.contractorRepository = contractorRepository;
         this.skillRepository = skillRepository;
+        this.visibility = visibility;
     }
 
     // ─── Single-resource operations ────────────────────────────
@@ -107,7 +110,13 @@ public class BookingService {
             // Lock the worker row for the rest of this transaction so two
             // requests can't both pass the overlap check and both insert.
             worker = workerRepository.findByIdForUpdate(workerId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Worker", workerId));
+                    .orElseThrow(() -> ListingVisibility.notFound(workerId));
+            // A pilot participant's (or a withdrawn) listing answers a customer
+            // exactly like an unknown id: before the checks below, whose
+            // messages would show that it exists.
+            if (!isAdmin(actor) && visibility.hiddenFromNonAdmins(worker)) {
+                throw ListingVisibility.notFound(workerId);
+            }
 
             if (!worker.getAvailable()) {
                 throw new IllegalArgumentException(

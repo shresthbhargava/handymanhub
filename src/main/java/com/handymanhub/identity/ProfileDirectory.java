@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /** Read access to worker and mentor profiles for other modules. */
 @Service
@@ -35,6 +36,19 @@ public class ProfileDirectory {
     /** By the id of the worker's marketplace listing. */
     public Optional<WorkerRef> workerByListingId(Long workerListingId) {
         return workerProfiles.findByWorkerId(workerListingId).map(ProfileDirectory::toRef);
+    }
+
+    /**
+     * The marketplace listings that worker profiles link to: pilot participants'
+     * listings, which are private. Withdrawn workers' listings are included.
+     */
+    public Set<Long> linkedListingIds() {
+        return Set.copyOf(workerProfiles.findAllWorkerIds());
+    }
+
+    /** Whether a worker profile links to this marketplace listing; see {@link #linkedListingIds()}. */
+    public boolean isLinkedListing(Long workerListingId) {
+        return workerProfiles.existsByWorkerId(workerListingId);
     }
 
     /** Every worker, with or without consent: callers that publish anything must check it. */
