@@ -2,11 +2,20 @@
 
 For the person operating the pilot: the backend, the app in `frontend/` (served by Vercel) and the photo bucket. Backend settings are environment variables; a change takes effect on restart. Admin calls need an admin access token (`POST /api/v1/auth/login`). Generate every secret with `openssl rand -hex 32`, and keep a copy in a password manager, away from the database backups.
 
+## Real participants: only on a `pilot` deployment
+
+**Only a deployment with the `pilot` profile may hold real participants.** Every default is open: without `pilot` the marketplace reads are public, anyone can register as a customer, the demo customers and workers are seeded, and `db/pilot`'s clean-up of the demo rows never runs. The host profile (`vm`, `railway`) carries host settings only, so it does not protect anyone by itself.
+
+- `deploy/vm/` (Oracle VM, any VPS, the home computer) runs `SPRING_PROFILES_ACTIVE=vm,pilot`, set in `deploy/vm/docker-compose.yml`. Do not override it in `.env`.
+- On any other host, set the host profile **and** `pilot`, e.g. `SPRING_PROFILES_ACTIVE=railway,pilot`.
+- `prod` (the public demo, an in-memory database) must never hold real participants.
+- After every deploy, including every `./scripts/deploy.sh` run, do the [pilot switches check](#pilot-switches-check-after-every-deploy).
+
 ## Before the dry run
 
 - Create the photo bucket, apply the database grant and pass the restore drill (below).
 - Onboard **at least two mentors per trade**, then the workers. A mentor never assesses their own capture, so with one mentor some items get no assessor.
-- Onboard a worker in two calls: `POST /api/v1/workers` (the listing), then `POST /api/v1/admin/workers` (login, consent, supervisor). Write down the `userId` and `workerProfileId` in the reply. The listing's name is publicly readable; its phone number is returned only to an admin. Create pilot listings **without a pincode**, which would be public.
+- Onboard a worker in two calls: `POST /api/v1/workers` (the listing), then `POST /api/v1/admin/workers` (login, consent, supervisor). Write down the `userId` and `workerProfileId` in the reply. On a `pilot` server the marketplace is closed, so only an admin can read any listing. The listing's name (and pincode, if it has one) is publicly readable only on a server whose marketplace is public, and there only while the listing is still pending its link (between the two calls, or after an onboarding that failed halfway); a linked listing is shown to admins only. Still create pilot listings **without a pincode**, in case a listing is left pending on such a server.
 - Logins are limited to 5 requests per 15 minutes per IP address. Phones behind one Wi-Fi or hotspot share that limit; raise `RATE_LIMIT_MAX_REQUESTS` for a group session (see [Backend deployment checklist](#backend-deployment-checklist)).
 
 ## Photo storage (Cloudflare R2)
@@ -15,7 +24,7 @@ For the person operating the pilot: the backend, the app in `frontend/` (served 
 2. Add a CORS policy so the app can upload and show photos. `AllowedOrigins` is the Vercel production URL (add any other app origin you use, such as a Preview URL), exact, with no trailing slash:
    `[{"AllowedOrigins":["https://<vercel-production-url>"],"AllowedMethods":["PUT","GET"],"AllowedHeaders":["content-type"],"MaxAgeSeconds":3600}]`
 3. Create an R2 API token with *Object Read & Write* on this bucket only.
-4. Set `MEDIA_S3_ENDPOINT` (`https://<account-id>.r2.cloudflarestorage.com`), `MEDIA_S3_BUCKET`, `MEDIA_S3_ACCESS_KEY_ID`, `MEDIA_S3_SECRET_ACCESS_KEY`, and run the `vm` profile ([Oracle VM set-up](deploy-oracle.md)) or the `railway` profile (or set `MEDIA_STORE=s3`).
+4. Set `MEDIA_S3_ENDPOINT` (`https://<account-id>.r2.cloudflarestorage.com`), `MEDIA_S3_BUCKET`, `MEDIA_S3_ACCESS_KEY_ID`, `MEDIA_S3_SECRET_ACCESS_KEY`, and run the `vm,pilot` profiles ([Oracle VM set-up](deploy-oracle.md)) or `railway,pilot` on Railway (the host profiles set `MEDIA_STORE=s3`; elsewhere set it yourself, and always add `pilot`).
 5. Set the app's `NEXT_PUBLIC_MEDIA_ORIGIN` to the origin of `MEDIA_S3_ENDPOINT` (see [Frontend on Vercel](#frontend-on-vercel)). The backend signs **path-style** URLs (`https://<account-id>.r2.cloudflarestorage.com/<bucket>/evidence/...`), not bucket-subdomain ones, so the origin has no bucket name in it.
 
 **Leftover uploads.** An upload URL lives 5 minutes and can be used again after the photo was submitted, recreating the original `evidence/{e}/{m}` (which may still carry GPS data). **Do not add a lifecycle expiry rule on `evidence/`**: rules match by prefix, and the verified photos (`evidence/{e}/{m}/verified`) share it, so they would be deleted too. Instead, weekly, list the originals that sit beside a verified copy:
@@ -34,7 +43,7 @@ Delete each key printed with `aws s3api delete-object` (same endpoint and bucket
 The audit log must be append-only for the application: `SELECT` and `INSERT` on `audit_events`, never `UPDATE` or `DELETE`. MySQL cannot subtract one table from a database-wide grant (and the database root user cannot be restricted), so use two users:
 
 - A **migration user** with all privileges on `<db>`, set as `SPRING_FLYWAY_USER` / `SPRING_FLYWAY_PASSWORD`.
-- An **application user** with table grants only (on Railway: `MYSQLUSER` / `MYSQLPASSWORD`).
+- An **application user** with table grants only (on Railway, deployed with `railway,pilot`: `MYSQLUSER` / `MYSQLPASSWORD`).
 
 On the Oracle VM set-up this is automatic: `deploy/vm/` creates both users, and `scripts/deploy.sh` runs `scripts/grant-app-user.sh` after every migration, new tables included. The manual steps below are for other hosts.
 
@@ -133,7 +142,7 @@ Two hosting guides use the Compose stack and scripts in [`deploy/vm/`](../deploy
   - Login, PIN login and register share one limit, default 5: `RATE_LIMIT_MAX_REQUESTS` (property `rate-limit.max-requests`). For a pilot site where everyone logs in over one connection, raise it for the session, e.g. `RATE_LIMIT_MAX_REQUESTS=30`, and set it back afterwards. PIN login also locks an account after 5 wrong PINs, whatever this limit is.
   - Token renewal (`POST /api/v1/auth/refresh`) has its own limit, default 60: `RATE_LIMIT_REFRESH_MAX_REQUESTS` (property `rate-limit.refresh-max-requests`). The access token is kept only in memory, so a phone renews each time the app is opened or a page is reloaded, and again about every 15 minutes while in use. 60 is therefore 60 renewals per 15 minutes from one IP, not 60 phones: a group of 10 phones on one hotspot that each open the app a few times in 15 minutes can reach it. Raise it for such a session, e.g. `RATE_LIMIT_REFRESH_MAX_REQUESTS=300`. Renewals never use up the login limit.
   - Both variable names were checked against a running jar: with `RATE_LIMIT_MAX_REQUESTS=2` the third PIN login answered 429, and with `RATE_LIMIT_REFRESH_MAX_REQUESTS=3` the fourth renewal did.
-- **After every backend deploy, check that clients are told apart.** The limits are per client IP, which the backend reads through its host's proxy (`server.forward-headers-strategy: native` in the `railway` and `prod` profiles: Tomcat's `RemoteIpValve` takes the client address from `X-Forwarded-For`, but only across proxy hops it trusts). If the host's edge proxy is not trusted, every request seems to come from the proxy, and the whole pilot shares one login bucket of 5. From a laptop on one network (say Wi-Fi), then from another (say tethered to a phone's mobile data):
+- **After every backend deploy, check that clients are told apart.** The limits are per client IP, which the backend reads through its host's proxy (`server.forward-headers-strategy: native` in the `vm` and `railway` host profiles, each deployed with `,pilot`, and in the `prod` demo profile: Tomcat's `RemoteIpValve` takes the client address from `X-Forwarded-For`, but only across proxy hops it trusts). If the host's edge proxy is not trusted, every request seems to come from the proxy, and the whole pilot shares one login bucket of 5. From a laptop on one network (say Wi-Fi), then from another (say tethered to a phone's mobile data):
 
   ```bash
   curl -s -o /dev/null -D - -X POST -H 'Content-Type: application/json' \
@@ -142,6 +151,55 @@ Two hosting guides use the Compose stack and scripts in [`deploy/vm/`](../deploy
   ```
 
   Run it twice on the first network (`4`, then `3`), then once on the second. The second network must start again at `4`. If it carries on at `2`, both networks look like one client: find the address the backend sees (when it answers 429 it logs `Rate limit exceeded for IP=<address>`), and set `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES` (property `server.tomcat.remoteip.internal-proxies`, a regular expression) to the default private ranges plus that proxy's address range, then redeploy and check again. The default (Spring Boot 3.3.6) trusts `10.x`, `192.168.x`, `169.254.x`, `127.x`, `100.64–127.x`, `172.16–31.x` and the IPv6 loopback. **Never set it to match everything (`.*`)**: the valve would then trust every hop, and a client could choose its own IP by sending `X-Forwarded-For`, escaping the limit. The variable name was checked against a running jar (prod profile): with `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES` set to the `10.x` range only, requests from `127.0.0.1` with different `X-Forwarded-For` values shared one bucket, where by default they had one each. Each check uses one login attempt per run from that network; the phone number need not exist.
+
+### Pilot switches check (after every deploy)
+
+Do this after every backend deploy, every `./scripts/deploy.sh` run included (`--no-pull --no-build` too: it recreates the container from `.env`). If any step gives a different answer, the server is not protecting participants: stop onboarding and fix the profiles first (see [Real participants](#real-participants-only-on-a-pilot-deployment)).
+
+1. **The startup line.** The backend logs the three switches once at startup:
+
+   ```bash
+   cd ~/handymanhub/deploy/vm && docker compose logs backend | grep 'Pilot switches' | tail -1
+   ```
+
+   It must read `Pilot switches: marketplace public=false, registration enabled=false, demo seed=false (profiles: vm,pilot)`. (Elsewhere, search the host's log for `Pilot switches`.)
+
+2. **The marketplace is closed to anonymous callers** (401):
+
+   ```bash
+   API=https://<API_DOMAIN>
+   curl -s -o /dev/null -w '%{http_code}\n' "$API/api/v1/workers"
+   ```
+
+3. **...and to workers and mentors** (403). Log in as a **test** worker or mentor (not a participant; this uses one of the 5 logins per 15 minutes from your IP):
+
+   ```bash
+   TOKEN=$(curl -s -X POST -H 'Content-Type: application/json' \
+     -d '{"phone":"<test worker phone>","pin":"<their PIN>"}' "$API/api/v1/auth/pin-login" |
+     python3 -c 'import json, sys; print(json.load(sys.stdin)["token"])')
+   curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" "$API/api/v1/workers"
+   ```
+
+4. **Self-registration is closed** (403 with `"message":"Registration is closed"`). The body must be valid, or the answer is a 400 that proves nothing. It also uses one login attempt:
+
+   ```bash
+   curl -s -w '\n%{http_code}\n' -X POST -H 'Content-Type: application/json' \
+     -d '{"name":"Switch Check","email":"switch-check@example.invalid","password":"not-a-real-password"}' \
+     "$API/api/v1/auth/register"
+   ```
+
+   A `201` means registration is **open** and has just made an account: delete it (`DELETE FROM refresh_tokens WHERE user_id = (SELECT id FROM users WHERE email = 'switch-check@example.invalid'); DELETE FROM users WHERE email = 'switch-check@example.invalid'; DELETE FROM customers WHERE email = 'switch-check@example.invalid';`) once the profiles are fixed.
+
+5. **No demo customers** (0). The five V7 seed customers, and the demo customer that the seed adds to an empty database (`9876501234`):
+
+   ```bash
+   cd ~/handymanhub/deploy/vm && docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -N "$MYSQL_DATABASE"' <<'SQL'
+   SELECT COUNT(*) FROM customers
+   WHERE phone IN ('9811223344', '9822334455', '9833445566', '9844556677', '9855667788', '9876501234');
+   SQL
+   ```
+
+   On another host, run the `SELECT` in its MySQL console. A non-zero count means `db/pilot` did not run (the `pilot` profile is missing) or the demo seed did. A real customer could, rarely, share one of these numbers: check the names before deleting anything.
 
 ## Rotating secrets
 
@@ -205,6 +263,10 @@ Some mentors rate more generously than others. Where two or more mentors rated t
 - **An empty run is normal early in the pilot.** Until some items have two ratings, a run finds no mentor to adjust (`mentors: []`), and no rating is corrected. Before the first run, the model is shown as `none`, and nothing is corrected either.
 - **The current model:** `GET /api/v1/admin/bias-model`. It shows the run id, when it was computed, how many shared items it used, and each mentor's `leniency`, `coRatedItems` and `shrunk` (the amount subtracted from their ratings). The weekly report and the admin's competency page name the same run. On that page, a rating with a number in brackets shows the corrected value, followed by the item's rating before correction: the mean of its raters, on the same 0–1 scale (for example `0.857 (1.000)`). On an item with two raters, the bracket is not one mentor's rating. To name a mentor from a `mentorProfileId`, use the query under [Assessment backlog](#assessment-backlog).
 - **Reproducing a score:** every past run stays in the database. The explanation names the run it used (`biasModel.runId`), and that run's rows are in `SELECT * FROM mentor_leniency WHERE run_id = <runId>;` (with `bias_model_runs` for the run itself). A score also depends on the time it was computed, because older items count less, and on the assessments live at that moment (a later revision or a withdrawal changes it).
+- **A level can change overnight with no new work.** Each nightly run can change a mentor's `shrunk`, and every score is then worked out with the new model, so a worker's level can move although nobody captured or assessed anything. It shows most near a threshold, and most sharply at the safety cap. On a safety-critical task the task's score must be at least 0.5, or the whole trade shows **Supervised work only** (सिर्फ़ निगरानी में काम). Items rated exactly 3 give a score of exactly 0.5, which passes. If the next run gives that mentor a `shrunk` of 0.2, their 3 counts as 2.8, the score falls just below 0.5, and the trade drops to Supervised work only. The worker's work list still says "Approved — 3/5" (मंज़ूर — 3/5), because that is the mentor's rating as given.
+  - **To confirm it:** on the admin's competency page, each of that task's items shows its corrected rating with the uncorrected one in brackets (here `0.450 (0.500)`). Compare that mentor's row in `GET /api/v1/admin/bias-model` with earlier runs: `SELECT run_id, leniency, co_rated_items, shrunk FROM mentor_leniency WHERE mentor_profile_id = <mentorProfileId> ORDER BY run_id DESC LIMIT 2;` (a run with no row for the mentor did not adjust them).
+  - **What to tell a worker who asks why their level dropped:** "Your work and the mentor's verdict have not changed. Mentors don't all rate the same way, so every night the platform adjusts each mentor's ratings for how generously they rate compared with the other mentors. This adjustment changed for one of your mentors. A safety task has to reach the pass mark after the adjustment, and yours is now just under it. Another approved item on that task can bring it back over." Do not name the mentor or the size of the adjustment, and do not change any rating to undo it: that would defeat the correction for everyone.
+  - The consent text tells workers this can happen (draft wording, [Onboarding in the app](#onboarding-in-the-app)).
 
 **Known limitation (decided: accept and document).**
 
@@ -248,7 +310,7 @@ The app's link opens this file on GitHub. If the repository is private, a coordi
 - **An abandoned form leaves an orphan listing**: a public name with no account behind it. Tidy these up weekly. A listing with no pilot account:
   `SELECT w.id, w.name, w.phone FROM workers w LEFT JOIN worker_profiles wp ON wp.worker_id = w.id WHERE wp.id IS NULL ORDER BY w.id DESC;`
   This also lists the marketplace's own sample and customer-facing workers; delete only rows you recognise as unfinished pilot onboardings.
-- **Consent text.** The consent shown on this screen, in Hindi and English, currently starts with a line saying `DRAFT — wording to be approved by the owner and the ethics committee`. The ethics-approved text must replace it before the pilot (owner work): new files `src/main/resources/consent/<version>.hi.md` and `.en.md`, and `consent.current-version` in `src/main/resources/application.yml` set to that version, in a release. Do not edit `consent-v1` in place: consents already recorded refer to it.
+- **Consent text.** The consent shown on this screen, in Hindi and English, currently starts with a line saying `DRAFT — wording to be approved by the owner and the ethics committee`. The ethics-approved text must replace it before the pilot (owner work): new files `src/main/resources/consent/<version>.hi.md` and `.en.md`, and `consent.current-version` in `src/main/resources/application.yml` set to that version, in a release. Once anyone has consented to a version, never edit it in place: their consent records name it by version only (no copy or hash of the text is stored), so the file is the only record of what they agreed to. `consent-v1` is still the unapproved draft, so it was edited in place on 2026-12-29, before any participant consented, to add that mentors' ratings are adjusted and a level can change without new work (the Hindi sentence is marked for a native speaker's check).
 
 ## The offline outbox (for coordinators)
 
