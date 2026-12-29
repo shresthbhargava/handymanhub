@@ -20,6 +20,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -60,11 +61,13 @@ class CollusionReportIntegrationTest extends AbstractIntegrationTest {
     @Autowired MutableClock clock;
     @Autowired ControllableSampler sampler;
     @Autowired BiasModelService biasModels;
+    @Autowired JdbcTemplate jdbc;
 
     private EvidenceFlows flows;
     private TestStaff admin;
 
-    private record Scenario(TestWorker worker, TestStaff m1, TestStaff m2, TaskRef task) {}
+    private record Scenario(TestWorker worker, TestStaff m1, TestStaff m2, TaskRef task,
+                            String m1Name, String workerName) {}
 
     @BeforeEach
     void setUp() {
@@ -74,23 +77,35 @@ class CollusionReportIntegrationTest extends AbstractIntegrationTest {
         admin = fixtures.admin();
     }
 
+    /** m1 rates 5 and m2 rates 3 on each item: m1's excess is 2. */
     private Scenario scenario(int items) throws Exception {
+        return scenario(items, 3);
+    }
+
+    private Scenario scenario(int items, int m2Rating) throws Exception {
         TradeRef trade = fixtures.trade();
         TaskRef task = fixtures.task(trade.tradeId(), 3, false);
         TestStaff m1 = fixtures.mentor(trade.tradeId());
         TestStaff m2 = fixtures.mentor(trade.tradeId());
         TestWorker worker = fixtures.worker(null);
-        Scenario s = new Scenario(worker, m1, m2, task);
-        coRate(s, items);
+        // Names of their own, so that a lookup of the wrong profile shows.
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String m1Name = "Mentor One " + suffix;
+        String workerName = "Worker " + suffix;
+        jdbc.update("UPDATE users SET name = ? WHERE id = ?", m1Name, m1.userId());
+        jdbc.update("UPDATE users SET name = ? WHERE id = ?", "Mentor Two " + suffix, m2.userId());
+        jdbc.update("UPDATE users SET name = ? WHERE id = ?", workerName, worker.userId());
+        Scenario s = new Scenario(worker, m1, m2, task, m1Name, workerName);
+        coRate(s, items, m2Rating);
         return s;
     }
 
-    private void coRate(Scenario s, int items) throws Exception {
+    private void coRate(Scenario s, int items, int m2Rating) throws Exception {
         sampler.set(true);
         for (int i = 0; i < items; i++) {
             UUID item = flows.submit(s.worker().token(), null, s.task().taskId(), DEVICE_TIME);
             approve(s.m1(), item, 5);
-            approve(s.m2(), item, 3);
+            approve(s.m2(), item, m2Rating);
         }
         sampler.set(false);
     }
@@ -105,8 +120,8 @@ class CollusionReportIntegrationTest extends AbstractIntegrationTest {
         assertNotNull(row, "m1 → worker is flagged");
         assertEquals(List.of("mentorProfileId", "mentorName", "workerProfileId", "workerName", "items",
                 "meanExcess"), fieldNames(row));
-        assertEquals("Test Mentor", row.get("mentorName").asText());
-        assertEquals("Test Worker", row.get("workerName").asText());
+        assertEquals(s.m1Name(), row.get("mentorName").asText());
+        assertEquals(s.workerName(), row.get("workerName").asText());
         assertEquals(5, row.get("items").asInt());
         assertEquals(new BigDecimal("2.0000"), row.get("meanExcess").decimalValue());
         assertNull(row(report, s.m2(), s.worker()), "the lower rater is not flagged");
@@ -118,19 +133,38 @@ class CollusionReportIntegrationTest extends AbstractIntegrationTest {
 
         assertNull(row(report(), s.m1(), s.worker()));
 
-        coRate(s, 1);
+        coRate(s, 1, 3);
         assertNotNull(row(report(), s.m1(), s.worker()));
     }
 
+    // The excess-3 pair is created second, so its mentor has the higher id: without
+    // the sort by excess, the mentor-id order would list it after the excess-2 pair.
     @Test
     void theRowsAreSortedByExcessDescending() throws Exception {
-        scenario(5);
+        Scenario two = scenario(5, 3);
+        Scenario three = scenario(5, 2);
+        assertTrue(three.m1().mentorProfileId() > two.m1().mentorProfileId());
 
+        JsonNode report = report();
+
+        assertEquals(new BigDecimal("3.0000"), row(report, three.m1(), three.worker()).get("meanExcess").decimalValue());
+        assertTrue(index(report, three) < index(report, two), "excess 3 before excess 2");
         List<BigDecimal> excesses = new ArrayList<>();
-        report().forEach(row -> excesses.add(row.get("meanExcess").decimalValue()));
+        report.forEach(row -> excesses.add(row.get("meanExcess").decimalValue()));
         for (int i = 1; i < excesses.size(); i++) {
             assertTrue(excesses.get(i - 1).compareTo(excesses.get(i)) >= 0, excesses.toString());
         }
+    }
+
+    private static int index(JsonNode report, Scenario s) {
+        for (int i = 0; i < report.size(); i++) {
+            JsonNode row = report.get(i);
+            if (row.get("mentorProfileId").asLong() == s.m1().mentorProfileId()
+                    && row.get("workerProfileId").asLong() == s.worker().workerProfileId()) {
+                return i;
+            }
+        }
+        throw new AssertionError("no row for mentor " + s.m1().mentorProfileId());
     }
 
     // A bias model of m1 alone (leniency 2, n 5, shrunk 2 * 5/10 = 1) would correct
