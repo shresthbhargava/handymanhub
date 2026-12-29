@@ -23,7 +23,7 @@ const FIGURES = [
   "consentWithdrawals",
   "openAssignments",
   "overdueAssignments",
-  "singleRaterItems",
+  "needsSecondRater",
   "staleDrafts",
 ] as const;
 

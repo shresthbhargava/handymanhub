@@ -178,7 +178,7 @@ export type AssessmentBacklogDto = {
 
 /**
  * GET /api/v1/admin/ops-report. The window is [from, to). openAssignments,
- * overdueAssignments, singleRaterItems and staleDrafts are as of to; the
+ * overdueAssignments, needsSecondRater and staleDrafts are as of to; the
  * other counts cover the window.
  */
 export type OpsReportDto = {
@@ -189,7 +189,8 @@ export type OpsReportDto = {
   assessmentsRecorded: number;
   openAssignments: number;
   overdueAssignments: number;
-  singleRaterItems: number;
+  /** Still submitted, wanted a second rater (supervised or audit-sampled), but no other mentor was eligible. */
+  needsSecondRater: number;
   staleDrafts: number;
   practicalTestsRecorded: number;
   consentWithdrawals: number;

@@ -15,7 +15,7 @@ const report = (days: number, overrides: Partial<OpsReportDto> = {}): OpsReportD
   assessmentsRecorded: 37,
   openAssignments: 12,
   overdueAssignments: 3,
-  singleRaterItems: 5,
+  needsSecondRater: 5,
   staleDrafts: 2,
   practicalTestsRecorded: 6,
   consentWithdrawals: 1,
@@ -72,6 +72,7 @@ describe("ops report page", () => {
     const figures = await screen.findByRole("list", { name: hi.admin.reportFigures });
     expect(within(figures).getByText(hi.admin.figures.evidenceSubmitted).parentElement?.textContent).toContain("41");
     expect(within(figures).getByText(hi.admin.figures.overdueAssignments).parentElement?.textContent).toContain("3");
+    expect(within(figures).getByText(hi.admin.figures.needsSecondRater).parentElement?.textContent).toContain("5");
     expect(screen.getByText(hi.admin.biasModelNone)).toBeDefined();
     expect(services.api.request).toHaveBeenCalledWith("GET", "/api/v1/admin/ops-report?days=7", undefined, {
       asUser: 3,
@@ -79,6 +80,47 @@ describe("ops report page", () => {
     });
     expect(screen.getByRole("button", { name: hi.admin.reportDays.replace("{days}", "7") }).getAttribute("aria-pressed"))
       .toBe("true");
+  });
+
+  it("countsOfAssessmentsArePlural", async () => {
+    report7.mockReturnValue(
+      report(7, {
+        turnaround: {
+          medianHours: 2,
+          assessments: 5,
+          perMentor: [{ mentorProfileId: 1, mentorName: "Ravi", assessments: 1, medianHours: 2 }],
+        },
+      }),
+    );
+    render(<ReportPage />, { wrapper: I18nProvider });
+
+    expect(await screen.findByText("माध्यिका 2.0 घंटे, 5 आकलनों पर")).toBeDefined();
+    expect(screen.getByText("Ravi: माध्यिका 2.0 घंटे, 1 आकलन पर")).toBeDefined();
+  });
+
+  it("aReportThatFailsToLoadCanBeRetried", async () => {
+    report7.mockImplementationOnce(() => {
+      throw new TypeError("Failed to fetch");
+    });
+    report7.mockReturnValue(report(7));
+    render(<ReportPage />, { wrapper: I18nProvider });
+
+    expect((await screen.findByRole("alert")).textContent).toContain(hi.admin.loadFailed);
+    fireEvent.click(screen.getByRole("button", { name: (name) => name.includes(hi.admin.retry) }));
+
+    expect(await screen.findByRole("list", { name: hi.admin.reportFigures })).toBeDefined();
+    expect(services.api.request).toHaveBeenCalledTimes(2);
+  });
+
+  it("aFailedCsvDownloadSaysWhy", async () => {
+    report7.mockReturnValue(report(7));
+    services.api.download.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    render(<ReportPage />, { wrapper: I18nProvider });
+    await screen.findByRole("list", { name: hi.admin.reportFigures });
+
+    fireEvent.click(screen.getByRole("button", { name: (name) => name.includes(hi.admin.downloadReport) }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain(hi.admin.problems.network);
   });
 
   it("aMedianOfNoneIsSaidNotShownAsZero", async () => {
