@@ -82,6 +82,14 @@ describe("ops report page", () => {
       .toBe("true");
   });
 
+  it("namesTheCurrentBiasModelRun", async () => {
+    report7.mockReturnValue(report(7, { biasModel: "dev-shrink-1 run 12" }));
+    render(<ReportPage />, { wrapper: I18nProvider });
+
+    expect(await screen.findByText(hi.admin.biasModel.replace("{model}", "dev-shrink-1 run 12"))).toBeDefined();
+    expect(screen.queryByText(hi.admin.biasModelNone)).toBeNull();
+  });
+
   it("countsOfAssessmentsArePlural", async () => {
     report7.mockReturnValue(
       report(7, {

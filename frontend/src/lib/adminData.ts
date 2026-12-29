@@ -85,5 +85,16 @@ export const hoursText = (hours: number | null): string | null => (hours === nul
 
 export const decimals = (value: number, digits: number) => value.toFixed(digits);
 
+/**
+ * A term's bias-corrected rating, with the raw one in brackets when the two
+ * differ as shown. Only an admin's explanation carries rawRating.
+ */
+export function correctedRating(rating: number, rawRating: number | undefined): string {
+  const shown = decimals(rating, 3);
+  if (rawRating === undefined) return shown;
+  const raw = decimals(rawRating, 3);
+  return raw === shown ? shown : `${shown} (${raw})`;
+}
+
 /** Whole days old; never below 0, whatever the clocks did. */
 export const ageInDays = (days: number) => String(Math.max(0, Math.floor(days)));

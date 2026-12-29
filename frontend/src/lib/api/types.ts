@@ -102,6 +102,11 @@ export type AssessmentRequestDto = {
 
 export type SkillCardDto = {
   formulaVersion: string;
+  /**
+   * The mentor bias model the ratings were corrected with: version "none" and
+   * runId null before the first run. Missing from a card saved before the server had one.
+   */
+  biasModel?: { version: string; runId: number | null };
   experimental: boolean;
   trades: {
     tradeCode: string;
@@ -125,7 +130,10 @@ export type SkillCardDto = {
         recency: number;
         confidence: number;
         weight: number;
+        /** Bias-corrected. */
         rating: number;
+        /** Before bias correction; an admin's explanation only. */
+        rawRating?: number;
       }[];
     }[];
   }[];
