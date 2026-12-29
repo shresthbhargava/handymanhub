@@ -53,3 +53,4 @@ frontend/playwright-report/
 # Server-only secrets and local backups of the VM deployment
 deploy/vm/.env
 deploy/vm/backups/
+deploy/vm/rclone/

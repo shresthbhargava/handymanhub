@@ -120,7 +120,7 @@ A deploy that sends the evidence calls to the wrong place must be caught here: t
 
 ## Backend deployment checklist
 
-The recommended host is a free Oracle Cloud VM: [deploy-oracle.md](deploy-oracle.md) walks through it, and [`deploy/vm/`](../deploy/vm/) has the Compose stack and scripts. Everything below applies there too; `deploy/vm/.env.example` lists the same variables.
+Two hosting guides use the Compose stack and scripts in [`deploy/vm/`](../deploy/vm/): a cloud VM ([deploy-oracle.md](deploy-oracle.md), Oracle Always Free or any VPS) and a home computer with Tailscale Funnel and local photo storage ([deploy-home.md](deploy-home.md), no card needed). Everything below applies there too; `deploy/vm/.env.example` lists the same variables.
 
 - `APP_CORS_ALLOWED_ORIGINS=https://<vercel-production-url>` (comma-separated if a Preview URL is used too). See [Access and browser settings](#access-and-browser-settings).
 - **Remove any `JWT_EXPIRATION` left on the host.** It overrides the 15-minute access token the app is built for.

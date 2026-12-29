@@ -28,6 +28,21 @@ mysql_root() {
 health_of() { docker compose ps "$1" --format '{{.Health}}' 2>/dev/null; }
 is_healthy() { [ "$(health_of "$1")" = "healthy" ]; }
 
+# Runs rclone in a container, with the rclone config made by `rclone config`
+# (deploy/vm/rclone/rclone.conf) and a read-only "garage:" remote for the photo
+# bucket. Keys go by name, so they stay out of the process list.
+rclone_run() {
+  mkdir -p "$VM_DIR/rclone" "$VM_DIR/backups"
+  export RCLONE_CONFIG_GARAGE_ACCESS_KEY_ID="${GARAGE_KEY_ID:-}" \
+         RCLONE_CONFIG_GARAGE_SECRET_ACCESS_KEY="${GARAGE_SECRET_KEY:-}"
+  docker run --rm --network "${COMPOSE_PROJECT_NAME:-hunarsetu}_default" \
+    -v "$VM_DIR/rclone:/config/rclone" -v "$VM_DIR/backups:/backups" \
+    -e RCLONE_CONFIG_GARAGE_TYPE=s3 -e RCLONE_CONFIG_GARAGE_PROVIDER=Other \
+    -e RCLONE_CONFIG_GARAGE_ENDPOINT=http://garage:3900 -e RCLONE_CONFIG_GARAGE_REGION=garage \
+    -e RCLONE_CONFIG_GARAGE_ACCESS_KEY_ID -e RCLONE_CONFIG_GARAGE_SECRET_ACCESS_KEY \
+    rclone/rclone:1 "$@"
+}
+
 log() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 
 # Waits until a command succeeds, or gives up after $1 seconds.

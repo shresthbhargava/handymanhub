@@ -3,8 +3,10 @@
 #
 #   ./scripts/restore.sh <backup> <target-database> [--into-live]
 #
-# <backup> is a local file (backups/hunarsetu-....sql.gz.enc) or an R2 key
-# (db/hunarsetu-....sql.gz.enc), which is downloaded first.
+# <backup> is a local file (backups/hunarsetu-....sql.gz.enc), or a name under
+# db/ off-site (db/hunarsetu-....sql.gz.enc): from the rclone remote when
+# BACKUP_RCLONE_REMOTE is set (home), otherwise from the R2 backup bucket (VM).
+# Photos (home set-up) are restored separately; see docs/deploy-home.md.
 #
 # Restore drill (before onboarding, and every few weeks): restore into a
 # scratch database such as `restore_drill`, compare row counts, drop it.
@@ -42,6 +44,9 @@ trap 'rm -rf "$work"' EXIT
 
 if [ -f "$backup" ]; then
   cp "$backup" "$work/backup.enc"
+elif [ -n "${BACKUP_RCLONE_REMOTE:-}" ]; then
+  log "downloading $backup from ${BACKUP_RCLONE_REMOTE}"
+  rclone_run copyto "${BACKUP_RCLONE_REMOTE}${backup}" "/backups/$(basename "$work")/backup.enc" -q
 else
   log "downloading $backup from ${BACKUP_S3_BUCKET}"
   export AWS_ACCESS_KEY_ID="$BACKUP_S3_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$BACKUP_S3_SECRET_ACCESS_KEY"

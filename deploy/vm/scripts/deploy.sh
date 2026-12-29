@@ -11,6 +11,11 @@
 # hunarsetu-backend:latest image already on this machine, e.g. after editing .env).
 . "$(dirname "$0")/lib.sh"
 
+if ! compose config --services | grep -qx tailscale && [ -z "${ACME_EMAIL:-}" ]; then
+  echo "Set ACME_EMAIL in .env: Caddy needs it to get the HTTPS certificate." >&2
+  exit 1
+fi
+
 pull=1; build=1
 for arg in "$@"; do
   case "$arg" in
@@ -41,6 +46,15 @@ log "starting MySQL"
 compose up -d mysql
 wait_for 180 is_healthy mysql \
   || { echo "MySQL is not healthy ($(health_of mysql)); see: docker compose logs mysql" >&2; exit 1; }
+
+# Home set-up only: local photo storage (Garage) must be ready before the backend.
+if compose config --services | grep -qx garage; then
+  log "starting photo storage (Garage)"
+  compose up -d garage
+  wait_for 120 is_healthy garage \
+    || { echo "Garage is not healthy ($(health_of garage)); see: docker compose logs garage" >&2; exit 1; }
+  "$VM_DIR/scripts/garage-init.sh"
+fi
 
 # The migrations this image carries, counted inside the image, not in the
 # checkout, which can differ after a pull with --no-build.
@@ -92,7 +106,7 @@ if ! wait_for 60 is_healthy backend; then
     || { echo "The backend is not healthy ($(health_of backend)). Last log lines:" >&2; show_backend_logs; exit 1; }
 fi
 
-log "starting Caddy (HTTPS for ${API_DOMAIN})"
-compose up -d --no-build caddy
+log "starting the front door (Caddy$(compose config --services | grep -qx tailscale && echo ' and Tailscale Funnel'))"
+compose up -d --no-build
 
 log "done. Check from anywhere:  curl https://${API_DOMAIN}/actuator/health"

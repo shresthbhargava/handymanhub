@@ -1,0 +1,75 @@
+# Home-computer layer on top of docker-compose.yml. Enable it in .env with
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.home.yml
+# Guide: docs/deploy-home.md.
+#
+# What changes:
+# - Photos are stored on this computer in Garage (S3-compatible), not in R2.
+# - Tailscale Funnel gives the stack a public HTTPS address
+#   (https://<TS_HOSTNAME>.<tailnet>.ts.net) without opening any port on the
+#   home router; Caddy listens only inside Docker.
+
+x-logging: &logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  garage:
+    image: dxflrs/garage:v2.6.0
+    restart: unless-stopped
+    logging: *logging
+    mem_limit: 512m
+    environment:
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?set in .env (openssl rand -hex 32)}
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?set in .env (openssl rand -hex 32)}
+    volumes:
+      - ./garage/garage.toml:/etc/garage.toml:ro
+      - garage_meta:/var/lib/garage/meta
+      - garage_data:/var/lib/garage/data
+    healthcheck:
+      test: ["CMD", "/garage", "status"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 20s
+
+  backend:
+    depends_on:
+      garage:
+        condition: service_healthy
+
+  caddy:
+    # No public ports: Tailscale is the only way in.
+    ports: !reset []
+    environment:
+      MEDIA_S3_BUCKET: ${MEDIA_S3_BUCKET:-hunarsetu-evidence}
+    volumes:
+      - ./Caddyfile.home:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - backend
+      - garage
+
+  tailscale:
+    image: tailscale/tailscale:stable
+    restart: unless-stopped
+    logging: *logging
+    hostname: ${TS_HOSTNAME:-hunarsetu}
+    environment:
+      # A one-time auth key from the Tailscale admin console. After the first
+      # start the node's identity is kept in the tailscale_state volume.
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_HOSTNAME: ${TS_HOSTNAME:-hunarsetu}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_USERSPACE: "true"
+    volumes:
+      - tailscale_state:/var/lib/tailscale
+      - ./tailscale/serve.json:/config/serve.json:ro
+    depends_on:
+      - caddy
+
+volumes:
+  garage_meta:
+  garage_data:
+  tailscale_state:

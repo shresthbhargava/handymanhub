@@ -21,7 +21,9 @@ import java.net.URISyntaxException;
 import java.time.Duration;
 
 // Any S3-compatible store; written for Cloudflare R2, which needs an endpoint
-// override and path-style URLs, and takes the region "auto".
+// override and path-style URLs, and takes the region "auto". With a self-hosted
+// store (MinIO) the backend reaches it on a private address while phones reach
+// it on a public one, so presigned URLs can use a separate public endpoint.
 public class S3MediaStore implements MediaStore, AutoCloseable {
 
     private final String bucket;
@@ -30,11 +32,22 @@ public class S3MediaStore implements MediaStore, AutoCloseable {
 
     public S3MediaStore(String endpoint, String region, String bucket,
                         String accessKeyId, String secretAccessKey) {
+        this(endpoint, null, region, bucket, accessKeyId, secretAccessKey);
+    }
+
+    /**
+     * @param publicEndpoint where phones reach the store; presigned URLs point
+     *                       there. Blank means the same as {@code endpoint}.
+     */
+    public S3MediaStore(String endpoint, String publicEndpoint, String region, String bucket,
+                        String accessKeyId, String secretAccessKey) {
         if (bucket == null || bucket.isBlank() || endpoint == null || endpoint.isBlank()) {
             throw new IllegalStateException("MEDIA_S3_BUCKET and MEDIA_S3_ENDPOINT must be set");
         }
         this.bucket = bucket;
         URI endpointUri = URI.create(endpoint.trim());
+        URI presignUri = publicEndpoint == null || publicEndpoint.isBlank()
+                ? endpointUri : URI.create(publicEndpoint.trim());
         StaticCredentialsProvider credentials = StaticCredentialsProvider.create(
                 AwsBasicCredentials.create(accessKeyId, secretAccessKey));
         this.client = S3Client.builder()
@@ -48,7 +61,7 @@ public class S3MediaStore implements MediaStore, AutoCloseable {
                 .responseChecksumValidation(ResponseChecksumValidation.WHEN_REQUIRED)
                 .build();
         this.presigner = S3Presigner.builder()
-                .endpointOverride(endpointUri)
+                .endpointOverride(presignUri)
                 .region(Region.of(region))
                 .credentialsProvider(credentials)
                 .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(true).build())

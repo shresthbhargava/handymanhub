@@ -1,0 +1,21 @@
+# Garage: S3-compatible photo storage on the home computer (one node, no
+# replication). Secrets come from the environment (GARAGE_RPC_SECRET,
+# GARAGE_ADMIN_TOKEN in .env), not from this file.
+metadata_dir = "/var/lib/garage/meta"
+data_dir = "/var/lib/garage/data"
+db_engine = "sqlite"
+
+replication_factor = 1
+
+# IPv4 on purpose: many Docker networks (Docker Desktop by default) have no IPv6.
+rpc_bind_addr = "0.0.0.0:3901"
+rpc_public_addr = "127.0.0.1:3901"
+
+[s3_api]
+s3_region = "garage"
+api_bind_addr = "0.0.0.0:3900"
+# Path-style URLs only (https://host/bucket/key), which is what the backend signs.
+root_domain = ".s3.garage.invalid"
+
+[admin]
+api_bind_addr = "0.0.0.0:3903"
