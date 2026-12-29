@@ -124,6 +124,8 @@ For the first start, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` (a long generated pa
 ./scripts/deploy.sh
 ```
 
+The backend runs with `SPRING_PROFILES_ACTIVE=vm,pilot` (set in `docker-compose.yml`): `vm` for this host, `pilot` because real participants are onboarded here, which closes the marketplace and self-registration and keeps the demo data out. Never remove `pilot`, and don't override the variable in `.env`. Only a deployment with the `pilot` profile may hold real participants ([runbook](runbook.md#real-participants-only-on-a-pilot-deployment)).
+
 The first run builds the backend image, which takes several minutes. It then:
 
 1. starts MySQL;
@@ -149,6 +151,22 @@ It must answer `{"status":"UP"}`. Then delete the `ADMIN_EMAIL` and `ADMIN_PASSW
 ## 10. Check it works before anyone relies on it
 
 1. **Smoke test:** do the [post-deploy smoke test](runbook.md#frontend-on-vercel). Log in as a test worker on a real phone, capture one photo, and see it reach `SUBMITTED` and the mentor's queue.
+
+   **Pilot switches, after this and every later deploy:** the [pilot switches check](runbook.md#pilot-switches-check-after-every-deploy). In short, every line must give the answer shown, or stop and fix it before anyone is onboarded:
+   ```bash
+   docker compose logs backend | grep 'Pilot switches' | tail -1   # marketplace public=false, registration enabled=false, demo seed=false (profiles: vm,pilot)
+   API=https://<API_DOMAIN>
+   curl -s -o /dev/null -w '%{http_code}\n' "$API/api/v1/workers"                                    # 401
+   curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" "$API/api/v1/workers"  # 403, with a test worker's or mentor's token
+   curl -s -w '\n%{http_code}\n' -X POST -H 'Content-Type: application/json' \
+     -d '{"name":"Switch Check","email":"switch-check@example.invalid","password":"not-a-real-password"}' \
+     "$API/api/v1/auth/register"                                                                  # 403 "Registration is closed"
+   docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -N "$MYSQL_DATABASE"' <<'SQL'
+   SELECT COUNT(*) FROM customers WHERE phone IN ('9811223344', '9822334455', '9833445566', '9844556677', '9855667788', '9876501234');
+   SQL
+   ```
+
+   The last prints `0`. The runbook shows how to get `$TOKEN` and what to do if an answer is wrong.
 2. **Client IPs:** do [the two-network rate-limit check](runbook.md#backend-deployment-checklist). With Caddy on the same VM it should pass as is, because Caddy forwards from the Docker network, which the backend trusts.
 3. **A backup:** run `./scripts/backup.sh` by hand and check that the file appears in the `hunarsetu-backups` bucket.
 4. **A restore drill:** `./scripts/restore.sh db/<that file name> restore_drill`. It downloads, decrypts and checks the backup is complete, restores it into a scratch database, then prints row counts to compare with the live ones. Drop the scratch database afterwards with the command it prints. Write down the date and how long it took.
@@ -163,6 +181,7 @@ It must answer `{"status":"UP"}`. Then delete the `ADMIN_EMAIL` and `ADMIN_PASSW
 | Task | Command (in `~/handymanhub/deploy/vm`) |
 |---|---|
 | Deploy the latest `main` | `./scripts/deploy.sh` |
+| After every deploy | the [pilot switches check](runbook.md#pilot-switches-check-after-every-deploy) |
 | See what's running | `docker compose ps` |
 | Backend logs | `docker compose logs -f --tail=200 backend` |
 | Last backups | `tail backups/backup.log` |
