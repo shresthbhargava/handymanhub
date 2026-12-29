@@ -9,7 +9,7 @@ import { useOnline } from "@/components/admin/useOnline";
 import { ExperimentalLabel } from "@/components/ExperimentalLabel";
 import { Loading } from "@/components/Loading";
 import { useLocale } from "@/i18n/I18nProvider";
-import { ageInDays, decimals } from "@/lib/adminData";
+import { ageInDays, correctedRating, decimals } from "@/lib/adminData";
 import type { PilotWorker, SkillCardDto } from "@/lib/api/types";
 
 const BACK = { href: "/admin/workers/", label: "backToWorkers" } as const;
@@ -59,7 +59,18 @@ function Card({ userId, workerId }: { userId: number; workerId: string }) {
   else if (!card.data) body = <p role="status">{tCommon("loading")}</p>;
   else if (card.data.trades.length === 0) body = <p>{t("noScores")}</p>;
   else {
-    body = card.data.trades.map((trade) => (
+    const model = card.data.biasModel;
+    // Before the first run nothing is corrected, so there are no brackets to explain.
+    const modelLine =
+      !model || model.runId === null ? (
+        <p>{t("biasModelNone")}</p>
+      ) : (
+        <>
+          <p>{t("biasModelRun", { version: model.version, runId: String(model.runId) })}</p>
+          <p>{t("rawInBrackets")}</p>
+        </>
+      );
+    const trades = card.data.trades.map((trade) => (
       <section key={trade.tradeCode} aria-label={name(trade)}>
         <h2>{name(trade)}</h2>
         <div className="table-scroll">
@@ -104,7 +115,7 @@ function Card({ userId, workerId }: { userId: number; workerId: string }) {
                         <td>{decimals(term.recency, 3)}</td>
                         <td>{decimals(term.confidence, 3)}</td>
                         <td>{decimals(term.weight, 3)}</td>
-                        <td>{decimals(term.rating, 3)}</td>
+                        <td>{correctedRating(term.rating, term.rawRating)}</td>
                       </tr>
                     ))}
                   </Fragment>
@@ -115,6 +126,12 @@ function Card({ userId, workerId }: { userId: number; workerId: string }) {
         </div>
       </section>
     ));
+    body = (
+      <>
+        {modelLine}
+        {trades}
+      </>
+    );
   }
 
   return (

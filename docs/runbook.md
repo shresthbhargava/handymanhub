@@ -2,11 +2,20 @@
 
 For the person operating the pilot: the backend, the app in `frontend/` (served by Vercel) and the photo bucket. Backend settings are environment variables; a change takes effect on restart. Admin calls need an admin access token (`POST /api/v1/auth/login`). Generate every secret with `openssl rand -hex 32`, and keep a copy in a password manager, away from the database backups.
 
+## Real participants: only on a `pilot` deployment
+
+**Only a deployment with the `pilot` profile may hold real participants.** Every default is open: without `pilot` the marketplace reads are public, anyone can register as a customer, the demo customers and workers are seeded, and `db/pilot`'s clean-up of the demo rows never runs. The host profile (`vm`, `railway`) carries host settings only, so it does not protect anyone by itself.
+
+- `deploy/vm/` (Oracle VM, any VPS, the home computer) runs `SPRING_PROFILES_ACTIVE=vm,pilot`, set in `deploy/vm/docker-compose.yml`. Do not override it in `.env`.
+- On any other host, set the host profile **and** `pilot`, e.g. `SPRING_PROFILES_ACTIVE=railway,pilot`.
+- `prod` (the public demo, an in-memory database) must never hold real participants.
+- After every deploy, including every `./scripts/deploy.sh` run, do the [pilot switches check](#pilot-switches-check-after-every-deploy).
+
 ## Before the dry run
 
 - Create the photo bucket, apply the database grant and pass the restore drill (below).
 - Onboard **at least two mentors per trade**, then the workers. A mentor never assesses their own capture, so with one mentor some items get no assessor.
-- Onboard a worker in two calls: `POST /api/v1/workers` (the listing), then `POST /api/v1/admin/workers` (login, consent, supervisor). Write down the `userId` and `workerProfileId` in the reply. The listing's name is publicly readable; its phone number is returned only to an admin. Create pilot listings **without a pincode**, which would be public.
+- Onboard a worker in two calls: `POST /api/v1/workers` (the listing), then `POST /api/v1/admin/workers` (login, consent, supervisor). Write down the `userId` and `workerProfileId` in the reply. On a `pilot` server the marketplace is closed, so only an admin can read any listing. The listing's name (and pincode, if it has one) is publicly readable only on a server whose marketplace is public, and there only while the listing is still pending its link (between the two calls, or after an onboarding that failed halfway); a linked listing is shown to admins only. Still create pilot listings **without a pincode**, in case a listing is left pending on such a server.
 - Logins are limited to 5 requests per 15 minutes per IP address. Phones behind one Wi-Fi or hotspot share that limit; raise `RATE_LIMIT_MAX_REQUESTS` for a group session (see [Backend deployment checklist](#backend-deployment-checklist)).
 
 ## Photo storage (Cloudflare R2)
@@ -15,7 +24,7 @@ For the person operating the pilot: the backend, the app in `frontend/` (served 
 2. Add a CORS policy so the app can upload and show photos. `AllowedOrigins` is the Vercel production URL (add any other app origin you use, such as a Preview URL), exact, with no trailing slash:
    `[{"AllowedOrigins":["https://<vercel-production-url>"],"AllowedMethods":["PUT","GET"],"AllowedHeaders":["content-type"],"MaxAgeSeconds":3600}]`
 3. Create an R2 API token with *Object Read & Write* on this bucket only.
-4. Set `MEDIA_S3_ENDPOINT` (`https://<account-id>.r2.cloudflarestorage.com`), `MEDIA_S3_BUCKET`, `MEDIA_S3_ACCESS_KEY_ID`, `MEDIA_S3_SECRET_ACCESS_KEY`, and run the `vm` profile ([Oracle VM set-up](deploy-oracle.md)) or the `railway` profile (or set `MEDIA_STORE=s3`).
+4. Set `MEDIA_S3_ENDPOINT` (`https://<account-id>.r2.cloudflarestorage.com`), `MEDIA_S3_BUCKET`, `MEDIA_S3_ACCESS_KEY_ID`, `MEDIA_S3_SECRET_ACCESS_KEY`, and run the `vm,pilot` profiles ([Oracle VM set-up](deploy-oracle.md)) or `railway,pilot` on Railway (the host profiles set `MEDIA_STORE=s3`; elsewhere set it yourself, and always add `pilot`).
 5. Set the app's `NEXT_PUBLIC_MEDIA_ORIGIN` to the origin of `MEDIA_S3_ENDPOINT` (see [Frontend on Vercel](#frontend-on-vercel)). The backend signs **path-style** URLs (`https://<account-id>.r2.cloudflarestorage.com/<bucket>/evidence/...`), not bucket-subdomain ones, so the origin has no bucket name in it.
 
 **Leftover uploads.** An upload URL lives 5 minutes and can be used again after the photo was submitted, recreating the original `evidence/{e}/{m}` (which may still carry GPS data). **Do not add a lifecycle expiry rule on `evidence/`**: rules match by prefix, and the verified photos (`evidence/{e}/{m}/verified`) share it, so they would be deleted too. Instead, weekly, list the originals that sit beside a verified copy:
@@ -34,7 +43,7 @@ Delete each key printed with `aws s3api delete-object` (same endpoint and bucket
 The audit log must be append-only for the application: `SELECT` and `INSERT` on `audit_events`, never `UPDATE` or `DELETE`. MySQL cannot subtract one table from a database-wide grant (and the database root user cannot be restricted), so use two users:
 
 - A **migration user** with all privileges on `<db>`, set as `SPRING_FLYWAY_USER` / `SPRING_FLYWAY_PASSWORD`.
-- An **application user** with table grants only (on Railway: `MYSQLUSER` / `MYSQLPASSWORD`).
+- An **application user** with table grants only (on Railway, deployed with `railway,pilot`: `MYSQLUSER` / `MYSQLPASSWORD`).
 
 On the Oracle VM set-up this is automatic: `deploy/vm/` creates both users, and `scripts/deploy.sh` runs `scripts/grant-app-user.sh` after every migration, new tables included. The manual steps below are for other hosts.
 
@@ -101,6 +110,8 @@ The build refuses to run without `NEXT_PUBLIC_MEDIA_ORIGIN` when it is a product
 **Smoke test after every production deploy:**
 
 1. Log in on a phone as a test worker (not a pilot participant).
+
+   **Keep the test worker out of the research data.** Its captures are real evidence on the pilot server, so it would appear in `competency.csv` and `ratings.csv`, and its photos take a real mentor's time. Before the first real participant is enrolled, withdraw the test worker's consent ([Consent withdrawal](#consent-withdrawal)); for smoke tests after that, use a test worker in a trade with no participants, or skip the capture steps and keep the [pilot switches check](#pilot-switches-check-after-every-deploy).
 2. Capture one task with one photo. "Sending" (भेजने की स्थिति) must reach "Nothing is waiting to be sent" (भेजने के लिए कुछ बाकी नहीं है।).
 3. On the server the item is `SUBMITTED` (`SELECT id, status FROM evidence WHERE worker_profile_id = <id> ORDER BY server_received_at DESC LIMIT 1;`), and the supervising mentor's queue shows it with its photo.
 4. `/sw.js` answers 200 with `Cache-Control: no-cache`, and every saved file answers 200. This prints any that do not:
@@ -133,7 +144,7 @@ Two hosting guides use the Compose stack and scripts in [`deploy/vm/`](../deploy
   - Login, PIN login and register share one limit, default 5: `RATE_LIMIT_MAX_REQUESTS` (property `rate-limit.max-requests`). For a pilot site where everyone logs in over one connection, raise it for the session, e.g. `RATE_LIMIT_MAX_REQUESTS=30`, and set it back afterwards. PIN login also locks an account after 5 wrong PINs, whatever this limit is.
   - Token renewal (`POST /api/v1/auth/refresh`) has its own limit, default 60: `RATE_LIMIT_REFRESH_MAX_REQUESTS` (property `rate-limit.refresh-max-requests`). The access token is kept only in memory, so a phone renews each time the app is opened or a page is reloaded, and again about every 15 minutes while in use. 60 is therefore 60 renewals per 15 minutes from one IP, not 60 phones: a group of 10 phones on one hotspot that each open the app a few times in 15 minutes can reach it. Raise it for such a session, e.g. `RATE_LIMIT_REFRESH_MAX_REQUESTS=300`. Renewals never use up the login limit.
   - Both variable names were checked against a running jar: with `RATE_LIMIT_MAX_REQUESTS=2` the third PIN login answered 429, and with `RATE_LIMIT_REFRESH_MAX_REQUESTS=3` the fourth renewal did.
-- **After every backend deploy, check that clients are told apart.** The limits are per client IP, which the backend reads through its host's proxy (`server.forward-headers-strategy: native` in the `railway` and `prod` profiles: Tomcat's `RemoteIpValve` takes the client address from `X-Forwarded-For`, but only across proxy hops it trusts). If the host's edge proxy is not trusted, every request seems to come from the proxy, and the whole pilot shares one login bucket of 5. From a laptop on one network (say Wi-Fi), then from another (say tethered to a phone's mobile data):
+- **After every backend deploy, check that clients are told apart.** The limits are per client IP, which the backend reads through its host's proxy (`server.forward-headers-strategy: native` in the `vm` and `railway` host profiles, each deployed with `,pilot`, and in the `prod` demo profile: Tomcat's `RemoteIpValve` takes the client address from `X-Forwarded-For`, but only across proxy hops it trusts). If the host's edge proxy is not trusted, every request seems to come from the proxy, and the whole pilot shares one login bucket of 5. From a laptop on one network (say Wi-Fi), then from another (say tethered to a phone's mobile data):
 
   ```bash
   curl -s -o /dev/null -D - -X POST -H 'Content-Type: application/json' \
@@ -142,6 +153,55 @@ Two hosting guides use the Compose stack and scripts in [`deploy/vm/`](../deploy
   ```
 
   Run it twice on the first network (`4`, then `3`), then once on the second. The second network must start again at `4`. If it carries on at `2`, both networks look like one client: find the address the backend sees (when it answers 429 it logs `Rate limit exceeded for IP=<address>`), and set `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES` (property `server.tomcat.remoteip.internal-proxies`, a regular expression) to the default private ranges plus that proxy's address range, then redeploy and check again. The default (Spring Boot 3.3.6) trusts `10.x`, `192.168.x`, `169.254.x`, `127.x`, `100.64–127.x`, `172.16–31.x` and the IPv6 loopback. **Never set it to match everything (`.*`)**: the valve would then trust every hop, and a client could choose its own IP by sending `X-Forwarded-For`, escaping the limit. The variable name was checked against a running jar (prod profile): with `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES` set to the `10.x` range only, requests from `127.0.0.1` with different `X-Forwarded-For` values shared one bucket, where by default they had one each. Each check uses one login attempt per run from that network; the phone number need not exist.
+
+### Pilot switches check (after every deploy)
+
+Do this after every backend deploy, every `./scripts/deploy.sh` run included (`--no-pull --no-build` too: it recreates the container from `.env`). If any step gives a different answer, the server is not protecting participants: stop onboarding and fix the profiles first (see [Real participants](#real-participants-only-on-a-pilot-deployment)).
+
+1. **The startup line.** The backend logs the three switches once at startup:
+
+   ```bash
+   cd ~/handymanhub/deploy/vm && docker compose logs backend | grep 'Pilot switches' | tail -1
+   ```
+
+   It must read `Pilot switches: marketplace public=false, registration enabled=false, demo seed=false (profiles: vm,pilot)`. (Elsewhere, search the host's log for `Pilot switches`.)
+
+2. **The marketplace is closed to anonymous callers** (401):
+
+   ```bash
+   API=https://<API_DOMAIN>
+   curl -s -o /dev/null -w '%{http_code}\n' "$API/api/v1/workers"
+   ```
+
+3. **...and to workers** (403). Log in as the **test worker** from the smoke test, or a test assessor (never a participant; this uses one of the 5 logins per 15 minutes from your IP). **Never create a test mentor in a pilot trade:** evidence goes to the least-loaded mentor of its trade, so a new test mentor would be given real participants' items first, and they would sit overdue. Steps 1 and 2 already show whether the marketplace is closed, so skip this step if you have no test worker:
+
+   ```bash
+   TOKEN=$(curl -s -X POST -H 'Content-Type: application/json' \
+     -d '{"phone":"<test worker phone>","pin":"<their PIN>"}' "$API/api/v1/auth/pin-login" |
+     python3 -c 'import json, sys; print(json.load(sys.stdin)["token"])')
+   curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" "$API/api/v1/workers"
+   ```
+
+4. **Self-registration is closed** (403 with `"message":"Registration is closed"`). The body must be valid, or the answer is a 400 that proves nothing. It also uses one login attempt:
+
+   ```bash
+   curl -s -w '\n%{http_code}\n' -X POST -H 'Content-Type: application/json' \
+     -d '{"name":"Switch Check","email":"switch-check@example.invalid","password":"not-a-real-password"}' \
+     "$API/api/v1/auth/register"
+   ```
+
+   A `201` means registration is **open** and has just made an account: delete it (`DELETE FROM refresh_tokens WHERE user_id = (SELECT id FROM users WHERE email = 'switch-check@example.invalid'); DELETE FROM users WHERE email = 'switch-check@example.invalid'; DELETE FROM customers WHERE email = 'switch-check@example.invalid';`) once the profiles are fixed.
+
+5. **No demo customers** (0). The five V7 seed customers, and the demo customer that the seed adds to an empty database (`9876501234`):
+
+   ```bash
+   cd ~/handymanhub/deploy/vm && docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -N "$MYSQL_DATABASE"' <<'SQL'
+   SELECT COUNT(*) FROM customers
+   WHERE phone IN ('9811223344', '9822334455', '9833445566', '9844556677', '9855667788', '9876501234');
+   SQL
+   ```
+
+   On another host, run the `SELECT` in its MySQL console. A non-zero count means `db/pilot` did not run (the `pilot` profile is missing) or the demo seed did. A real customer could, rarely, share one of these numbers: check the names before deleting anything.
 
 ## Rotating secrets
 
@@ -187,6 +247,52 @@ Check it daily: the admin home screen shows it (Assessment backlog, बाकी
 - **`unassigned`** (No mentor assigned): see [Unassigned evidence](#unassigned-evidence).
 - **`singleRater`**: items with one assessor. Normal for most items; if it happens to every item of a trade, that trade needs another mentor.
 
+## Weekly operations report
+
+Weekly, open **Weekly report** on the admin screens (`/admin/report/`), or `GET /api/v1/admin/ops-report?days=7`. Download the CSV (`/api/v1/admin/ops-report.csv?days=7`) and keep it with the pilot records. The window is the last 7, 14 or 30 days up to the moment you open it, not calendar weeks.
+
+- **Needs a second rater (no other mentor eligible)**: items that should have had two mentors (the supervisor was the primary rater, or the item was picked for an audit check) but had no other eligible mentor in that trade. A supervisor's judgement must never be the only one, so treat a rising number as a sign that the trade needs another mentor. Onboarding one fixes new items only: items already counted stay counted, because nothing adds a second rater later.
+- **Turnaround**: hours from a mentor being assigned to their first verdict. Items still open are not included, so read it next to **Overdue**: a good median with a growing overdue count means someone has stopped assessing.
+- **Drafts not submitted after 24 hours**: uploads a worker started but never submitted. A few are normal; many from one worker usually means their phone is stuck offline or the app is failing, so visit them. Failures that never reached the server are only visible on the phone.
+- **Assessment records** include revisions, so they can exceed the number of items assessed.
+- **Bias model**: the run in use and when it was computed (`biasModelComputedAt`, UTC in the API and CSV, local time on the page). The page warns when it is more than 25 hours older than the report: a nightly run was missed (see [Mentor bias correction](#mentor-bias-correction)). If it still says none the day after the first co-rated items exist, or the day after a deploy with such items, the nightly job is not running: check the backend log for `Bias model` and run the recompute by hand.
+
+## Mentor bias correction
+
+Some mentors rate more generously than others. Where two or more mentors rated the same item, the server works out how much higher or lower each mentor rates than the others on those items. It then adjusts that mentor's ratings by that amount before scoring. The adjustment is cautious: a mentor with only a few shared items is barely adjusted, while a mentor with many is adjusted almost fully. No corrected rating goes below 1 or above 5. The method is `dev-shrink-1` (spec §4.6).
+
+- **When it runs:** every night at 01:00 India time. Each run is stored as a new model and is used from then on. Every run is recorded in the audit log as `BIAS_MODEL_RECOMPUTED`.
+- **A missed night is not caught up.** If the server was off at 01:00, that night's run never happens, and scores keep using the last model until the next night. The weekly report shows when the current model was computed, and warns when it is more than 25 hours old. To run it now, call `POST /api/v1/admin/bias-model/recompute` with an admin's token. There is no button for it on the admin screens.
+- **An empty run is normal early in the pilot.** Until some items have two ratings, a run finds no mentor to adjust (`mentors: []`), and no rating is corrected. Before the first run, the model is shown as `none`, and nothing is corrected either.
+- **The current model:** `GET /api/v1/admin/bias-model`. It shows the run id, when it was computed, how many shared items it used, and each mentor's `leniency`, `coRatedItems` and `shrunk` (the amount subtracted from their ratings). The weekly report and the admin's competency page name the same run. On that page, a rating with a number in brackets shows the corrected value, followed by the item's rating before correction: the mean of its raters, on the same 0–1 scale (for example `0.857 (1.000)`). On an item with two raters, the bracket is not one mentor's rating. To name a mentor from a `mentorProfileId`, use the query under [Assessment backlog](#assessment-backlog).
+- **Reproducing a score:** every past run stays in the database. The explanation names the run it used (`biasModel.runId`), and that run's rows are in `SELECT * FROM mentor_leniency WHERE run_id = <runId>;` (with `bias_model_runs` for the run itself). A score also depends on the time it was computed, because older items count less, and on the assessments live at that moment (a later revision or a withdrawal changes it).
+- **A level can change overnight with no new work.** Each nightly run can change a mentor's `shrunk`, and every score is then worked out with the new model, so a worker's level can move although nobody captured or assessed anything. It shows most near a threshold, and most sharply at the safety cap. On a safety-critical task the task's score must be at least 0.5, or the whole trade shows **Supervised work only** (सिर्फ़ निगरानी में काम). Items rated exactly 3 give a score of exactly 0.5, which passes. If the next run gives that mentor a `shrunk` of 0.2, their 3 counts as 2.8, the score falls just below 0.5, and the trade drops to Supervised work only. The worker's work list still says "Approved — 3/5" (मंज़ूर — 3/5), because that is the mentor's rating as given.
+  - **To confirm it:** on the admin's competency page, each of that task's items shows its corrected rating with the uncorrected one in brackets (here `0.450 (0.500)`). Compare that mentor's row in `GET /api/v1/admin/bias-model` with earlier runs: `SELECT run_id, leniency, co_rated_items, shrunk FROM mentor_leniency WHERE mentor_profile_id = <mentorProfileId> ORDER BY run_id DESC LIMIT 2;` (a run with no row for the mentor did not adjust them).
+  - **What to tell a worker who asks why their level dropped:** "Your work and the mentor's verdict have not changed. Mentors don't all rate the same way, so every night the platform adjusts each mentor's ratings for how generously they rate compared with the other mentors. This adjustment changed for one of your mentors. A safety task has to reach the pass mark after the adjustment, and yours is now just under it. Another approved item on that task can bring it back over." Do not name the mentor or the size of the adjustment, and do not change any rating to undo it: that would defeat the correction for everyone.
+  - The consent text tells workers this can happen (draft wording, [Onboarding in the app](#onboarding-in-the-app)).
+
+**Known limitation (decided: accept and document).**
+
+- **What a worker can see.** A worker who calls the API directly can work out the size of a mentor's correction on items that only that mentor rated. They can see the mentor's original rating with their feedback, and they can see their own corrected score.
+- **Why it cannot be avoided.** Showing a corrected score next to the mentor's feedback always reveals this.
+- **What to tell mentors before onboarding.** The mentor information sheet should say: "the platform adjusts for how generously each mentor rates compared with the other mentors; a worker may be able to see the size of that adjustment."
+- **If a mentor objects.** Revisit this decision. Hiding the per-item ratings and weights from workers' own explanation would only partly close the gap.
+
+### Collusion report
+
+The admin home screen lists, behind **Ratings to look at (N)** (जाँचने लायक रेटिंग), each mentor–worker pair where that mentor's ratings for that worker were more than 1 point above the other mentors' ratings, on average, across 5 or more shared items. It is also `GET /api/v1/admin/collusion-report`, with the mentor's and the worker's names, the number of shared items and the mean excess, highest first (spec §4.6). The list is closed until tapped, so the names are not on screen while someone is being onboarded in person.
+
+- **What a flag means.** That mentor rated that worker noticeably higher than a second rater did on the same items. That can be a friendship or a favour; it can also be a mentor who saw the work in person, or a second rater who is strict. A flag is a prompt to look, not a finding. Do not tell the mentor or the worker they have been flagged as if something were proven.
+- **What it cannot catch.** The check compares ratings, and only approved items carry one. So a mentor who approves items that another mentor rejects is not caught here. For that, read the [Assessment backlog](#assessment-backlog) and the assessments themselves.
+- **What the report counts.** For each rater of an item, their latest rating only (a revision replaces the one before), APPROVED only, from an assignment that is not cancelled, and only on items with at least 2 such ratings.
+- **Report only.** Nothing changes automatically: no rating, score or assignment is touched. The report uses the ratings as the mentors gave them, not the bias-corrected ones, and only items still submitted, so a withdrawn worker drops out.
+- **What to do.**
+  1. **Check the items.** List every assessment of the worker's submitted items that the flagged mentor rated, every rater's and revisions included: `SELECT a.id, a.evidence_id, a.mentor_profile_id, a.decision, a.rating, a.comment, a.supersedes_id, a.created_at FROM assessments a JOIN evidence e ON e.id = a.evidence_id WHERE e.worker_profile_id = <workerProfileId> AND e.status = 'SUBMITTED' AND a.evidence_id IN (SELECT evidence_id FROM assessments WHERE mentor_profile_id = <mentorProfileId>) ORDER BY a.evidence_id, a.created_at;` (both ids are in the API's row). A row whose id another row's `supersedes_id` names is an older revision, which the report does not count. Compare the flagged mentor's ratings and comments with the other raters' on the same items.
+  2. **Talk to the mentor** about how they judged those items, as a normal calibration conversation.
+  3. **Add a second rater.** The app cannot add one to items already submitted. New items get one when another mentor of the trade is eligible: every item of a supervised worker, and about 1 in 5 of the rest. So make sure the trade has another mentor (onboard one if not). Note what you found and the date.
+- **Viewing is not audited** (decided). Opening the report, which names workers, records no audit event, the same as the other admin screens that read personal data; only CSV downloads are audited. Revisit this if more than one admin is added, and then audit all admin reads of personal data together, not this one alone.
+- **Expect nothing for weeks.** A pair needs 5 items rated by that mentor and at least one other, and only about 1 item in 5 gets a second rater (more for supervised workers). An empty list early in the pilot means there is not enough shared data yet, not that all is well.
+
 ## Unassigned evidence
 
 An item is unassigned when its trade had no eligible mentor at the moment it was submitted: no mentor of that trade, or only the mentor who captured it. The admin home screen lists these under **No mentor assigned** (कोई मेंटर तय नहीं), highlighted, with a link to this section.
@@ -207,7 +313,7 @@ The app's link opens this file on GitHub. If the repository is private, a coordi
 - **An abandoned form leaves an orphan listing**: a public name with no account behind it. Tidy these up weekly. A listing with no pilot account:
   `SELECT w.id, w.name, w.phone FROM workers w LEFT JOIN worker_profiles wp ON wp.worker_id = w.id WHERE wp.id IS NULL ORDER BY w.id DESC;`
   This also lists the marketplace's own sample and customer-facing workers; delete only rows you recognise as unfinished pilot onboardings.
-- **Consent text.** The consent shown on this screen, in Hindi and English, currently starts with a line saying `DRAFT — wording to be approved by the owner and the ethics committee`. The ethics-approved text must replace it before the pilot (owner work): new files `src/main/resources/consent/<version>.hi.md` and `.en.md`, and `consent.current-version` in `src/main/resources/application.yml` set to that version, in a release. Do not edit `consent-v1` in place: consents already recorded refer to it.
+- **Consent text.** The consent shown on this screen, in Hindi and English, currently starts with a line saying `DRAFT — wording to be approved by the owner and the ethics committee`. The ethics-approved text must replace it before the pilot (owner work): new files `src/main/resources/consent/<version>.hi.md` and `.en.md`, and `consent.current-version` in `src/main/resources/application.yml` set to that version, in a release. Once anyone has consented to a version, never edit it in place: their consent records name it by version only (no copy or hash of the text is stored), so the file is the only record of what they agreed to. `consent-v1` is still the unapproved draft, so it was edited in place on 2026-12-29, before any participant consented, to add that mentors' ratings are adjusted and a level can change without new work (the Hindi sentence is marked for a native speaker's check).
 
 ## The offline outbox (for coordinators)
 

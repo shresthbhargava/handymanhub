@@ -13,6 +13,9 @@ public interface WorkerProfileRepository extends JpaRepository<WorkerProfile, Lo
     boolean existsByUserId(Long userId);
     boolean existsByWorkerId(Long workerId);
 
+    @Query("SELECT p.workerId FROM WorkerProfile p")
+    List<Long> findAllWorkerIds();
+
     @Query("SELECT p FROM WorkerProfile p, User u WHERE u.id = p.userId AND u.withdrawnAt IS NULL")
     List<WorkerProfile> findAllNotWithdrawn();
 }

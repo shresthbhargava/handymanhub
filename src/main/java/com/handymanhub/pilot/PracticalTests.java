@@ -5,6 +5,7 @@ import com.handymanhub.pilot.repository.PracticalTestRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
@@ -35,5 +36,13 @@ public class PracticalTests {
                     .put(test.getTaskId(), new PracticalTestResult(test.getScore(), test.getConductedAt()));
         }
         return latest;
+    }
+
+    /**
+     * How many results were recorded (created_at, not conducted_at) from
+     * {@code from} (inclusive) to {@code to} (exclusive).
+     */
+    public long recordedBetween(Instant from, Instant to) {
+        return tests.countByCreatedAtGreaterThanEqualAndCreatedAtLessThan(from, to);
     }
 }

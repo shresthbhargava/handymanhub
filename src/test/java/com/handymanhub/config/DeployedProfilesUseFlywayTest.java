@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 class DeployedProfilesUseFlywayTest {
 
     @ParameterizedTest
-    @ValueSource(strings = {"application.yml", "application-prod.yml", "application-railway.yml"})
+    @ValueSource(strings = {"application.yml", "application-prod.yml", "application-railway.yml", "application-vm.yml"})
     void profileUsesFlywayAndValidatesTheSchema(String file) {
         Properties p = load(file);
         assertEquals("true", p.getProperty("spring.flyway.enabled"), file);

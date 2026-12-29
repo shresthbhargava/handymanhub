@@ -82,16 +82,20 @@ public class AssignmentService {
         eligible.sort(Comparator.<Long, Long>comparing(load::get).thenComparing(Comparator.naturalOrder()));
 
         Map<AssignmentReason, Long> chosen = new LinkedHashMap<>();
+        // Whether the item wants a second rater, eligible or not (spec §4.3 rule 4).
+        boolean secondWanted = false;
         Long supervisor = submitted.supervisingMentorProfileId();
         if (supervisor != null && eligible.remove(supervisor)) {
             // A supervisor's judgement is never the only one.
             chosen.put(AssignmentReason.PRIMARY, supervisor);
+            secondWanted = true;
             if (!eligible.isEmpty()) {
                 chosen.put(AssignmentReason.SECOND_RATER, eligible.get(0));
             }
         } else if (!eligible.isEmpty()) {
             chosen.put(AssignmentReason.PRIMARY, eligible.remove(0));
-            if (sampler.sampleForAudit(submitted.evidenceId()) && !eligible.isEmpty()) {
+            secondWanted = sampler.sampleForAudit(submitted.evidenceId());
+            if (secondWanted && !eligible.isEmpty()) {
                 chosen.put(AssignmentReason.AUDIT, eligible.get(0));
             }
         }
@@ -102,9 +106,14 @@ public class AssignmentService {
         }
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         Instant dueAt = submitted.submittedAt().plus(DUE_AFTER);
+        boolean wanted = secondWanted;
         chosen.forEach((reason, mentorProfileId) -> {
-            assignments.save(new AssessmentAssignment(
-                    submitted.evidenceId(), mentorProfileId, reason, now, dueAt));
+            AssessmentAssignment assignment = new AssessmentAssignment(
+                    submitted.evidenceId(), mentorProfileId, reason, now, dueAt);
+            if (wanted && reason == AssignmentReason.PRIMARY) {
+                assignment.wantSecondRater();
+            }
+            assignments.save(assignment);
             audit("ASSIGNED", submitted.evidenceId(), Map.of(
                     "mentorProfileId", mentorProfileId, "reason", reason.name(), "dueAt", dueAt.toString()));
         });

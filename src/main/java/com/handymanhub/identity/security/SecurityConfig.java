@@ -3,12 +3,17 @@ package com.handymanhub.identity.security;
 import com.handymanhub.identity.User;
 
 import com.handymanhub.identity.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.authorization.AuthenticatedAuthorizationManager;
+import org.springframework.security.authorization.AuthorityAuthorizationManager;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -22,6 +27,7 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -49,31 +55,57 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @EnableWebSecurity
 public class SecurityConfig {
 
+    // The marketplace reads: worker listings, reviews, skills, verified contractors.
+    private static final String[] MARKETPLACE_READS = {
+            "/api/v1/skills/**", "/api/v1/workers/**", "/api/v1/contractors/verified", "/api/v1/reviews/**"};
+
     private final JwtFilter jwtFilter;
     private final UserRepository userRepository;
+    // False on the pilot server (the pilot profile, application-pilot.yml), which has no marketplace:
+    // the reads above are then admin-only, so no listing, linked or still
+    // pending its link, reaches anyone else.
+    private final boolean marketplacePublic;
 
-    public SecurityConfig(JwtFilter jwtFilter, UserRepository userRepository) {
+    public SecurityConfig(JwtFilter jwtFilter, UserRepository userRepository,
+                          @Value("${app.marketplace.public:true}") boolean marketplacePublic) {
         this.jwtFilter = jwtFilter;
         this.userRepository = userRepository;
+        this.marketplacePublic = marketplacePublic;
     }
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        AuthorizationManager<RequestAuthorizationContext> marketplaceReads = marketplacePublic
+                ? (authentication, context) -> new AuthorizationDecision(true)
+                : AuthorityAuthorizationManager.hasRole("ADMIN");
+        // Spring MVC answers HEAD with the GET handler, so HEAD closes with GET.
+        // On a public marketplace it stays as before: any logged-in caller.
+        AuthorizationManager<RequestAuthorizationContext> marketplaceHeads = marketplacePublic
+                ? AuthenticatedAuthorizationManager.authenticated()
+                : marketplaceReads;
         http
                 // Uses the corsFilter bean from CorsConfig.
                 .cors(Customizer.withDefaults())
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(auth -> auth
+                .authorizeHttpRequests(auth -> { auth
                         // Errors sent with sendError() are forwarded to /error. JwtFilter
                         // doesn't run on that dispatch, so without this every 403 (and
                         // any other error) reached clients as a 401.
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 
                         // CORS preflight — browsers send OPTIONS before every cross-origin request
-                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll();
 
+                    // No marketplace on the pilot server: bookings and reviews, by any
+                    // method, are admin-only too. A listing still pending its link is not
+                    // yet private, and a booking's response names its worker.
+                    if (!marketplacePublic) {
+                        auth.requestMatchers("/api/v1/bookings/**", "/api/v1/reviews/**").hasRole("ADMIN");
+                    }
+
+                    auth
                         // ── CHANGED: specific auth endpoints instead of wildcard ──
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
@@ -105,11 +137,11 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/workers/*/competency").hasAnyRole("WORKER", "ADMIN")
                         .requestMatchers("/api/v1/me/skill-card").hasRole("WORKER")
 
-                        // Public read endpoints (anyone can browse)
-                        .requestMatchers(HttpMethod.GET, "/api/v1/skills/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/workers/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/contractors/verified").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/reviews/**").permitAll()
+                        // Marketplace reads: public (anyone can browse), or admin-only
+                        // where app.marketplace.public is false. Pilot participants'
+                        // listings are hidden from non-admins either way (ListingVisibility).
+                        .requestMatchers(HttpMethod.GET, MARKETPLACE_READS).access(marketplaceReads)
+                        .requestMatchers(HttpMethod.HEAD, MARKETPLACE_READS).access(marketplaceHeads)
                         .requestMatchers(HttpMethod.GET, "/api/v1/trades/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/consent/**").permitAll()
 
@@ -148,8 +180,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/customers/**").hasRole("ADMIN")
 
                         // Everything else (including /auth/logout, /dashboard, bookings, etc.)
-                        .anyRequest().authenticated()
-                )
+                        .anyRequest().authenticated();
+                })
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((request, response, authException) -> {
                             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);

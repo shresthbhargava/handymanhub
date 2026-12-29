@@ -9,7 +9,7 @@ import { RequireRole } from "@/components/RequireRole";
 import { useStoredSession } from "@/lib/services";
 
 type Props = {
-  title: "onboard" | "workers" | "catalogue" | "export" | "competency";
+  title: "onboard" | "workers" | "catalogue" | "export" | "competency" | "report";
   /** Where the way back goes: the admin's home unless said. */
   back?: { href: string; label: "back" | "backToWorkers" };
   children: (userId: number) => ReactNode;

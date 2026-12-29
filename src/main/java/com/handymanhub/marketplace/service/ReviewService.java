@@ -13,7 +13,6 @@ import com.handymanhub.marketplace.model.Booking.Status;
 import com.handymanhub.marketplace.model.Review;
 import com.handymanhub.marketplace.repository.BookingRepository;
 import com.handymanhub.marketplace.repository.ReviewRepository;
-import com.handymanhub.marketplace.repository.WorkerRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
@@ -52,14 +51,14 @@ public class ReviewService {
 
     private final ReviewRepository reviewRepository;
     private final BookingRepository bookingRepository;
-    private final WorkerRepository workerRepository;
+    private final ListingVisibility visibility;
 
     public ReviewService(ReviewRepository reviewRepository,
                          BookingRepository bookingRepository,
-                         WorkerRepository workerRepository) {
+                         ListingVisibility visibility) {
         this.reviewRepository = reviewRepository;
         this.bookingRepository = bookingRepository;
-        this.workerRepository = workerRepository;
+        this.visibility = visibility;
     }
 
     @Transactional
@@ -119,14 +118,14 @@ public class ReviewService {
 
     @Transactional(readOnly = true)
     public long getReviewCount(Long workerId) {
+        requireListed(workerId);
         return reviewRepository.countByWorkerId(workerId);
     }
 
-    // Unknown and withdrawn answer alike, so neither reveals that someone withdrew.
+    // Unknown, withdrawn and (for a non-admin) private listings answer alike, so
+    // none reveals that someone withdrew or is in the pilot.
     private void requireListed(Long workerId) {
-        workerRepository.findById(workerId)
-                .filter(worker -> worker.getWithdrawnAt() == null)
-                .orElseThrow(() -> new ResourceNotFoundException("Worker", workerId));
+        visibility.publicListing(workerId);
     }
 
     // ── DTO mapping ─────────────────────────────────────────────

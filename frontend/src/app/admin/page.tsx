@@ -8,8 +8,8 @@ import { useOnline } from "@/components/admin/useOnline";
 import { AppHeader } from "@/components/AppHeader";
 import { Loading } from "@/components/Loading";
 import { RequireRole } from "@/components/RequireRole";
-import { mentorName, overdueFirst, RUNBOOK_UNASSIGNED } from "@/lib/adminData";
-import type { AssessmentBacklogDto, MentorSummary } from "@/lib/api/types";
+import { mentorName, overdueFirst, RUNBOOK_COLLUSION, RUNBOOK_UNASSIGNED } from "@/lib/adminData";
+import type { AssessmentBacklogDto, CollusionReportRow, MentorSummary } from "@/lib/api/types";
 import { useStoredSession } from "@/lib/services";
 import { useDateTime } from "@/lib/useDateTime";
 
@@ -18,6 +18,7 @@ const SCREENS = [
   { href: "/admin/workers/", icon: "👷", label: "workers" },
   { href: "/admin/catalogue/", icon: "🧰", label: "catalogue" },
   { href: "/admin/export/", icon: "📤", label: "export" },
+  { href: "/admin/report/", icon: "📈", label: "report" },
 ] as const;
 
 export default function AdminPage() {
@@ -36,7 +37,14 @@ export default function AdminPage() {
             </Link>
           ))}
         </nav>
-        {session ? <Backlog userId={session.userId} /> : <Loading />}
+        {session ? (
+          <>
+            <Backlog userId={session.userId} />
+            <Collusion userId={session.userId} />
+          </>
+        ) : (
+          <Loading />
+        )}
       </main>
     </RequireRole>
   );
@@ -106,6 +114,56 @@ function Backlog({ userId }: { userId: number }) {
       <h2>{t("backlog")}</h2>
       {body}
     </>
+  );
+}
+
+/**
+ * Mentor–worker pairs whose ratings ran above the other mentors' (spec 4.6). Report
+ * only: a prompt to look, not a finding. Online only: it names workers.
+ * Closed until tapped: this screen is open while people are onboarded in person,
+ * so the names are not on it at a glance.
+ */
+function Collusion({ userId }: { userId: number }) {
+  const t = useTranslations("admin");
+  const tCommon = useTranslations("common");
+  const report = useOnline<CollusionReportRow[]>(userId, "/api/v1/admin/collusion-report");
+
+  let body: ReactNode;
+  if (report.data === null) body = <LoadFailed retry={report.reload} />;
+  else if (!report.data) body = <p role="status">{tCommon("loading")}</p>;
+  else
+    body = (
+      <details>
+        <summary>{t("collusionSummary", { count: report.data.length })}</summary>
+        <p>{t("collusionHelp")}</p>
+        {report.data.length === 0 ? (
+          <p>{t("collusionNone")}</p>
+        ) : (
+          <ul className="rows">
+            {report.data.map((row) => (
+              <li key={`${row.mentorProfileId}:${row.workerProfileId}`}>
+                <p>
+                  {t("collusionPair", {
+                    mentor: row.mentorName ?? String(row.mentorProfileId),
+                    worker: row.workerName ?? String(row.workerProfileId),
+                  })}
+                </p>
+                {/* The server's 4 places: rounded to 2, a pair just over 1 would read as 1.00. */}
+                <p>{t("collusionDetail", { items: row.items, excess: row.meanExcess.toFixed(4) })}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+        <a href={RUNBOOK_COLLUSION} className="button" target="_blank" rel="noopener noreferrer">
+          <span aria-hidden="true">📖</span> {t("collusionRunbook")}
+        </a>
+      </details>
+    );
+
+  return (
+    <section aria-label={t("collusionTitle")}>
+      {body}
+    </section>
   );
 }
 

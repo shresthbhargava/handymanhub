@@ -11,6 +11,7 @@ HunarSetu is testing a way to show what skilled workers can do.
 
 **Why**
 Only to assess your skills and to study whether this pilot works. We do not sell your information or use it for advertising.
+Mentors' ratings are adjusted for how generously each mentor rates compared with the others, so your level can change even without new work.
 
 **Who sees it**
 The pilot team, and the mentors and assessors who review your work. Data used for the study does not carry your name or phone number.

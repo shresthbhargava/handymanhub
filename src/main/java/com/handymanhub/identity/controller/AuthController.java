@@ -14,6 +14,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -50,9 +52,14 @@ public class AuthController {
 
     private final PinLoginService pinLoginService;
 
-    public AuthController(AuthService authService, PinLoginService pinLoginService) {
+    // Off on the pilot server (the pilot profile, application-pilot.yml): an admin onboards every account.
+    private final boolean registrationEnabled;
+
+    public AuthController(AuthService authService, PinLoginService pinLoginService,
+                          @Value("${app.registration.enabled:true}") boolean registrationEnabled) {
         this.authService = authService;
         this.pinLoginService = pinLoginService;
+        this.registrationEnabled = registrationEnabled;
     }
 
     @Operation(
@@ -61,11 +68,15 @@ public class AuthController {
     )
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "User registered, both tokens returned"),
-            @ApiResponse(responseCode = "400", description = "Email already registered or invalid input")
+            @ApiResponse(responseCode = "400", description = "Email already registered or invalid input"),
+            @ApiResponse(responseCode = "403", description = "Registration is closed on this server")
     })
     @PostMapping("/register")
     public ResponseEntity<AuthResponseDto> register(
             @Valid @RequestBody RegisterRequestDto dto) {
+        if (!registrationEnabled) {
+            throw new AccessDeniedException("Registration is closed");
+        }
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(authService.register(dto));
     }

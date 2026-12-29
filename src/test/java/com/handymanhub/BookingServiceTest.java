@@ -16,6 +16,7 @@ import com.handymanhub.marketplace.repository.WorkerRepository;
 import com.handymanhub.shared.ResourceNotFoundException;
 import com.handymanhub.marketplace.model.Booking.Status;
 import com.handymanhub.marketplace.service.BookingService;
+import com.handymanhub.marketplace.service.ListingVisibility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -41,6 +42,7 @@ class BookingServiceTest {
     @Mock WorkerRepository workerRepository;
     @Mock ContractorRepository contractorRepository;
     @Mock SkillRepository skillRepository;
+    @Mock ListingVisibility listingVisibility;
 
     @InjectMocks
     BookingService bookingService;

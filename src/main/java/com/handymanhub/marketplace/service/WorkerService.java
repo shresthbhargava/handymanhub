@@ -24,11 +24,14 @@ public class WorkerService {
 
     private final WorkerRepository workerRepository;
     private final ContractorRepository contractorRepository;
+    private final ListingVisibility visibility;
 
     public WorkerService(WorkerRepository workerRepository,
-                         ContractorRepository contractorRepository) {
+                         ContractorRepository contractorRepository,
+                         ListingVisibility visibility) {
         this.workerRepository = workerRepository;
         this.contractorRepository = contractorRepository;
+        this.visibility = visibility;
     }
 
     // ─── Single-resource operations ────────────────────────────
@@ -36,9 +39,7 @@ public class WorkerService {
     @Transactional(readOnly = true)
     public Worker getById(Long id) {
         log.debug("Fetching worker id={}", id);
-        return workerRepository.findById(id)
-                .filter(worker -> worker.getWithdrawnAt() == null)
-                .orElseThrow(() -> new ResourceNotFoundException("Worker", id));
+        return visibility.publicListing(id);
     }
 
     @Transactional
@@ -135,16 +136,16 @@ public class WorkerService {
 
     @Transactional(readOnly = true)
     public Page<Worker> getAllFiltered(Boolean available, String pincode, Pageable pageable) {
-        return workerRepository.findAllFiltered(available, pincode, pageable);
+        return workerRepository.findAllFiltered(available, pincode, visibility.hiddenFromCaller(), pageable);
     }
 
     @Transactional(readOnly = true)
     public Page<Worker> getAvailableByPincodePaged(String pincode, Pageable pageable) {
-        return workerRepository.findByPincodeAndAvailableTrueAndWithdrawnAtIsNull(pincode, pageable);
+        return workerRepository.findAvailableByPincode(pincode, visibility.hiddenFromCaller(), pageable);
     }
 
     @Transactional(readOnly = true)
     public Page<Worker> getByContractorPaged(Long contractorId, Pageable pageable) {
-        return workerRepository.findByContractorIdAndWithdrawnAtIsNull(contractorId, pageable);
+        return workerRepository.findByContractor(contractorId, visibility.hiddenFromCaller(), pageable);
     }
 }

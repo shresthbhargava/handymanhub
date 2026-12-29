@@ -129,6 +129,8 @@ First check that Docker Compose is version 2.24 or newer (`docker compose versio
 ./scripts/deploy.sh
 ```
 
+The backend runs with `SPRING_PROFILES_ACTIVE=vm,pilot` (set in `docker-compose.yml`): `vm` for this host, `pilot` because real participants are onboarded here, which closes the marketplace and self-registration and keeps the demo data out. Never remove `pilot`, and don't override the variable in `.env`. Only a deployment with the `pilot` profile may hold real participants ([runbook](runbook.md#real-participants-only-on-a-pilot-deployment)).
+
 The first run builds the backend image, which takes several minutes. It then does these steps:
 1. **MySQL:** starts the database.
 2. **Photo storage:** starts Garage, creates the private photo bucket, gives the backend a key that can read and write photos only, and allows your Vercel app to upload.
@@ -202,6 +204,22 @@ How retention works off-site:
 ## 8. Check it before anyone relies on it
 
 1. **Smoke test:** do the [smoke test](runbook.md#frontend-on-vercel) on a real phone on mobile data. Log in as a test worker, capture one photo, see it reach `SUBMITTED`, and see the mentor open the photo.
+
+   **Pilot switches, after this and every later deploy:** the [pilot switches check](runbook.md#pilot-switches-check-after-every-deploy). In short, every line must give the answer shown, or stop and fix it before anyone is onboarded:
+   ```bash
+   docker compose logs backend | grep 'Pilot switches' | tail -1   # marketplace public=false, registration enabled=false, demo seed=false (profiles: vm,pilot)
+   API=https://<API_DOMAIN>
+   curl -s -o /dev/null -w '%{http_code}\n' "$API/api/v1/workers"                                    # 401
+   curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" "$API/api/v1/workers"  # 403, with the test worker's token (never create a test mentor in a pilot trade)
+   curl -s -w '\n%{http_code}\n' -X POST -H 'Content-Type: application/json' \
+     -d '{"name":"Switch Check","email":"switch-check@example.invalid","password":"not-a-real-password"}' \
+     "$API/api/v1/auth/register"                                                                  # 403 "Registration is closed"
+   docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -N "$MYSQL_DATABASE"' <<'SQL'
+   SELECT COUNT(*) FROM customers WHERE phone IN ('9811223344', '9822334455', '9833445566', '9844556677', '9855667788', '9876501234');
+   SQL
+   ```
+
+   The last prints `0`. The runbook shows how to get `$TOKEN` and what to do if an answer is wrong.
 2. **Separate rate limits per phone, and they can't be faked.** These two checks verify it (Tailscale is expected to pass each phone's real IP and replace any value the phone sends):
    - **Two networks:** do [the two-network check](runbook.md#backend-deployment-checklist) against your public address. The second network must start again at `4`.
    - **Spoofing:** from one network, send six wrong logins, each claiming a different address:
@@ -218,6 +236,7 @@ How retention works off-site:
 | Task | Command (in `~/handymanhub/deploy/vm`) |
 |---|---|
 | Deploy the latest `main`, with security updates for MySQL, Caddy, Tailscale and Java | `./scripts/deploy.sh`, at least monthly |
+| After every deploy | the [pilot switches check](runbook.md#pilot-switches-check-after-every-deploy) |
 | What's running | `docker compose ps` |
 | Backend logs | `docker compose logs -f --tail=200 backend` |
 | Tailscale / Funnel status | `docker compose exec tailscale tailscale funnel status` |

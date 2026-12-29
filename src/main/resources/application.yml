@@ -1,4 +1,9 @@
 spring:
+  modulith:
+    moments:
+      # Moments enable scheduling of their own; one switch turns all of it off.
+      enabled: ${app.scheduling.enabled:true}
+
   jackson:
     deserialization:
       # 73.9 in an integer field is a 400, not a silent 73.
@@ -80,9 +85,24 @@ consent:
 # Optional bootstrap admin, created only on an empty database and only when
 # both variables are set. There is deliberately no default.
 app:
+  scheduling:
+    # Scheduled jobs: the nightly bias model (01:00 Asia/Kolkata). Off in tests.
+    enabled: ${APP_SCHEDULING_ENABLED:true}
   cors:
     # Web origins that may call the API from a browser: comma-separated, exact.
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:3000}
+  marketplace:
+    # Worker listings, reviews, skills and verified contractors are public reads.
+    # Off on the pilot server (the pilot profile, application-pilot.yml). Either way, a listing linked
+    # to a pilot worker profile is shown to admins only.
+    public: true
+  registration:
+    # Customer self-registration (POST /api/v1/auth/register). Off on the pilot
+    # server (the pilot profile, application-pilot.yml).
+    enabled: true
   seed:
+    # Demo customer and workers in an empty marketplace (local development).
+    # Off on the pilot server (the pilot profile, application-pilot.yml).
+    demo-data: true
     admin-email: ${ADMIN_EMAIL:}
     admin-password: ${ADMIN_PASSWORD:}

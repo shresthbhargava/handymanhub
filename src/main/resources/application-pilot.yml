@@ -1,0 +1,25 @@
+# Profile for a deployment that holds REAL PARTICIPANTS. Add it to the host's
+# profile, whatever the host: SPRING_PROFILES_ACTIVE=vm,pilot (deploy/vm/) or
+# railway,pilot. Only a deployment with this profile may hold real participants;
+# every default in application.yml is open (marketplace, registration, demo seed).
+#
+# Host profiles (vm, railway, prod) must not set any of these keys. In
+# particular, spring.flyway.locations is a list: a later profile replaces it
+# rather than adding to it, so it is set here only (PilotProfileConfigTest).
+spring:
+  flyway:
+    # db/pilot holds afterMigrate.sql, a callback that removes the V7/V9/V10
+    # demo rows after every migrate (real and linked rows stay).
+    locations: classpath:db/migration,classpath:db/pilot
+
+app:
+  marketplace:
+    # The pilot has no marketplace: every GET of /api/v1/workers/**, /reviews/**,
+    # /skills/** and /contractors/verified is admin-only.
+    public: false
+  registration:
+    # Participants are onboarded by an admin: POST /api/v1/auth/register is a 403.
+    enabled: false
+  seed:
+    # Real participants are onboarded here: DataInitializer never seeds demo rows.
+    demo-data: false

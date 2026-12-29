@@ -4,11 +4,15 @@ import { ApiError } from "./api/errors";
 import type { AssessmentBacklogDto } from "./api/types";
 import {
   ageInDays,
+  correctedRating,
   decimals,
   exportFileName,
   exportProblem,
   mentorName,
   overdueFirst,
+  hoursText,
+  REPORT_DAYS,
+  reportFileName,
   RUNBOOK_UNASSIGNED,
   saveBlob,
 } from "./adminData";
@@ -99,5 +103,34 @@ describe("competency numbers", () => {
     expect(ageInDays(0.0001)).toBe("0");
     expect(ageInDays(41.97)).toBe("41");
     expect(ageInDays(-0.001)).toBe("0");
+  });
+});
+
+describe("bias-corrected ratings", () => {
+  it("showsTheRawRatingInBracketsOnlyWhenItDiffers", () => {
+    expect(correctedRating(0.85715, 1)).toBe("0.857 (1.000)");
+    expect(correctedRating(0.75, 0.75)).toBe("0.750");
+    // Equal as shown: no brackets for a difference the table cannot show.
+    expect(correctedRating(0.7500001, 0.75)).toBe("0.750");
+    // A worker's view, or an older server: no raw rating at all.
+    expect(correctedRating(0.6, undefined)).toBe("0.600");
+    expect(correctedRating(0, 0.125)).toBe("0.000 (0.125)");
+  });
+});
+
+describe("ops report", () => {
+  it("offersSevenFourteenAndThirtyDays", () => {
+    expect(REPORT_DAYS).toEqual([7, 14, 30]);
+  });
+
+  it("namesTheCsvWithTheDaysAndTheLocalDate", () => {
+    expect(reportFileName(14, new Date(2026, 11, 29, 23, 59))).toBe("hunarsetu-ops-report-14d-2026-12-29.csv");
+  });
+
+  it("showsHoursToOneDecimalAndNoMedianAsNull", () => {
+    expect(hoursText(3.5)).toBe("3.5");
+    expect(hoursText(4)).toBe("4.0");
+    expect(hoursText(0.04)).toBe("0.0");
+    expect(hoursText(null)).toBeNull();
   });
 });

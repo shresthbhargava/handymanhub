@@ -54,3 +54,11 @@ frontend/playwright-report/
 deploy/vm/.env
 deploy/vm/backups/
 deploy/vm/rclone/
+
+# Analysis: the local virtualenv, caches, and real or generated export data
+analysis/.venv/
+analysis/**/__pycache__/
+analysis/.pytest_cache/
+analysis/.ipynb_checkpoints/
+analysis/data/
+analysis/**/*.csv

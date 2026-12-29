@@ -41,7 +41,7 @@ const button = (page: Page, name: string) => page.getByRole("button", { name, ex
 const section = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 
 async function expectBigTapTargets(page: Page) {
-  const targets = "button, a, select, input:not([type=radio]):not([type=checkbox]), label:has(input[type=radio]), label:has(input[type=checkbox])";
+  const targets = "button, a, summary, select, input:not([type=radio]):not([type=checkbox]), label:has(input[type=radio]), label:has(input[type=checkbox])";
   for (const target of await page.locator(targets).all()) {
     if (!(await target.isVisible())) continue;
     const box = (await target.boundingBox())!;
@@ -149,6 +149,15 @@ test("overdueItemsAppearFirst", async ({ page }) => {
   await expect(orphans).toHaveClass(/danger/);
   const help = orphans.getByRole("link", { name: t.unassignedHelp });
   expect(await help.getAttribute("href")).toMatch(/docs\/runbook\.md#unassigned-evidence$/);
+
+  // The ratings to look at stay closed until tapped; the summary is a big tap target, and so is what it opens.
+  const ratings = section(page, t.collusionTitle);
+  const summary = ratings.locator("summary");
+  await expect(summary).toBeVisible();
+  await expect(ratings.getByRole("link", { name: t.collusionRunbook })).toBeHidden();
+  await expectBigTapTargets(page);
+  await summary.click();
+  await expect(ratings.getByRole("link", { name: t.collusionRunbook })).toBeVisible();
   await expectBigTapTargets(page);
 });
 
@@ -310,7 +319,7 @@ test("aSaveInFlightLocksEveryOtherSave", async ({ page }) => {
 });
 
 const COMPETENCY_HEADER =
-  "worker_pid,trade_code,task_code,difficulty,safety_critical,task_score,n_eff,counted_evidence,practical_test_score,practical_test_date";
+  "worker_pid,trade_code,task_code,difficulty,safety_critical,task_score,task_score_raw,bias_model,n_eff,counted_evidence,practical_test_score,practical_test_date";
 const RATINGS_HEADER =
   "evidence_pid,worker_pid,task_code,capture_mode,mentor_pid,assignment_reason,decision,rating,confidence,assessed_at,superseded";
 

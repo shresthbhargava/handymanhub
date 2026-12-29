@@ -99,6 +99,12 @@ public class ConsentRegistry {
                 .orElseThrow(() -> new IllegalStateException("No user " + workerUserId));
     }
 
+    /** How many consents were withdrawn from {@code from} (inclusive) to {@code to} (exclusive). */
+    @Transactional(readOnly = true)
+    public long withdrawalsBetween(Instant from, Instant to) {
+        return consents.countByWithdrawnAtGreaterThanEqualAndWithdrawnAtLessThan(from, to);
+    }
+
     /** Ends the active consent, if there is one. Not audited here: the caller records why. */
     @Transactional
     public void withdraw(Long workerUserId) {

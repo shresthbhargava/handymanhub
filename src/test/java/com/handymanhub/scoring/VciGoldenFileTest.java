@@ -91,5 +91,12 @@ class VciGoldenFileTest {
         assertEquals(expected.get("tradeScore").asDouble(), trade.tradeScore(), TOLERANCE);
         assertEquals(Level.valueOf(expected.get("level").asText()), trade.level());
         assertEquals(expected.get("safetyCapped").asBoolean(), trade.safetyCapped());
+
+        // With no bias model the score is the same, to the bit (spec 4.6 changes nothing yet).
+        TaskScore uncorrected = VciCalculator.scoreTask(task, inputs, Instant.parse(golden.get("now").asText()),
+                BiasModel.EMPTY);
+        assertEquals(score.score(), uncorrected.score());
+        assertEquals(score.nEff(), uncorrected.nEff());
+        assertEquals(score.terms(), uncorrected.terms());
     }
 }

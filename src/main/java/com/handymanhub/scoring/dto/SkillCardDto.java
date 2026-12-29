@@ -9,8 +9,13 @@ import java.util.List;
 /**
  * The skill card; the competency explanation is the same with each task's terms.
  * experimental tells clients not to present a score or level as a certification.
+ * biasModel names the mentor bias model the ratings were corrected with.
  */
-public record SkillCardDto(String formulaVersion, boolean experimental, List<Trade> trades) {
+public record SkillCardDto(String formulaVersion, BiasModelRef biasModel, boolean experimental,
+                           List<Trade> trades) {
+
+    /** version is "none", and runId null, before the first run. */
+    public record BiasModelRef(String version, Long runId) {}
 
     public record Trade(String tradeCode, String nameEn, String nameHi, Level level, Double tradeScore,
                         boolean safetyCapped, int evidenceCount, List<Task> tasks) {}

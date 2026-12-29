@@ -98,7 +98,7 @@ class CompetencyIntegrationTest extends AbstractIntegrationTest {
 
         JsonNode card = card(worker);
 
-        assertEquals(List.of("formulaVersion", "experimental", "trades"), fieldNames(card));
+        assertEquals(List.of("formulaVersion", "biasModel", "experimental", "trades"), fieldNames(card));
         assertEquals("vci-2", card.get("formulaVersion").asText());
         assertEquals(1, card.get("trades").size());
         JsonNode t = card.get("trades").get(0);
@@ -201,6 +201,36 @@ class CompetencyIntegrationTest extends AbstractIntegrationTest {
         assertEquals(sum * sum / squares, explained.get("nEff").asDouble(), 1e-9);
     }
 
+    // On a single-rater item, corrected and raw ratings side by side would tell the
+    // worker the mentor's leniency (spec 4.6), so only an admin gets the raw one.
+    @Test
+    void workerExplanationHasNoRawRating() throws Exception {
+        TestWorker worker = fixtures.worker(null);
+        approved(worker, task, 4, 5);
+
+        String own = mvc.perform(get(competencyUrl(worker.workerListingId()))
+                        .header("Authorization", "Bearer " + worker.token()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        String card = mvc.perform(get(CARD).header("Authorization", "Bearer " + worker.token()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode adminTerm = explanation(fixtures.admin().token(), worker)
+                .get("trades").get(0).get("tasks").get(0).get("terms").get(0);
+
+        assertFalse(own.contains("rawRating"), own);
+        assertFalse(card.contains("rawRating"), card);
+        assertFalse(exchange(worker.token(), competencyUrl(worker.workerListingId())).getBody().toString()
+                .contains("rawRating"));
+        JsonNode ownTerm = json.readTree(own).get("trades").get(0).get("tasks").get(0).get("terms").get(0);
+        assertEquals(List.of("evidenceId", "ageDays", "recency", "confidence", "weight", "rating"),
+                fieldNames(ownTerm));
+        assertEquals(List.of("evidenceId", "ageDays", "recency", "confidence", "weight", "rating", "rawRating"),
+                fieldNames(adminTerm));
+        assertEquals(0.75, adminTerm.get("rawRating").asDouble(), 1e-9);
+        assertEquals(ownTerm.get("rating"), adminTerm.get("rating"));
+    }
+
     @Test
     void deviceTimeDoesNotChangeTheScore() throws Exception {
         TestWorker worker = fixtures.worker(null);
@@ -253,12 +283,40 @@ class CompetencyIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
+    // To a worker, another participant's listing answers exactly like an unknown
+    // or unlinked one, so a worker cannot find out which listings are pilot ones.
     @Test
-    void otherWorkerAndMentorsOfAnyTradeAre403() throws Exception {
+    void anotherWorkersListingAnswersAWorkerLikeAnUnknownId() throws Exception {
+        TestWorker worker = fixtures.worker(null);
+        approved(worker, task, 5, 5);
+        TestWorker other = fixtures.worker(null);
+
+        ResponseEntity<String> theirs = text(other.token(), competencyUrl(worker.workerListingId()));
+        ResponseEntity<String> unknown = text(other.token(), competencyUrl(Long.MAX_VALUE));
+
+        assertEquals(HttpStatus.NOT_FOUND, theirs.getStatusCode());
+        assertEquals(sameShape(unknown, Long.MAX_VALUE), sameShape(theirs, worker.workerListingId()));
+        mvc.perform(head(competencyUrl(worker.workerListingId())).header("Authorization", "Bearer " + other.token()))
+                .andExpect(status().isNotFound());
+    }
+
+    private ResponseEntity<String> text(String token, String url) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(token);
+        return http.exchange(url, HttpMethod.GET, new HttpEntity<>(headers), String.class);
+    }
+
+    private static String sameShape(ResponseEntity<String> response, long id) {
+        return response.getBody()
+                .replaceAll("\"timestamp\":\"[^\"]*\"", "\"timestamp\":\"\"")
+                .replace("id:" + id, "id:ID");
+    }
+
+    @Test
+    void mentorsOfAnyTradeAre403() throws Exception {
         TestWorker worker = fixtures.worker(null);
         approved(worker, task, 5, 5);
         String url = competencyUrl(worker.workerListingId());
-        TestWorker other = fixtures.worker(null);
         TradeRef otherTrade = fixtures.trade();
         TestStaff otherMentor = fixtures.mentor(otherTrade.tradeId());
         // A draft in the mentor's trade is not submitted evidence.
@@ -268,7 +326,7 @@ class CompetencyIntegrationTest extends AbstractIntegrationTest {
         // Same trade, never assigned: still refused.
         TestStaff colleague = fixtures.mentor(trade.tradeId());
 
-        for (String token : List.of(other.token(), otherMentor.token(), colleague.token())) {
+        for (String token : List.of(otherMentor.token(), colleague.token())) {
             mvc.perform(get(url).header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
             assertEquals(HttpStatus.FORBIDDEN, exchange(token, url).getStatusCode());
         }

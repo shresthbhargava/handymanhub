@@ -13,9 +13,12 @@ import com.handymanhub.identity.User;
 import com.handymanhub.identity.WorkerRef;
 import com.handymanhub.pilot.PracticalTestResult;
 import com.handymanhub.pilot.PracticalTests;
+import com.handymanhub.scoring.BiasModel;
+import com.handymanhub.scoring.BiasModelService;
 import com.handymanhub.scoring.Competency;
 import com.handymanhub.scoring.TaskScore;
 import com.handymanhub.scoring.TradeCompetency;
+import com.handymanhub.scoring.VciCalculator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,11 +47,13 @@ public class PilotExportService {
     private final AssessmentQueries assessments;
     private final EvidenceQueries evidence;
     private final TradeCatalogue catalogue;
+    private final BiasModelService biasModels;
     private final AuditService audit;
 
     public PilotExportService(Pseudonymiser pseudonymiser, ProfileDirectory profiles, ConsentRegistry consents,
                               Competency competency, PracticalTests practicalTests, AssessmentQueries assessments,
-                              EvidenceQueries evidence, TradeCatalogue catalogue, AuditService audit) {
+                              EvidenceQueries evidence, TradeCatalogue catalogue, BiasModelService biasModels,
+                              AuditService audit) {
         this.pseudonymiser = pseudonymiser;
         this.profiles = profiles;
         this.consents = consents;
@@ -57,23 +62,31 @@ public class PilotExportService {
         this.assessments = assessments;
         this.evidence = evidence;
         this.catalogue = catalogue;
+        this.biasModels = biasModels;
         this.audit = audit;
     }
 
-    /** One row per worker and task on their skill card. */
+    /**
+     * One row per worker and task on their skill card. task_score is corrected by
+     * the current bias model, named in bias_model ("none" before the first run);
+     * task_score_raw is the same score uncorrected. One model for the whole file.
+     */
     @Transactional
     public String competencyCsv(User admin) {
         pseudonymiser.requireKey();
         Csv csv = new Csv("worker_pid", "trade_code", "task_code", "difficulty", "safety_critical",
-                "task_score", "n_eff", "counted_evidence", "practical_test_score", "practical_test_date");
+                "task_score", "task_score_raw", "bias_model", "n_eff", "counted_evidence",
+                "practical_test_score", "practical_test_date");
+        BiasModel model = biasModels.current();
         Map<Long, String> workers = consentingWorkers();
         Map<Long, Map<Long, PracticalTestResult>> tests = practicalTests.latestFor(workers.keySet());
         workers.entrySet().stream().sorted(Map.Entry.comparingByValue()).forEach(worker -> {
-            for (TradeCompetency trade : competency.forWorker(worker.getKey())) {
+            for (TradeCompetency trade : competency.forWorker(worker.getKey(), model)) {
                 for (TaskScore task : trade.tasks()) {
                     PracticalTestResult test = tests.getOrDefault(worker.getKey(), Map.of()).get(task.taskId());
                     csv.row(worker.getValue(), trade.tradeCode(), task.code(), task.difficulty(),
-                            task.safetyCritical(), task.score(), task.nEff(), task.countedEvidence(),
+                            task.safetyCritical(), task.score(), VciCalculator.rawScore(task), model.label(),
+                            task.nEff(), task.countedEvidence(),
                             test == null ? null : test.score(), test == null ? null : test.conductedAt());
                 }
             }

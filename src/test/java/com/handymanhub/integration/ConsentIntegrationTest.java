@@ -240,6 +240,26 @@ class ConsentIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.text").value(org.hamcrest.Matchers.containsString("सहमति")));
     }
 
+    // The nightly bias model can change a worker's level with no new work
+    // (docs/runbook.md, Mentor bias correction), so the consent says so. The
+    // Hindi sentence is a draft translation and is marked for a native speaker.
+    @Test
+    void theTextSaysRatingsAreAdjustedForEachMentor() throws Exception {
+        mvc.perform(get("/api/v1/consent/current").param("lang", "en"))
+                .andExpect(jsonPath("$.text").value(org.hamcrest.Matchers.containsString(
+                        "Mentors' ratings are adjusted for how generously each mentor rates compared with the"
+                                + " others, so your level can change even without new work.")));
+        mvc.perform(get("/api/v1/consent/current").param("lang", "hi"))
+                .andExpect(jsonPath("$.text").value(org.hamcrest.Matchers.allOf(
+                        org.hamcrest.Matchers.containsString(HINDI_ADJUSTMENT),
+                        org.hamcrest.Matchers.containsString("DRAFT — native speaker to check the sentence \""
+                                + HINDI_ADJUSTMENT.substring(0, 20)))));
+    }
+
+    private static final String HINDI_ADJUSTMENT =
+            "मेंटरों की रेटिंग इस हिसाब से सुधारी जाती है कि हर मेंटर बाकी मेंटरों के मुकाबले कितनी खुलकर अंक"
+                    + " देता है, इसलिए नए काम के बिना भी आपका स्तर बदल सकता है।";
+
     @Test
     void missingOrUnsupportedLanguageIs400() throws Exception {
         for (String lang : List.of("fr", "", "HI", "../x")) {

@@ -82,7 +82,7 @@ function writes(page: Page) {
 }
 
 async function expectBigTapTargets(page: Page) {
-  const targets = "button, a, select, input:not([type=radio]):not([type=checkbox]), label:has(input[type=radio]), label:has(input[type=checkbox])";
+  const targets = "button, a, summary, select, input:not([type=radio]):not([type=checkbox]), label:has(input[type=radio]), label:has(input[type=checkbox])";
   for (const target of await page.locator(targets).all()) {
     if (!(await target.isVisible())) continue;
     const box = (await target.boundingBox())!;

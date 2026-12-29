@@ -102,6 +102,11 @@ export type AssessmentRequestDto = {
 
 export type SkillCardDto = {
   formulaVersion: string;
+  /**
+   * The mentor bias model the ratings were corrected with: version "none" and
+   * runId null before the first run. Missing from a card saved before the server had one.
+   */
+  biasModel?: { version: string; runId: number | null };
   experimental: boolean;
   trades: {
     tradeCode: string;
@@ -125,7 +130,10 @@ export type SkillCardDto = {
         recency: number;
         confidence: number;
         weight: number;
+        /** Bias-corrected. */
         rating: number;
+        /** Before bias correction; an admin's explanation only. */
+        rawRating?: number;
       }[];
     }[];
   }[];
@@ -174,6 +182,53 @@ export type AssessmentBacklogDto = {
   }[];
   singleRater: string[];
   unassigned: string[];
+};
+
+/**
+ * One row of GET /api/v1/admin/collusion-report (spec 4.6), by meanExcess descending.
+ * A prompt to look, not a finding. A name is null only if the server cannot find the
+ * profile or its login, which should not happen (a withdrawal keeps the user row);
+ * the screen then shows the id.
+ */
+export type CollusionReportRow = {
+  mentorProfileId: number;
+  mentorName: string | null;
+  workerProfileId: number;
+  workerName: string | null;
+  /** Co-rated items of this worker that this mentor rated: 5 or more. */
+  items: number;
+  /** Mean of (this mentor's rating − the other raters' mean), on the 1–5 scale; above 1. */
+  meanExcess: number;
+};
+
+/**
+ * GET /api/v1/admin/ops-report. The window is [from, to). openAssignments,
+ * overdueAssignments, needsSecondRater and staleDrafts are as of to; the
+ * other counts cover the window.
+ */
+export type OpsReportDto = {
+  days: number;
+  from: string;
+  to: string;
+  evidenceSubmitted: number;
+  assessmentsRecorded: number;
+  openAssignments: number;
+  overdueAssignments: number;
+  /** Still submitted, wanted a second rater (supervised or audit-sampled), but no other mentor was eligible. */
+  needsSecondRater: number;
+  staleDrafts: number;
+  practicalTestsRecorded: number;
+  consentWithdrawals: number;
+  /** "none" until a bias model exists. */
+  biasModel: string;
+  /** When the current bias model was computed; null until one exists. Nightly at 01:00 IST. */
+  biasModelComputedAt: string | null;
+  turnaround: {
+    /** Hours from assignment to first assessment; null when there were none. */
+    medianHours: number | null;
+    assessments: number;
+    perMentor: { mentorProfileId: number; mentorName: string | null; assessments: number; medianHours: number | null }[];
+  };
 };
 
 export type PracticalTestRequest = {

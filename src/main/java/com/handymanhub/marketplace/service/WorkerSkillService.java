@@ -22,28 +22,30 @@ public class WorkerSkillService {
     private final WorkerSkillRepository workerSkillRepository;
     private final WorkerRepository workerRepository;
     private final SkillRepository skillRepository;
+    private final ListingVisibility visibility;
 
     public WorkerSkillService(WorkerSkillRepository workerSkillRepository,
                               WorkerRepository workerRepository,
-                              SkillRepository skillRepository) {
+                              SkillRepository skillRepository,
+                              ListingVisibility visibility) {
         this.workerSkillRepository = workerSkillRepository;
         this.workerRepository = workerRepository;
         this.skillRepository = skillRepository;
+        this.visibility = visibility;
     }
 
     @Transactional(readOnly = true)
     public List<WorkerSkill> getWorkerSkills(Long workerId) {
-        // confirm worker exists first
-        workerRepository.findById(workerId)
-                .filter(worker -> worker.getWithdrawnAt() == null)
-                .orElseThrow(() -> new ResourceNotFoundException("Worker", workerId));
+        // Unknown, withdrawn and (for a non-admin) private listings answer alike.
+        visibility.publicListing(workerId);
         return workerSkillRepository.findByWorkerId(workerId);
     }
 
     @Transactional(readOnly = true)
     public List<WorkerSkill> searchBySkillAndPincode(Long skillId, String pincode) {
         log.debug("Searching workers with skillId={} in pincode={}", skillId, pincode);
-        return workerSkillRepository.findAvailableWorkersBySkillAndPincode(skillId, pincode);
+        return workerSkillRepository.findAvailableWorkersBySkillAndPincode(skillId, pincode,
+                visibility.hiddenFromCaller());
     }
 
     @Transactional

@@ -7,6 +7,7 @@ import com.handymanhub.audit.repository.AuditEventRepository;
 import com.handymanhub.evidence.media.MediaStore;
 import com.handymanhub.identity.ConsentRegistry;
 import com.handymanhub.pilot.service.Pseudonymiser;
+import com.handymanhub.scoring.BiasModelService;
 import com.handymanhub.shared.NotConfiguredException;
 import com.handymanhub.support.ControllableSampler;
 import com.handymanhub.support.EvidenceFlows;
@@ -54,11 +55,11 @@ class PilotExportIntegrationTest extends AbstractIntegrationTest {
     private static final String COMPETENCY = "/api/v1/pilot/export/competency.csv";
     private static final String RATINGS = "/api/v1/pilot/export/ratings.csv";
     private static final String COMPETENCY_HEADER = "worker_pid,trade_code,task_code,difficulty,safety_critical,"
-            + "task_score,n_eff,counted_evidence,practical_test_score,practical_test_date";
+            + "task_score,task_score_raw,bias_model,n_eff,counted_evidence,practical_test_score,practical_test_date";
     private static final String RATINGS_HEADER = "evidence_pid,worker_pid,task_code,capture_mode,mentor_pid,"
             + "assignment_reason,decision,rating,confidence,assessed_at,superseded";
     private static final String COMMENT = "secret mentor comment";
-    private static final Set<String> NUMERIC_COLUMNS = Set.of("difficulty", "task_score", "n_eff",
+    private static final Set<String> NUMERIC_COLUMNS = Set.of("difficulty", "task_score", "task_score_raw", "n_eff",
             "counted_evidence", "practical_test_score", "rating", "confidence");
 
     @Autowired PilotFixtures fixtures;
@@ -72,6 +73,7 @@ class PilotExportIntegrationTest extends AbstractIntegrationTest {
     @Autowired Pseudonymiser pseudonymiser;
     @Autowired ConsentRegistry consents;
     @Autowired AuditEventRepository auditEvents;
+    @Autowired BiasModelService biasModels;
 
     /** A supervised worker (so two raters) in a trade of its own. */
     private record Scenario(TradeRef trade, TaskRef task, TestStaff mentor, TestStaff second,
@@ -149,6 +151,8 @@ class PilotExportIntegrationTest extends AbstractIntegrationTest {
         assertEquals("3", score.get("difficulty"));
         assertEquals("true", score.get("safety_critical"));
         assertTrue(score.get("task_score").matches("0\\.\\d{6}"), score.get("task_score"));
+        assertTrue(score.get("task_score_raw").matches("0\\.\\d{6}"), score.get("task_score_raw"));
+        assertEquals(biasModels.current().label(), score.get("bias_model"));
         assertTrue(score.get("n_eff").matches("\\d+\\.\\d{6}"), score.get("n_eff"));
         assertEquals("1", score.get("counted_evidence"));
         assertEquals("72", score.get("practical_test_score"));
@@ -165,6 +169,41 @@ class PilotExportIntegrationTest extends AbstractIntegrationTest {
         assertEquals(clock.instant().toString(), primary.get("assessed_at"));
         assertEquals("false", primary.get("superseded"));
         assertEquals("SECOND_RATER", byMentor(ratings, s.second()).get("assignment_reason"));
+    }
+
+    /*
+     * single: m1 alone rates 5. a: m1 rates 5, m2 rates 3. Confidence 5, all fresh: weight 3 each.
+     * One co-rated item: m1 leniency +2, n 1, shrunk 2/6 = 0.3333; m2 shrunk -0.3333.
+     * corrected: single 5 - 0.3333 = 4.6667 → 0.916675; a (4.6667 + 3.3333)/2 = 4 → 0.75
+     * task_score     = (3*0.916675 + 3*0.75 + 1) / (6 + 2) = 6.000025/8 = 0.750003125
+     * task_score_raw = (3*1 + 3*0.75 + 1) / 8 = 6.25/8 = 0.78125
+     */
+    @Test
+    void competencyHasTheCorrectedAndTheRawScoreAndNamesTheModel() throws Exception {
+        clock.set(Instant.now().truncatedTo(ChronoUnit.MICROS));
+        sampler.set(false);
+        TradeRef trade = fixtures.trade();
+        TaskRef task = fixtures.task(trade.tradeId(), 3, false);
+        TestStaff m1 = fixtures.mentor(trade.tradeId());
+        TestWorker worker = fixtures.worker(null);
+        TestStaff admin = fixtures.admin();
+        Scenario s = new Scenario(trade, task, m1, null, worker, admin);
+        approve(m1, submit(s), 5, 5, null);                     // m1 is the trade's only mentor
+        TestStaff m2 = fixtures.mentor(trade.tradeId());
+        sampler.set(true);
+        UUID a = submit(s);
+        sampler.set(false);
+        approve(m1, a, 5, 5, null);
+        approve(m2, a, 3, 5, null);
+        mvc.perform(post("/api/v1/admin/bias-model/recompute").header("Authorization", "Bearer " + admin.token()))
+                .andExpect(status().isOk());
+
+        List<Map<String, String>> scores = ownCompetency(s);
+
+        assertEquals(1, scores.size());
+        assertEquals("0.750003", scores.get(0).get("task_score"));
+        assertEquals("0.781250", scores.get(0).get("task_score_raw"));
+        assertEquals("dev-shrink-1 run " + biasModels.current().runId(), scores.get(0).get("bias_model"));
     }
 
     @Test

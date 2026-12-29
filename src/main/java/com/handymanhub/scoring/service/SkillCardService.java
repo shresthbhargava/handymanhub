@@ -5,7 +5,10 @@ import com.handymanhub.catalogue.TradeCatalogue;
 import com.handymanhub.identity.ProfileDirectory;
 import com.handymanhub.identity.User;
 import com.handymanhub.identity.WorkerRef;
+import com.handymanhub.scoring.BiasModel;
+import com.handymanhub.scoring.BiasModelService;
 import com.handymanhub.scoring.Competency;
+import com.handymanhub.scoring.EvidenceTerm;
 import com.handymanhub.scoring.TaskScore;
 import com.handymanhub.scoring.TradeCompetency;
 import com.handymanhub.scoring.VciCalculator;
@@ -23,11 +26,14 @@ import java.util.List;
 public class SkillCardService {
 
     private final Competency competency;
+    private final BiasModelService biasModels;
     private final ProfileDirectory profiles;
     private final TradeCatalogue catalogue;
 
-    public SkillCardService(Competency competency, ProfileDirectory profiles, TradeCatalogue catalogue) {
+    public SkillCardService(Competency competency, BiasModelService biasModels, ProfileDirectory profiles,
+                            TradeCatalogue catalogue) {
         this.competency = competency;
+        this.biasModels = biasModels;
         this.profiles = profiles;
         this.catalogue = catalogue;
     }
@@ -35,7 +41,7 @@ public class SkillCardService {
     public SkillCardDto ownCard(User actor) {
         WorkerRef worker = profiles.workerByUserId(actor.getId())
                 .orElseThrow(() -> new AccessDeniedException("No worker profile"));
-        return toDto(competency.forWorker(worker.workerProfileId()), false);
+        return toDto(worker, Terms.NONE);
     }
 
     public SkillCardDto explanation(Long workerListingId, User actor) {
@@ -45,25 +51,41 @@ public class SkillCardService {
         if (role != User.Role.WORKER && role != User.Role.ADMIN) {
             throw new AccessDeniedException("Not allowed to read competency");
         }
+        // To a worker, another participant's listing answers exactly like an
+        // unknown or unlinked one, so no worker learns which listings are pilot ones.
         WorkerRef worker = profiles.workerByListingId(workerListingId)
+                .filter(w -> role == User.Role.ADMIN || w.userId().equals(actor.getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Worker", workerListingId));
-        if (role == User.Role.WORKER && !worker.userId().equals(actor.getId())) {
-            throw new AccessDeniedException("Another worker's competency");
-        }
-        return toDto(competency.forWorker(worker.workerProfileId()), true);
+        return toDto(worker, role == User.Role.ADMIN ? Terms.WITH_RAW_RATING : Terms.CORRECTED_ONLY);
     }
 
-    private SkillCardDto toDto(List<TradeCompetency> trades, boolean withTerms) {
-        return new SkillCardDto(VciCalculator.FORMULA_VERSION, true, trades.stream()
+    /**
+     * Which terms the caller gets. A raw rating is for admins only: next to the
+     * corrected one on a single-rater item, it would tell a worker that mentor's
+     * leniency.
+     */
+    private enum Terms { NONE, CORRECTED_ONLY, WITH_RAW_RATING }
+
+    // One model for the whole card, so that it names the model every score used.
+    private SkillCardDto toDto(WorkerRef worker, Terms withTerms) {
+        BiasModel model = biasModels.current();
+        List<TradeCompetency> trades = competency.forWorker(worker.workerProfileId(), model);
+        return new SkillCardDto(VciCalculator.FORMULA_VERSION,
+                new SkillCardDto.BiasModelRef(model.version(), model.runId()), true, trades.stream()
                 .map(t -> new SkillCardDto.Trade(t.tradeCode(), t.nameEn(), t.nameHi(), t.level().level(),
                         t.level().tradeScore(), t.level().safetyCapped(), t.evidenceCount(),
                         t.tasks().stream().map(score -> toDto(score, withTerms)).toList()))
                 .toList());
     }
 
-    private SkillCardDto.Task toDto(TaskScore score, boolean withTerms) {
+    private SkillCardDto.Task toDto(TaskScore score, Terms withTerms) {
         TaskInfo task = catalogue.findTask(score.taskId()).orElseThrow();
+        List<EvidenceTerm> terms = switch (withTerms) {
+            case NONE -> null;
+            case CORRECTED_ONLY -> score.terms().stream().map(EvidenceTerm::withoutRawRating).toList();
+            case WITH_RAW_RATING -> score.terms();
+        };
         return new SkillCardDto.Task(score.code(), task.nameEn(), task.nameHi(), score.score(), score.nEff(),
-                score.levelShown(), withTerms ? score.terms() : null);
+                score.levelShown(), terms);
     }
 }

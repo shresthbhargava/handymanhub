@@ -1,6 +1,10 @@
 # Profile for a single virtual machine running MySQL, the backend and Caddy with
 # Docker Compose (deploy/vm/). Used for the Oracle Cloud Always Free set-up, and
-# unchanged on any other Linux VM.
+# unchanged on any other Linux VM or the home computer.
+#
+# Host settings only. The pilot's protections (closed marketplace and
+# registration, no demo seed, the db/pilot clean-up) are in application-pilot.yml;
+# deploy/vm/docker-compose.yml runs SPRING_PROFILES_ACTIVE=vm,pilot.
 spring:
   # Connection details come from SPRING_DATASOURCE_URL / _USERNAME / _PASSWORD and
   # the migration user from SPRING_FLYWAY_USER / _PASSWORD (deploy/vm/.env).
@@ -16,7 +20,8 @@ spring:
     database-platform: org.hibernate.dialect.MySQLDialect
     show-sql: false
   # Schema comes from the Flyway migrations, as in every other profile; Hibernate
-  # only checks that the entities match it.
+  # only checks that the entities match it. The locations are set by the pilot
+  # profile only (a list is replaced, not merged, by a later profile).
   flyway:
     enabled: true
 
