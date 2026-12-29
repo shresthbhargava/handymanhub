@@ -261,3 +261,99 @@ def decision_agreement(ratings: pd.DataFrame) -> DecisionAgreement:
                          dropna=False)
              .rename_axis(index="first decision", columns="second decision"))
     return DecisionAgreement(n, agree, agree / n if n >= MIN_ITEMS else None, n - in_kappa, table)
+
+
+# ---------------------------------------------------------------------------
+# Pre-declared secondary analyses (README.md, "Pre-registered decisions")
+# ---------------------------------------------------------------------------
+
+MIN_N_EFF = 3
+_N_EFF_TOLERANCE = 1e-9  # VciCalculator shows a level from n_eff >= 3 − 1e-9
+DROPPED_WARNING_SHARE = 0.01
+
+
+def strong(df: pd.DataFrame) -> pd.Series:
+    """Rows whose evidence is strong enough for the skill card to show a level."""
+    return df["n_eff"] >= MIN_N_EFF - _N_EFF_TOLERANCE
+
+
+def rho_where_strong(df: pd.DataFrame, n_boot: int = 10000, seed: int = DEFAULT_SEED) -> RhoResult | None:
+    """The primary statistic on the n_eff >= 3 subset only."""
+    return spearman_cluster_ci(df.loc[strong(df)], n_boot=n_boot, seed=seed)
+
+
+@dataclass(frozen=True)
+class TestedWithoutEvidence:
+    """Tested (worker, task) pairs, and how many of them have no counted evidence.
+
+    Those score exactly the prior, 0.5. A tested pair with no *submitted*
+    evidence at all has no row in competency.csv, so it cannot be counted here.
+    """
+    n_tested: int
+    n_without_counted_evidence: int
+
+
+def tested_without_evidence(df: pd.DataFrame) -> TestedWithoutEvidence:
+    tested = df["practical_test_score"].notna()
+    return TestedWithoutEvidence(int(tested.sum()), int((tested & (df["counted_evidence"] == 0)).sum()))
+
+
+def bias_model(df: pd.DataFrame) -> str:
+    """The bias model that corrected task_score; the export uses one per file."""
+    labels = df["bias_model"].dropna().unique()
+    if len(labels) != 1:
+        raise ValueError(f"competency.csv should name one bias model, found {sorted(labels)}")
+    return str(labels[0])
+
+
+# ---------------------------------------------------------------------------
+# Text the notebook prints
+# ---------------------------------------------------------------------------
+
+def describe_rho(label: str, result: RhoResult | None, df: pd.DataFrame, score: str = "task_score") -> str:
+    n_workers, n_pairs = (result.n_workers, result.n_pairs) if result else sample_size(df, score)
+    counts = f"n workers = {n_workers}, n pairs = {n_pairs}"
+    if result is None:
+        if n_workers < MIN_WORKERS or n_pairs < MIN_PAIRS:
+            why = f"needs at least {MIN_WORKERS} workers and {MIN_PAIRS} tested pairs"
+        else:
+            why = "rho is undefined, one of the columns is constant"
+        return f"{label}: not reported ({why}); {counts}"
+    text = (f"{label}: rho = {result.rho:.3f}, 95% cluster-bootstrap CI "
+            f"[{result.ci_low:.3f}, {result.ci_high:.3f}]; {counts}; "
+            f"resamples {result.n_boot}, dropped {result.n_dropped}")
+    if result.n_dropped > DROPPED_WARNING_SHARE * result.n_boot:
+        text += (f" WARNING: more than {DROPPED_WARNING_SHARE:.0%} of resamples had an undefined rho; "
+                 "the CI leaves them out and may be too narrow")
+    return text
+
+
+def summary(competency: pd.DataFrame, ratings: pd.DataFrame, n_boot: int = 10000,
+            seed: int = DEFAULT_SEED) -> str:
+    """Every pre-registered analysis, primary first, as lines of text."""
+    lines = [
+        describe_rho("PRIMARY task_score (bias-corrected) vs practical_test_score",
+                     spearman_cluster_ci(competency, n_boot, seed), competency),
+        describe_rho("SECONDARY task_score_raw (uncorrected) vs practical_test_score",
+                     spearman_cluster_ci(competency, n_boot, seed, score="task_score_raw"),
+                     competency, "task_score_raw"),
+        describe_rho("SECONDARY n_eff >= 3 subset, task_score vs practical_test_score",
+                     rho_where_strong(competency, n_boot, seed), competency.loc[strong(competency)]),
+    ]
+    missing = tested_without_evidence(competency)
+    lines.append(f"tested pairs with no counted evidence: {missing.n_without_counted_evidence} of "
+                 f"{missing.n_tested} tested (they score the prior 0.5 and are in the primary analysis)")
+    kappa = weighted_kappa(ratings)
+    decisions = decision_agreement(ratings)
+    if kappa is None:
+        lines.append(f"weighted kappa: not reported (needs {MIN_ITEMS} items both raters approved, "
+                     f"and ratings that are not all one value); n items = "
+                     f"{len(_first_two(ratings, rated_only=True))}")
+    else:
+        lines.append(f"weighted kappa (quadratic, fixed 1-5 scale): kappa = {kappa.kappa:.3f}; "
+                     f"n items = {kappa.n_items}; exact agreement {kappa.exact_agreement:.3f}")
+    share = "not reported" if decisions.agreement is None else f"{decisions.agreement:.3f}"
+    lines.append(f"decision agreement: {decisions.n_agree} of {decisions.n_items} co-rated items "
+                 f"({share}); {decisions.left_out_of_kappa} co-rated items are not in kappa")
+    lines.append(f"bias model: {bias_model(competency)}")
+    return "\n".join(lines)
