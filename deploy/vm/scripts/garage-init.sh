@@ -22,7 +22,8 @@ check_key GARAGE_BACKUP_KEY_ID GARAGE_BACKUP_SECRET_KEY
 
 garage() { compose exec -T garage /garage "$@"; }
 
-if garage status | grep -q 'NO ROLE'; then
+status=$(garage status)   # captured first: a failing command must not read as "role set"
+if grep -q 'NO ROLE' <<<"$status"; then
   node=$(garage node id -q | cut -d@ -f1)
   version=$(garage layout show | sed -n 's/.*[Cc]urrent cluster layout version: *\([0-9]*\).*/\1/p')
   garage layout assign -z home -c "${GARAGE_CAPACITY:-50G}" "$node" >/dev/null
@@ -36,7 +37,8 @@ import_key() {   # id, secret, name
   if garage key info "$1" >/dev/null 2>&1; then
     # An existing ID keeps its first secret; a changed secret in .env would
     # make every request fail with SignatureDoesNotMatch, so say so now.
-    if ! garage key info --show-secret "$1" | grep -q "$2"; then
+    info=$(garage key info --show-secret "$1")
+    if ! grep -qF -- "$2" <<<"$info"; then
       echo "The secret in .env for key $1 ($3) is not the one Garage has. Keep the old" >&2
       echo "secret, or make a new key ID together with the new secret." >&2
       exit 1

@@ -98,8 +98,8 @@ fi
 
 echo "== Nightly backup at 02:30 IST"
 # cron uses this computer's own timezone: work out what 02:30 IST is here.
-at=$(TZ="$(cat /etc/timezone 2>/dev/null || echo UTC)" date -d "02:30 IST" +'%M %H' 2>/dev/null \
-  || date -d "21:00 UTC" +'%M %H')
+# (India has no daylight saving; cron here doesn't follow this computer's DST changes either.)
+at=$(date -d 'TZ="Asia/Kolkata" 02:30' +'%M %H')
 cron_line="${at} * * * ${VM_DIR}/scripts/backup.sh >> ${VM_DIR}/backups/backup.log 2>&1"
 mkdir -p "${VM_DIR}/backups"
 chown "$RUN_AS" "${VM_DIR}/backups"

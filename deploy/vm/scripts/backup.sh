@@ -6,6 +6,9 @@
 #                (BACKUP_RCLONE_REMOTE), together with every photo from Garage.
 # Cron (installed by setup-host.sh) runs it daily; run it by hand before upgrades.
 #
+# After deleting many photos on purpose (a consent withdrawal), the safety guard
+# below refuses to sync; run once with  BACKUP_ACCEPT_DELETIONS=1 ./scripts/backup.sh
+#
 # If BACKUP_PING_URL is set (a free healthchecks.io check, for example), each
 # successful backup pings it and a failed one pings <url>/fail. The service
 # emails you when a ping is missing, so backups can't stop without you knowing.
@@ -72,30 +75,51 @@ if [ -n "${BACKUP_RCLONE_REMOTE:-}" ]; then
   # Guard: a photo store that comes back empty or much smaller (a lost Docker
   # volume, a reset Docker Desktop) must not make the off-site copy follow it.
   here=$(rclone_run lsf -R --files-only "garage:${bucket}" | wc -l)
-  # No off-site folder yet (first backup) counts as 0.
-  there=$(rclone_run lsf -R --files-only "${remote}photos/" 2>/dev/null | wc -l) || true
+  # Only "directory not found" (rclone exit 3: the first backup) counts as 0
+  # off-site; any other listing error fails the backup, so the guard can't be
+  # skipped by a network or token problem.
+  if listing=$(rclone_run lsf -R --files-only "${remote}photos/" 2>/dev/null); then
+    there=$(printf '%s' "$listing" | grep -c . || true)
+  else
+    rc=$?
+    if [ "$rc" -ne 3 ]; then
+      echo "Could not list the off-site photos (rclone exit $rc); not syncing." >&2
+      false
+    fi
+    there=0
+  fi
   dropped=$(( there - here ))
   suspicious=0
   if [ "$there" -gt 0 ] && [ "$here" -eq 0 ]; then suspicious=1; fi                                      # emptied
   if [ "$dropped" -gt 5 ] && [ $(( dropped * 10 )) -gt "$there" ]; then suspicious=1; fi   # >10% and >5 gone
-  if [ "$suspicious" = 1 ]; then
+  if [ "$suspicious" = 1 ] && [ "${BACKUP_ACCEPT_DELETIONS:-0}" != 1 ]; then
     echo "Garage has $here photos but the off-site copy has $there: refusing to sync." >&2
-    echo "If photos really were lost here, restore them: ./scripts/restore-photos.sh" >&2
+    echo "If photos were lost here, restore them:      ./scripts/restore-photos.sh" >&2
+    echo "If you deleted them on purpose (a consent withdrawal), accept it once:" >&2
+    echo "  BACKUP_ACCEPT_DELETIONS=1 ./scripts/backup.sh" >&2
     false
+  fi
+  if [ "$suspicious" = 1 ]; then
+    log "accepting $dropped deleted photos for this run (BACKUP_ACCEPT_DELETIONS=1)"
   fi
 
   log "syncing $here photos from Garage to ${remote}photos/"
   # A photo deleted here (for example after a consent withdrawal) is moved to
   # photos-deleted/<date>/ off-site; --max-delete is a second brake.
+  max_delete=20
+  if [ "${BACKUP_ACCEPT_DELETIONS:-0}" = 1 ] && [ "$dropped" -gt "$max_delete" ]; then max_delete=$dropped; fi
   rclone_run sync "garage:${bucket}" "${remote}photos/" \
-    --backup-dir "${remote}photos-deleted/$(date -u +%Y%m%d)" --max-delete 20 -q
+    --backup-dir "${remote}photos-deleted/$(date -u +%Y%m%d)" --max-delete "$max_delete" -q
 
-  # Purge whole photos-deleted/<date>/ folders once that date is 30 days past.
-  # (By folder name, the day of deletion; a file's own time is its upload time.)
+  # Purge whole photos-deleted/<date>/ folders 30 days after that date. The
+  # date is the night the backup noticed the deletion, so a deleted photo is
+  # gone from the off-site copy at most 31 days after it was deleted.
+  # (By folder name: a file's own time is its upload time.)
   cutoff=$(date -u -d '30 days ago' +%Y%m%d)
   rclone_run mkdir "${remote}photos-deleted"
-  for day in $(rclone_run lsf --dirs-only "${remote}photos-deleted/" | tr -d '/'); do
-    if [[ "$day" =~ ^[0-9]{8}$ ]] && [ "$day" -lt "$cutoff" ]; then
+  days=$(rclone_run lsf --dirs-only "${remote}photos-deleted/")   # a failed listing fails the backup
+  for day in $(printf '%s' "$days" | tr -d '/'); do
+    if [[ "$day" =~ ^[0-9]{8}$ ]] && [ "$day" -le "$cutoff" ]; then
       rclone_run purge "${remote}photos-deleted/${day}" -q
       log "removed photos deleted on ${day} from the off-site copy (over 30 days ago)"
     fi

@@ -85,7 +85,13 @@ This installs Docker, turns on automatic security updates and schedules the nigh
    ```
    A tagged server:
    - **does not expire** (an untagged device must log in again after 180 days, which would silently take the pilot offline);
-   - **can't reach your laptop or phone** on the tailnet unless a rule allows it. If your policy still has the default "everyone can reach everything" rule, change it so devices don't need to reach `tag:hunarsetu` except through Funnel, and `tag:hunarsetu` reaches nothing.
+   - **can be kept away from your laptop and phone.** The default policy lets every device reach every other, including the tagged server. Replace the default rule with one that covers only your own devices:
+     ```json
+     "acls": [
+       { "action": "accept", "src": ["autogroup:member"], "dst": ["autogroup:member:*"] }
+     ]
+     ```
+     Then the server reaches nothing on your tailnet, and Funnel still works (public visitors don't go through these rules). Use the policy editor's **Preview / tests** before saving.
 4. In **Settings → Keys**, **generate an auth key**:
    - one-off;
    - not ephemeral;
@@ -94,9 +100,11 @@ This installs Docker, turns on automatic security updates and schedules the nigh
 
    You'll paste it into `.env` once.
 
+   If the server already joined once *without* the tag, a new key changes nothing (it keeps its identity). Add the tag in the admin console instead: *Machines → hunarsetu → Edit ACL tags*.
+
 You don't need to install the Tailscale app on the computer. The stack runs its own Tailscale container.
 
-Your public address will be **`https://hunarsetu.<tailnet-name>`**, for example `https://hunarsetu.tail1234.ts.net`. If you ever set the stack up again from scratch, **delete the old `hunarsetu` machine in the admin console first**. Otherwise the new one becomes `hunarsetu-1`, and photo links (made for the old name) stop working.
+Your public address will be **`https://hunarsetu.<tailnet-name>`**, for example `https://hunarsetu.tail1234.ts.net`. If you ever set the stack up again from scratch, **delete the old `hunarsetu` machine in the admin console first**. Otherwise the new one becomes `hunarsetu-1`, and everything tied to the old name breaks: the Vercel API address, CORS and the photo links.
 
 ## 4. Fill in the settings
 
@@ -184,11 +192,12 @@ You should see the database copied and the photos synced. In Google Drive, a `hu
 
 How retention works off-site:
 - **Database backups** are kept for 30 days.
-- **Photos** are mirrored. A photo deleted on the server, for example after a consent withdrawal, moves to `photos-deleted/<date>/`. That folder is removed for good 30 days after the date of deletion.
-- **These deletions bypass Google Drive's trash.** So the longest a deleted item survives off-site is 30 days. Use that number in the consent wording and the withdrawal procedure.
+- **Photos** are mirrored. A photo deleted on the server, for example after a consent withdrawal, moves to `photos-deleted/<date>/` on the next nightly backup. That folder is removed for good 30 days later.
+- **These deletions bypass Google Drive's trash.** So a deleted photo is gone from the off-site copy **at most 31 days** after it was deleted, and a database backup after 30 days. Use those numbers in the consent wording and the withdrawal procedure.
 - **Safety brakes:**
   - if the photo store looks empty, or smaller by more than 10% and more than 5 photos, the backup **refuses to sync** and the alert fires, instead of letting the off-site copy follow it;
   - a single run deletes at most 20 photos.
+- **After deleting many photos on purpose** (a consent withdrawal), the guard will refuse until you accept it once: `BACKUP_ACCEPT_DELETIONS=1 ./scripts/backup.sh`. Never use it when you don't know why photos are missing; restore them instead (step 8.4).
 
 ## 8. Check it before anyone relies on it
 
@@ -231,7 +240,8 @@ How retention works off-site:
 | The address doesn't open from mobile data | Funnel isn't allowed in Access controls (step 3.3), HTTPS certificates are off (step 3.2), or the computer is off. `docker compose logs tailscale` usually says which. |
 | Photos stay "waiting to send" and Garage logs `SignatureDoesNotMatch` | `MEDIA_S3_PUBLIC_ENDPOINT` isn't exactly `https://` + `API_DOMAIN`. Fix it, then run `./scripts/deploy.sh --no-pull --no-build`. |
 | Photos are refused with a CORS error in the browser | `APP_CORS_ALLOWED_ORIGINS` doesn't exactly match the Vercel URL. Fix it and deploy again; `garage-init.sh` updates the photo bucket's CORS too. |
-| healthchecks.io says a backup is late | `tail backups/backup.log`. If Google refused, the token may have expired: run `rclone config` again and reconnect `gdrive`. |
+| healthchecks.io says a backup is late | `tail backups/backup.log`. If it says "refusing to sync", see step 7 (accepting deliberate deletions) or restore the photos. If Google refused, reconnect `gdrive` with the exact command from step 7.1 (run as your user, not with sudo); if `rclone.conf` was ever made by root, first run `sudo chown -R "$USER" rclone`. |
+| The two-network check shares one limit (every phone counts as one) | Docker gave the stack an address range the backend doesn't trust as a proxy. Run `docker network inspect hunarsetu_default \| grep Subnet`; if it is `10.x`, add `\|10\.\d{1,3}\.\d{1,3}\.\d{1,3}` to the end of `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES` in `docker-compose.home.yml` (a value in `.env` has no effect here) and run `./scripts/deploy.sh --no-pull --no-build`. |
 | Everything worked, then stopped after a Windows update | Windows restarted and nobody signed in, so Docker Desktop isn't running. |
 
 ## Moving to a VPS later

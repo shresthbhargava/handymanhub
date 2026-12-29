@@ -177,6 +177,7 @@ So for a lost phone: reset the PIN, tell the worker that anything not yet sent f
 5. Their access token is refused at once.
 6. After 10 minutes, repeat the call once more: it deletes any photo uploaded through a still-live upload URL.
 7. Add it to the withdrawal list kept for restores. Older backups and downloaded CSV exports still hold their data.
+8. **Home set-up only:** if the worker had more than a handful of photos, the next nightly backup may refuse to sync photos because so many disappeared at once; the backup alert fires. Run `BACKUP_ACCEPT_DELETIONS=1 ./scripts/backup.sh` once, in `deploy/vm`. The deleted photos leave the off-site copy at most 31 days later.
 
 ## Assessment backlog
 
