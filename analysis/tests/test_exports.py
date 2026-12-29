@@ -83,3 +83,21 @@ def test_an_unknown_boolean_is_refused():
     broken = COMPETENCY_CSV.replace(",true,", ",yes,", 1)
     with pytest.raises(ValueError, match="safety_critical"):
         phase2.load_competency(io.StringIO(broken))
+
+
+def test_an_unknown_decision_is_refused():
+    broken = RATINGS_CSV.replace(",REJECTED,", ",MAYBE,", 1)
+    with pytest.raises(ValueError, match="decision"):
+        phase2.load_ratings(io.StringIO(broken))
+
+
+@pytest.mark.parametrize("rating", ["0", "6", "3.5", "-1"])
+def test_a_rating_outside_one_to_five_is_refused(rating):
+    broken = RATINGS_CSV.replace(",APPROVED,4,", f",APPROVED,{rating},", 1)
+    with pytest.raises(ValueError, match="rating"):
+        phase2.load_ratings(io.StringIO(broken))
+
+
+def test_a_blank_rating_is_allowed():
+    df = phase2.load_ratings(io.StringIO(RATINGS_CSV))
+    assert df["rating"].isna().sum() == 1

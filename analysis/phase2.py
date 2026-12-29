@@ -72,6 +72,13 @@ def load_ratings(source) -> pd.DataFrame:
     _booleans(df, "superseded")
     _numbers(df, ["rating", "confidence"])
     _instants(df, "assessed_at")
+    unknown = sorted(set(df["decision"].dropna()) - set(DECISIONS))
+    if unknown or df["decision"].isna().any():
+        raise ValueError(f"decision: expected one of {list(DECISIONS)}, found {unknown or 'an empty cell'}")
+    rated = df["rating"].dropna()
+    outside = sorted(set(rated[~rated.isin(CATEGORIES)]))
+    if outside:
+        raise ValueError(f"rating: expected a whole number 1-5 or blank, found {outside}")
     return df
 
 
