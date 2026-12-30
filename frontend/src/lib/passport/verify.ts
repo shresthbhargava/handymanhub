@@ -5,7 +5,8 @@ import { verifyAsync } from "@noble/ed25519";
  * does: compact JWS, EdDSA (Ed25519). The signature is checked over the bytes
  * received, never over a re-serialised payload. A key this device doesn't
  * know or no longer trusts, or a payload version it doesn't know, cannot be
- * checked: that is never "not genuine".
+ * checked: that is never "not genuine". Nor is a signed payload this page
+ * can't read.
  */
 
 /** A key from /api/v1/passport/keys: x is the raw Ed25519 key in base64url; notAfter in epoch seconds, null for the current key. */
@@ -103,15 +104,17 @@ export async function verifyPassport(token: string, keys: PassportKey[], nowMs: 
   // zip215: false is RFC 8032's strict rule, the same on every browser.
   if (!(await verifyAsync(signature, input, raw, { zip215: false }))) return notGenuine;
 
+  // From here on HunarSetu signed it, so nothing was tampered with: a payload
+  // this page can't read is in a format it doesn't know (or a backend bug),
+  // and saying "not genuine" about it would be false.
+  const unreadable = { verdict: "cannot_check", reason: "version" } as const;
   let payload: unknown;
   try {
     payload = json(b64urlDecode(parts[1]));
   } catch {
-    return notGenuine;
+    return unreadable;
   }
-  // Signed by HunarSetu, but in a format this page doesn't know.
-  if (!isObject(payload) || payload.v !== 1) return { verdict: "cannot_check", reason: "version" };
-  if (!isPayload(payload)) return notGenuine;
+  if (!isObject(payload) || payload.v !== 1 || !isPayload(payload)) return unreadable;
   const expired = Math.floor(nowMs / 1000) >= payload.exp;
   return { verdict: expired ? "expired" : "genuine", payload };
 }

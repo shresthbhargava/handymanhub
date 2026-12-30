@@ -12,9 +12,9 @@ import java.util.Set;
 /**
  * Checks a passport the way /verify/ does on the phone. The signature is
  * checked over the bytes received, never over a re-serialised payload. A
- * token whose key is unknown, or no longer trusted, or whose payload is not
- * version 1, cannot be checked: that is never "not genuine". The header must
- * be exactly {alg, kid}.
+ * token whose key is unknown, or no longer trusted, or whose signed payload
+ * is not version 1 or can't be read, cannot be checked: that is never "not
+ * genuine". The header must be exactly {alg, kid}.
  */
 public final class PassportVerifier {
 
@@ -81,7 +81,9 @@ public final class PassportVerifier {
             }
             payload = PassportJson.MAPPER.treeToValue(tree, PassportPayload.class);
         } catch (IOException | IllegalArgumentException e) {
-            return NOT_GENUINE;
+            // The signature is valid, so nothing was tampered with: a payload we
+            // signed but can't read is our bug, never "not genuine".
+            return CANNOT_CHECK;
         }
         boolean expired = now.getEpochSecond() >= payload.exp();
         return new Verification(expired ? Verdict.EXPIRED : Verdict.GENUINE, payload);

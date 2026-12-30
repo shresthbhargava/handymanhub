@@ -21,12 +21,16 @@ const seed = new Uint8Array(Buffer.from(golden.signingKeyPkcs8, "base64").subarr
 export const b64url = (bytes: Uint8Array | string) =>
   Buffer.from(typeof bytes === "string" ? new TextEncoder().encode(bytes) : bytes).toString("base64url");
 
-/** A token signed with the golden key over exactly the header and payload text given. */
-export async function signed(headerJson: string, payloadJson: string) {
-  const input = `${b64url(headerJson)}.${b64url(payloadJson)}`;
+/** A token signed with the golden key over exactly the two encoded parts given. */
+export async function signedParts(headerPart: string, payloadPart: string) {
+  const input = `${headerPart}.${payloadPart}`;
   const signature = await signAsync(new TextEncoder().encode(input), seed);
   return `${input}.${b64url(signature)}`;
 }
+
+/** A token signed with the golden key over exactly the header and payload text given. */
+export const signed = (headerJson: string, payloadJson: string) =>
+  signedParts(b64url(headerJson), b64url(payloadJson));
 
 /** The golden payload with some fields changed, signed under the golden kid. */
 export const withPayload = (change: Record<string, unknown>) =>

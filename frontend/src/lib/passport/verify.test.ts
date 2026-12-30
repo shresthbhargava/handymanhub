@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { b64url, golden, goldenKey, signed, withPayload } from "./testTokens";
+import { b64url, golden, goldenKey, signed, signedParts, withPayload } from "./testTokens";
 import { b64urlDecode, verifyPassport, type PassportKey } from "./verify";
 
 // Before the golden passport's exp (1806537600, 2027-04-01).
@@ -149,7 +149,9 @@ describe("verifyPassport", () => {
     expect((await verifyPassport(forged, [goldenKey], exp * 1000)).verdict).toBe("not_genuine");
   });
 
-  it("aSignedVersion1PayloadOfTheWrongShapeIsNotGenuine", async () => {
+  // A valid signature rules out tampering: a payload HunarSetu signed but this
+  // page can't read is a backend bug, never "not genuine".
+  it("aSignedPayloadOfTheWrongShapeCannotBeChecked", async () => {
     for (const change of [
       { pid: 5 },
       { name: null },
@@ -160,9 +162,40 @@ describe("verifyPassport", () => {
       { exp: undefined },
     ]) {
       const token = await withPayload(change);
-      expect((await verifyPassport(token, [goldenKey], NOW)).verdict, JSON.stringify(change)).toBe(
-        "not_genuine",
-      );
+      expect(await verifyPassport(token, [goldenKey], NOW), JSON.stringify(change)).toEqual({
+        verdict: "cannot_check",
+        reason: "version",
+      });
     }
+  });
+
+  it("aSignedPayloadThatCannotBeDecodedCannotBeChecked", async () => {
+    const header = b64url(HEADER);
+    for (const payload of [
+      b64url("not json"),
+      b64url(new Uint8Array([0xff, 0xfe, 0x7b, 0x7d])), // not UTF-8
+      "AAECAx", // not canonical base64url
+      "",
+    ]) {
+      const token = await signedParts(header, payload);
+      expect(await verifyPassport(token, [goldenKey], NOW), payload).toEqual({
+        verdict: "cannot_check",
+        reason: "version",
+      });
+    }
+  });
+
+  // ZIP-215 (noble's default) accepts the identity point as a public key with
+  // R = identity and s = 0 for any message; RFC 8032 strict mode must not.
+  it("strictRfc8032RejectsASmallOrderKeyThatZip215Accepts", async () => {
+    const identity = new Uint8Array(32);
+    identity[0] = 0x01;
+    const signature = new Uint8Array(64);
+    signature[0] = 0x01;
+    const [header, payload] = parts(golden.token);
+    const token = `${header}.${payload}.${b64url(signature)}`;
+
+    const result = await verifyPassport(token, [{ ...goldenKey, x: b64url(identity) }], NOW);
+    expect(result.verdict).not.toBe("genuine");
   });
 });

@@ -159,8 +159,25 @@ class PassportTokenTest {
         assertEquals(Verdict.NOT_GENUINE, verdictOf(forged));
     }
 
+    // Signed by us, so not tampered with: a payload the verifier can't read is
+    // a bug on our side, and "not genuine" would be false about a real passport.
+    @Test
+    void aSignedPayloadThatCannotBeReadCannotBeChecked() {
+        String header = b64("{\"alg\":\"EdDSA\",\"kid\":\"" + keys.current().orElseThrow().kid() + "\"}");
+        String wrongType = "{\"v\":1,\"pid\":\"AAECAwQFBgcICQoLDA0ODw\",\"name\":\"A\",\"trades\":[],"
+                + "\"iat\":\"today\",\"exp\":" + (IAT + DAYS_90) + "}";
+        for (String payload : List.of(b64("not json"), "AAECAx", b64(wrongType),
+                Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[] {(byte) 0xff, (byte) 0xfe}))) {
+            assertEquals(Verdict.CANNOT_CHECK, verdictOf(signedParts(header, payload)), payload);
+        }
+    }
+
     private String signed(String headerJson, String payloadJson) {
-        String input = b64(headerJson) + "." + b64(payloadJson);
+        return signedParts(b64(headerJson), b64(payloadJson));
+    }
+
+    private String signedParts(String headerPart, String payloadPart) {
+        String input = headerPart + "." + payloadPart;
         return input + "." + Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(keys.signer().signBytes(input.getBytes(StandardCharsets.US_ASCII)));
     }
