@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { AdminScreen } from "@/components/admin/AdminScreen";
-import { exportFileName, exportProblem, saveBlob, type ExportKind } from "@/lib/adminData";
+import { exportFileName, exportPath, exportProblem, saveBlob, type ExportKind } from "@/lib/adminData";
 import { useServices } from "@/lib/services";
 
 export default function ExportPage() {
@@ -13,6 +13,7 @@ export default function ExportPage() {
 const FILES = [
   { kind: "competency", icon: "📊", label: "downloadCompetency" },
   { kind: "ratings", icon: "📝", label: "downloadRatings" },
+  { kind: "bias-model", icon: "⚖️", label: "downloadBiasModel" },
 ] as const;
 
 type Outcome = { saved: string } | { problem: ReturnType<typeof exportProblem> };
@@ -35,12 +36,12 @@ function Export({ userId }: { userId: number }) {
     setBusy(kind);
     setOutcome(null);
     try {
-      const blob = await api.download(`/api/v1/pilot/export/${kind}.csv`, { asUser: userId, timeoutMs: 120_000 });
+      const blob = await api.download(exportPath(kind), { asUser: userId, timeoutMs: 120_000 });
       const name = exportFileName(kind);
       saveBlob(blob, name);
       setOutcome({ saved: name });
     } catch (e) {
-      console.warn(`Could not download ${kind}.csv`, e);
+      console.warn(`Could not download ${exportPath(kind)}`, e);
       setOutcome({ problem: exportProblem(e) });
     }
     running.current = false;

@@ -298,6 +298,7 @@
     "exportHelp": "Data for the study, with pseudonyms instead of names.",
     "downloadCompetency": "Download scores (CSV)",
     "downloadRatings": "Download ratings (CSV)",
+    "downloadBiasModel": "Download mentor bias model (CSV)",
     "downloading": "Preparing the file…",
     "downloaded": "Downloaded {file}.",
     "exportNotConfigured": "Export is not set up on the server. Ask whoever runs it to set PILOT_EXPORT_KEY.",

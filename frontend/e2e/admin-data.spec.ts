@@ -322,6 +322,7 @@ const COMPETENCY_HEADER =
   "worker_pid,trade_code,task_code,difficulty,safety_critical,task_score,task_score_raw,bias_model,n_eff,counted_evidence,practical_test_score,practical_test_date";
 const RATINGS_HEADER =
   "evidence_pid,worker_pid,task_code,capture_mode,mentor_pid,assignment_reason,decision,rating,confidence,assessed_at,superseded";
+const BIAS_MODEL_HEADER = "run_id,method,computed_at,items_used,mentor_pid,n,leniency,shrunk";
 
 function today() {
   const now = new Date();
@@ -329,19 +330,20 @@ function today() {
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }
 
-test("exportDownloadsBothCsvs", async ({ page }) => {
+test("exportDownloadsAllThreeCsvs", async ({ page }) => {
   // Something to export: one approved item.
   const id = await submitEvidence(pilot, readFileSync(PHOTO));
   await assess(pilot.mentors[0], id, { decision: "APPROVED", rating: 4 });
   await open(page, t.export, "/admin/export/");
 
-  for (const [label, name, header] of [
-    [t.downloadCompetency, "competency", COMPETENCY_HEADER],
-    [t.downloadRatings, "ratings", RATINGS_HEADER],
+  for (const [label, name, path, header] of [
+    [t.downloadCompetency, "competency", "competency", COMPETENCY_HEADER],
+    [t.downloadRatings, "ratings", "ratings", RATINGS_HEADER],
+    [t.downloadBiasModel, "bias-model", "bias_model", BIAS_MODEL_HEADER],
   ]) {
     // Read on either side of the click: a run that crosses midnight may name the file either day.
     const before = today();
-    const asked = page.waitForRequest((r) => r.url().endsWith(`/api/v1/pilot/export/${name}.csv`));
+    const asked = page.waitForRequest((r) => r.url().endsWith(`/api/v1/pilot/export/${path}.csv`));
     const download = page.waitForEvent("download");
     await button(page, label).click();
     // Fetched with the token, not opened as a link the browser would send without it.
@@ -350,7 +352,8 @@ test("exportDownloadsBothCsvs", async ({ page }) => {
     expect([before, today()].map((day) => `hunarsetu-${name}-${day}.csv`)).toContain(file.suggestedFilename());
     const text = readFileSync((await file.path())!, "utf8");
     expect(text.split("\r\n")[0]).toBe(header);
-    expect(text.split("\r\n").length).toBeGreaterThan(2);
+    // Before the first bias-model run, bias_model.csv is its header alone.
+    if (name !== "bias-model") expect(text.split("\r\n").length).toBeGreaterThan(2);
     await expect(page.getByText(fill(t.downloaded, file.suggestedFilename()))).toBeVisible();
   }
   await expectBigTapTargets(page);

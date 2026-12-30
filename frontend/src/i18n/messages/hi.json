@@ -298,6 +298,7 @@
     "exportHelp": "अध्ययन का डेटा, नाम की जगह छद्म पहचान के साथ।",
     "downloadCompetency": "स्कोर डाउनलोड करें (CSV)",
     "downloadRatings": "रेटिंग डाउनलोड करें (CSV)",
+    "downloadBiasModel": "मेंटर बायस मॉडल डाउनलोड करें (CSV)",
     "downloading": "फ़ाइल बन रही है…",
     "downloaded": "{file} डाउनलोड हुई।",
     "exportNotConfigured": "सर्वर पर डाउनलोड चालू नहीं है। सर्वर चलाने वाले से PILOT_EXPORT_KEY सेट करने को कहें।",
