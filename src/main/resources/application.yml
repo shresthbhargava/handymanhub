@@ -100,6 +100,20 @@ app:
     # Customer self-registration (POST /api/v1/auth/register). Off on the pilot
     # server (the pilot profile, application-pilot.yml).
     enabled: true
+  passport:
+    # Signed skill passports (spec 5.5, counts only): POST /api/v1/me/passport,
+    # POST /api/v1/passport/status, GET /api/v1/passport/keys. Off on the pilot
+    # server (the pilot profile, application-pilot.yml) until a consent version
+    # covers sharing a passport; every endpoint is then a 404.
+    enabled: true
+    # The Ed25519 key pair (docs/runbook.md, Passport keys). Base64 PKCS#8 and
+    # base64 X.509 SPKI; never logged. Without them, or if they are not one
+    # pair, issuing answers 503 and everything else works.
+    signing-key: ${PASSPORT_SIGNING_KEY:}
+    public-key: ${PASSPORT_PUBLIC_KEY:}
+    # Retired public keys, still trusted for passports they signed until
+    # not-after: a list of {public-key: <base64 SPKI>, not-after: <ISO instant>}.
+    retired-keys: []
   seed:
     # Demo customer and workers in an empty marketplace (local development).
     # Off on the pilot server (the pilot profile, application-pilot.yml).

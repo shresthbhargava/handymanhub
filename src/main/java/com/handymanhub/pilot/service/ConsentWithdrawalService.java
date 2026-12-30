@@ -11,6 +11,7 @@ import com.handymanhub.identity.ProfileDirectory;
 import com.handymanhub.identity.User;
 import com.handymanhub.identity.WorkerRef;
 import com.handymanhub.marketplace.WorkerListings;
+import com.handymanhub.passport.Passports;
 import com.handymanhub.pilot.repository.PracticalTestRepository;
 import com.handymanhub.shared.ResourceNotFoundException;
 import org.springframework.stereotype.Service;
@@ -33,12 +34,14 @@ public class ConsentWithdrawalService {
     private final AssignmentCancellation assignments;
     private final AssessmentErasure assessments;
     private final PracticalTestRepository practicalTests;
+    private final Passports passports;
     private final AuditService audit;
 
     public ConsentWithdrawalService(ProfileDirectory profiles, ConsentRegistry consents, AccountErasure accounts,
                                     WorkerListings listings, EvidenceWithdrawal evidence,
                                     AssignmentCancellation assignments, AssessmentErasure assessments,
-                                    PracticalTestRepository practicalTests, AuditService audit) {
+                                    PracticalTestRepository practicalTests, Passports passports,
+                                    AuditService audit) {
         this.profiles = profiles;
         this.consents = consents;
         this.accounts = accounts;
@@ -47,6 +50,7 @@ public class ConsentWithdrawalService {
         this.assignments = assignments;
         this.assessments = assessments;
         this.practicalTests = practicalTests;
+        this.passports = passports;
         this.audit = audit;
     }
 
@@ -60,6 +64,9 @@ public class ConsentWithdrawalService {
                 .orElseThrow(() -> new ResourceNotFoundException("Worker profile", workerProfileId));
         consents.lockWorker(worker.userId());
         boolean consented = consents.hasActiveConsent(worker.userId());
+        // After the lock, so no passport can be issued past the withdrawal. A
+        // passport someone was already shown stays signed; status says not current.
+        passports.revokeAllFor(workerProfileId);
 
         List<UUID> withdrawn = evidence.withdrawAllOf(workerProfileId);
         int cancelled = assignments.cancelOpenFor(withdrawn);

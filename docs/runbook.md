@@ -158,13 +158,13 @@ Two hosting guides use the Compose stack and scripts in [`deploy/vm/`](../deploy
 
 Do this after every backend deploy, every `./scripts/deploy.sh` run included (`--no-pull --no-build` too: it recreates the container from `.env`). If any step gives a different answer, the server is not protecting participants: stop onboarding and fix the profiles first (see [Real participants](#real-participants-only-on-a-pilot-deployment)).
 
-1. **The startup line.** The backend logs the three switches once at startup:
+1. **The startup line.** The backend logs the four switches once at startup:
 
    ```bash
    cd ~/handymanhub/deploy/vm && docker compose logs backend | grep 'Pilot switches' | tail -1
    ```
 
-   It must read `Pilot switches: marketplace public=false, registration enabled=false, demo seed=false (profiles: vm,pilot)`. (Elsewhere, search the host's log for `Pilot switches`.)
+   It must read `Pilot switches: marketplace public=false, registration enabled=false, demo seed=false, passport enabled=false (profiles: vm,pilot)`. (Elsewhere, search the host's log for `Pilot switches`.)
 
 2. **The marketplace is closed to anonymous callers** (401):
 

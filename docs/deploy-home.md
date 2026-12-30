@@ -207,7 +207,7 @@ How retention works off-site:
 
    **Pilot switches, after this and every later deploy:** the [pilot switches check](runbook.md#pilot-switches-check-after-every-deploy). In short, every line must give the answer shown, or stop and fix it before anyone is onboarded:
    ```bash
-   docker compose logs backend | grep 'Pilot switches' | tail -1   # marketplace public=false, registration enabled=false, demo seed=false (profiles: vm,pilot)
+   docker compose logs backend | grep 'Pilot switches' | tail -1   # marketplace public=false, registration enabled=false, demo seed=false, passport enabled=false (profiles: vm,pilot)
    API=https://<API_DOMAIN>
    curl -s -o /dev/null -w '%{http_code}\n' "$API/api/v1/workers"                                    # 401
    curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" "$API/api/v1/workers"  # 403, with the test worker's token (never create a test mentor in a pilot trade)

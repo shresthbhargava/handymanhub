@@ -35,6 +35,12 @@ pilot:
   export-key: test-only-pilot-export-key
 
 app:
+  # RFC 8032 section 7.1 TEST 1: a published test vector, not a secret
+  # (src/test/resources/passport/golden-token.json). Stands in for
+  # PASSPORT_SIGNING_KEY and PASSPORT_PUBLIC_KEY.
+  passport:
+    signing-key: MC4CAQAwBQYDK2VwBCIEIJ1hsZ3v/VpguoRK9JLsLMREScVpezJpGXA7rAMcrn9g
+    public-key: MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=
   # The nightly bias model job must not fire mid-test.
   scheduling:
     enabled: false

@@ -1,0 +1,503 @@
+package com.handymanhub.integration;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.handymanhub.AbstractIntegrationTest;
+import com.handymanhub.evidence.media.MediaStore;
+import com.handymanhub.identity.AccountErasure;
+import com.handymanhub.identity.ConsentRegistry;
+import com.handymanhub.passport.token.PassportKey;
+import com.handymanhub.passport.token.PassportKeys;
+import com.handymanhub.passport.token.PassportVerifier;
+import com.handymanhub.passport.token.PassportVerifier.Verdict;
+import com.handymanhub.passport.token.PassportVerifier.Verification;
+import com.handymanhub.support.ControllableSampler;
+import com.handymanhub.support.EvidenceFlows;
+import com.handymanhub.support.MutableClock;
+import com.handymanhub.support.PilotFixtures;
+import com.handymanhub.support.PilotFixtures.TaskRef;
+import com.handymanhub.support.PilotFixtures.TestStaff;
+import com.handymanhub.support.PilotFixtures.TestWorker;
+import com.handymanhub.support.PilotFixtures.TradeRef;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+// The skill passport (spec 5.5, counts only): issuing, status, keys, revoking.
+@AutoConfigureMockMvc
+class PassportIntegrationTest extends AbstractIntegrationTest {
+
+    private static final String ISSUE = "/api/v1/me/passport";
+    private static final String REVOKE = "/api/v1/me/passport/revoke";
+    private static final String STATUS = "/api/v1/passport/status";
+    private static final String KEYS = "/api/v1/passport/keys";
+    private static final String DEVICE_TIME = "2001-02-03T04:05:06Z";
+    private static final byte[] SPKI_PREFIX = HexFormat.of().parseHex("302a300506032b6570032100");
+
+    @Autowired PilotFixtures fixtures;
+    @Autowired MediaStore store;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired MockMvc mvc;
+    @Autowired TestRestTemplate http;
+    @Autowired ObjectMapper json;
+    @Autowired MutableClock clock;
+    @Autowired ControllableSampler sampler;
+    @Autowired ConsentRegistry consents;
+    @Autowired AccountErasure accounts;
+    @Autowired PlatformTransactionManager transactionManager;
+
+    private EvidenceFlows flows;
+    private TradeRef trade;
+    private TaskRef task;
+    private TestStaff mentor;
+
+    @BeforeEach
+    void setUp() {
+        clock.set(Instant.now().truncatedTo(ChronoUnit.MICROS));
+        sampler.set(false);
+        flows = new EvidenceFlows(mvc, json, store);
+        trade = fixtures.trade();
+        task = fixtures.task(trade.tradeId(), 3, false);
+        mentor = fixtures.mentor(trade.tradeId());
+    }
+
+    // ── issuing ──────────────────────────────────────────────────
+
+    @Test
+    void aWorkerIssuesAPassportThatVerifiesWithThePublishedKeys() throws Exception {
+        TestWorker worker = workerWithEvidence(2);
+        long audits = audits("PASSPORT_ISSUED");
+
+        JsonNode issued = issued(worker, "FULL");
+
+        String token = issued.get("token").asText();
+        String pid = issued.get("pid").asText();
+        Verification checked = PassportVerifier.verify(token, publishedKeys(), clock.instant());
+        assertEquals(Verdict.GENUINE, checked.verdict());
+        assertEquals(1, checked.payload().v());
+        assertEquals(pid, checked.payload().pid());
+        assertEquals(22, pid.length());
+        assertEquals(16, Base64.getUrlDecoder().decode(pid).length);
+        assertEquals("Test Worker", checked.payload().name());
+        assertEquals(1, checked.payload().trades().size());
+        assertEquals(trade.code(), checked.payload().trades().get(0).trade());
+        assertEquals(2, checked.payload().trades().get(0).items());
+        assertEquals(1, checked.payload().trades().get(0).mentors());
+        assertEquals(Duration.ofDays(90).toSeconds(), checked.payload().exp() - checked.payload().iat());
+        assertEquals(clock.instant().getEpochSecond(), checked.payload().iat());
+        assertEquals(Instant.ofEpochSecond(checked.payload().exp()), Instant.parse(issued.get("expiresAt").asText()));
+
+        Map<String, Object> row = jdbc.queryForMap("SELECT * FROM passports WHERE pid = ?", pid);
+        assertEquals(worker.workerProfileId(), ((Number) row.get("WORKER_PROFILE_ID")).longValue());
+        assertEquals(List.of("PID", "WORKER_PROFILE_ID", "KID", "ISSUED_AT", "EXPIRES_AT", "ENDED_AT", "END_REASON")
+                .stream().sorted().toList(), row.keySet().stream().sorted().toList());
+        assertEquals(checked.payload().pid(), row.get("PID"));
+        assertEquals(publishedKeys().get(0).kid(), row.get("KID"));
+        assertEquals(audits + 1, audits("PASSPORT_ISSUED"));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM audit_events WHERE action = 'PASSPORT_ISSUED' "
+                + "AND entity_id = ?", Integer.class, pid));
+        assertEquals("current", statusOf(pid));
+    }
+
+    // Counts and a name: no phone, no internal ids, no practical-test fields.
+    @Test
+    void thePayloadHoldsOnlyTheNameAndCounts() throws Exception {
+        TestWorker worker = workerWithEvidence(1);
+        TestStaff assessor = fixtures.assessor();
+        mvc.perform(post("/api/v1/pilot/practical-tests")
+                        .header("Authorization", "Bearer " + assessor.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("workerProfileId", worker.workerProfileId(),
+                                "taskId", task.taskId(), "score", 91, "conductedAt", clock.instant().toString(),
+                                "notes", "secret note"))))
+                .andExpect(status().isCreated());
+
+        String payload = payloadJson(issued(worker, "FULL").get("token").asText());
+
+        JsonNode node = json.readTree(payload);
+        assertEquals(List.of("v", "pid", "name", "trades", "iat", "exp"), fieldNames(node));
+        assertEquals(List.of("trade", "items", "mentors"), fieldNames(node.get("trades").get(0)));
+        assertFalse(payload.contains(worker.phone()), payload);
+        assertFalse(payload.contains("secret note"), payload);
+        assertFalse(payload.contains("91"), payload);
+        for (String field : List.of("phone", "score", "level", "workerProfileId", "userId", "practical", "district")) {
+            assertFalse(payload.toLowerCase().contains(field.toLowerCase()), field + " in " + payload);
+        }
+    }
+
+    @Test
+    void theWorkerMayShowTheFirstNameOnly() throws Exception {
+        TestWorker worker = workerWithEvidence(1);
+        jdbc.update("UPDATE users SET name = ? WHERE id = ?", "सुनीता देवी", worker.userId());
+
+        assertEquals("सुनीता देवी", payload(issued(worker, "FULL")).get("name").asText());
+        assertEquals("सुनीता", payload(issued(worker, "FIRST")).get("name").asText());
+    }
+
+    @Test
+    void aNameThatCouldDisplayAsSomethingElseIsRefused() throws Exception {
+        TestWorker worker = workerWithEvidence(1);
+        jdbc.update("UPDATE users SET name = ? WHERE id = ?", "Ram\u202eKumar", worker.userId());
+
+        issue(worker.token(), "FULL").andExpect(status().isBadRequest());
+        issue(worker.token(), "SOMEONE ELSE").andExpect(status().isBadRequest());
+        mvc.perform(post(ISSUE).header("Authorization", "Bearer " + worker.token())
+                .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isBadRequest());
+        assertEquals(0, passportRows(worker));
+    }
+
+    // Owner decision, 2026-12-30: a safety-capped trade is left off.
+    @Test
+    void safetyCappedTradesAndTradesWithNothingCountedAreLeftOff() throws Exception {
+        TestWorker worker = workerWithEvidence(1);
+        TradeRef capped = fixtures.trade();
+        TaskRef dangerous = fixtures.task(capped.tradeId(), 3, true);
+        TestStaff cappedMentor = fixtures.mentor(capped.tradeId());
+        approve(cappedMentor, flows.submit(worker.token(), null, dangerous.taskId(), DEVICE_TIME), 1);
+        TradeRef rejected = fixtures.trade();
+        TaskRef plain = fixtures.task(rejected.tradeId(), 2, false);
+        TestStaff rejecting = fixtures.mentor(rejected.tradeId());
+        flows.assess(rejecting.token(), flows.submit(worker.token(), null, plain.taskId(), DEVICE_TIME),
+                Map.of("decision", "REJECTED", "confidence", 4, "comment", "redo")).andExpect(status().isCreated());
+
+        JsonNode trades = payload(issued(worker, "FULL")).get("trades");
+
+        assertEquals(1, trades.size());
+        assertEquals(trade.code(), trades.get(0).get("trade").asText());
+    }
+
+    @Test
+    void withNoTradeToShowIssuingIsAConflict() throws Exception {
+        TestWorker nothing = fixtures.worker(null);
+        issue(nothing.token(), "FULL").andExpect(status().isConflict());
+
+        TestWorker onlyCapped = fixtures.worker(null);
+        TaskRef dangerous = fixtures.task(trade.tradeId(), 3, true);
+        approve(mentor, flows.submit(onlyCapped.token(), null, dangerous.taskId(), DEVICE_TIME), 1);
+        issue(onlyCapped.token(), "FULL").andExpect(status().isConflict());
+
+        assertEquals(0, passportRows(nothing) + passportRows(onlyCapped));
+    }
+
+    @Test
+    void reissuingSupersedesTheEarlierPassport() throws Exception {
+        TestWorker worker = workerWithEvidence(1);
+        String first = issued(worker, "FULL").get("pid").asText();
+
+        String second = issued(worker, "FIRST").get("pid").asText();
+
+        assertNotEquals(first, second);
+        assertEquals("not_current", statusOf(first));
+        assertEquals("current", statusOf(second));
+        assertEquals("SUPERSEDED", jdbc.queryForObject("SELECT end_reason FROM passports WHERE pid = ?",
+                String.class, first));
+    }
+
+    @Test
+    void aWorkerWithoutActiveConsentCannotIssue() throws Exception {
+        TestWorker worker = workerWithEvidence(1);
+        jdbc.update("UPDATE consents SET withdrawn_at = ? WHERE worker_user_id = ?",
+                java.sql.Timestamp.from(clock.instant()), worker.userId());
+
+        issue(worker.token(), "FULL").andExpect(status().isForbidden());
+        assertEquals(0, passportRows(worker));
+    }
+
+    // ── status ───────────────────────────────────────────────────
+
+    @Test
+    void statusSaysOnlyCurrentOrNotCurrent() throws Exception {
+        TestWorker worker = workerWithEvidence(1);
+        String pid = issued(worker, "FULL").get("pid").asText();
+        long audited = jdbc.queryForObject("SELECT COUNT(*) FROM audit_events", Long.class);
+
+        for (String body : List.of("{\"pid\":\"" + pid + "\"}")) {
+            mvc.perform(post(STATUS).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(content("{\"status\":\"current\"}"));
+        }
+        // Unknown, malformed or missing: the same answer.
+        for (String body : List.of("{\"pid\":\"AAAAAAAAAAAAAAAAAAAAAA\"}", "{\"pid\":\"short\"}", "{\"pid\":null}",
+                "{}", "{\"pid\":7}", "not json " + pid, "[]")) {
+            mvc.perform(post(STATUS).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isOk())
+                    .andExpect(content("{\"status\":\"not_current\"}"));
+        }
+        assertEquals(audited, jdbc.queryForObject("SELECT COUNT(*) FROM audit_events", Long.class));
+    }
+
+    @Test
+    void anExpiredPassportIsNotCurrent() throws Exception {
+        TestWorker worker = workerWithEvidence(1);
+        String pid = issued(worker, "FULL").get("pid").asText();
+        Instant issuedAt = clock.instant();
+
+        clock.set(issuedAt.plus(Duration.ofDays(90)).minusSeconds(2));
+        assertEquals("current", statusOf(pid));
+        clock.set(issuedAt.plus(Duration.ofDays(90)));
+        assertEquals("not_current", statusOf(pid));
+    }
+
+    // ── revoking ─────────────────────────────────────────────────
+
+    @Test
+    void theWorkerCanRevokeTheirPassports() throws Exception {
+        TestWorker worker = workerWithEvidence(1);
+        String pid = issued(worker, "FULL").get("pid").asText();
+
+        mvc.perform(post(REVOKE).header("Authorization", "Bearer " + worker.token()))
+                .andExpect(status().isNoContent());
+
+        assertEquals("not_current", statusOf(pid));
+        assertEquals("REVOKED", jdbc.queryForObject("SELECT end_reason FROM passports WHERE pid = ?",
+                String.class, pid));
+        assertEquals(worker.workerProfileId(), jdbc.queryForObject(
+                "SELECT worker_profile_id FROM passports WHERE pid = ?", Long.class, pid));
+        // Nothing left to revoke: still a 204.
+        mvc.perform(post(REVOKE).header("Authorization", "Bearer " + worker.token()))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void withdrawalMakesEveryPassportNotCurrentAndUnlinksThem() throws Exception {
+        TestWorker worker = workerWithEvidence(1);
+        String superseded = issued(worker, "FULL").get("pid").asText();
+        String current = issued(worker, "FULL").get("pid").asText();
+        TestStaff admin = fixtures.admin();
+
+        mvc.perform(post("/api/v1/admin/workers/" + worker.workerProfileId() + "/consent-withdrawal")
+                .header("Authorization", "Bearer " + admin.token())).andExpect(status().isNoContent());
+
+        assertEquals("not_current", statusOf(superseded));
+        assertEquals("not_current", statusOf(current));
+        assertEquals(0, passportRows(worker));
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM passports WHERE pid IN (?, ?) "
+                + "AND worker_profile_id IS NULL AND ended_at IS NOT NULL", Integer.class, superseded, current));
+        assertEquals("WITHDRAWN", jdbc.queryForObject("SELECT end_reason FROM passports WHERE pid = ?",
+                String.class, current));
+        assertEquals("SUPERSEDED", jdbc.queryForObject("SELECT end_reason FROM passports WHERE pid = ?",
+                String.class, superseded));
+        // The worker's access token has not expired, but it no longer issues.
+        issue(worker.token(), "FULL").andExpect(status().isUnauthorized());
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM passports WHERE pid IN (?, ?)",
+                Integer.class, superseded, current));
+    }
+
+    // The request is authenticated before the withdrawal commits, then waits
+    // for the worker's lock; once it gets it, the consent is gone.
+    @Test
+    void anIssueRacingAWithdrawalIsRefused() throws Exception {
+        TestWorker worker = workerWithEvidence(1);
+
+        int answer = duringAWithdrawal(worker, () -> {
+            try {
+                return issue(worker.token(), "FULL").andReturn().getResponse().getStatus();
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+
+        assertEquals(403, answer);
+        assertEquals(0, passportRows(worker));
+    }
+
+    // ── access ───────────────────────────────────────────────────
+
+    @Test
+    void keysAreAnyonesAndCachedLong() throws Exception {
+        mvc.perform(get(KEYS))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "max-age=86400, public"))
+                .andExpect(jsonPath("$.keys[0].kid").value(publishedKeys().get(0).kid()))
+                .andExpect(jsonPath("$.keys[0].kty").value("OKP"))
+                .andExpect(jsonPath("$.keys[0].crv").value("Ed25519"))
+                .andExpect(jsonPath("$.keys[0].x").value("11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"));
+        mvc.perform(head(KEYS)).andExpect(status().isOk());
+    }
+
+    @Test
+    void onlyWorkersIssueOrRevoke() throws Exception {
+        TestStaff admin = fixtures.admin();
+        for (String path : List.of(ISSUE, REVOKE)) {
+            mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"FULL\"}"))
+                    .andExpect(status().isUnauthorized());
+            for (String token : List.of(mentor.token(), admin.token(), fixtures.customer().token(),
+                    fixtures.assessor().token())) {
+                mvc.perform(post(path).header("Authorization", "Bearer " + token)
+                                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"FULL\"}"))
+                        .andExpect(status().isForbidden());
+            }
+        }
+        mvc.perform(get(ISSUE).header("Authorization", "Bearer " + mentor.token())).andExpect(status().isForbidden());
+    }
+
+    // Real HTTP, for the filter chain as deployed: anonymous status, keys and
+    // HEAD succeed; anonymous issue is a 401, a mentor's a 403.
+    @Test
+    void overRealHttp() throws Exception {
+        TestWorker worker = workerWithEvidence(1);
+        HttpHeaders jsonHeaders = new HttpHeaders();
+        jsonHeaders.setContentType(MediaType.APPLICATION_JSON);
+
+        ResponseEntity<String> issuedOverHttp = http.exchange(ISSUE, HttpMethod.POST,
+                new HttpEntity<>("{\"name\":\"FULL\"}", bearer(worker.token())), String.class);
+        assertEquals(HttpStatus.CREATED, issuedOverHttp.getStatusCode());
+        String pid = json.readTree(issuedOverHttp.getBody()).get("pid").asText();
+        ResponseEntity<String> anonymousStatus = http.exchange(STATUS, HttpMethod.POST,
+                new HttpEntity<>("{\"pid\":\"" + pid + "\"}", jsonHeaders), String.class);
+        assertEquals(HttpStatus.OK, anonymousStatus.getStatusCode());
+        assertEquals("{\"status\":\"current\"}", anonymousStatus.getBody());
+        assertEquals(HttpStatus.OK, http.getForEntity(KEYS, String.class).getStatusCode());
+        assertEquals(HttpStatus.OK, http.exchange(KEYS, HttpMethod.HEAD, null, String.class).getStatusCode());
+        assertEquals(HttpStatus.UNAUTHORIZED, http.exchange(ISSUE, HttpMethod.POST,
+                new HttpEntity<>("{\"name\":\"FULL\"}", jsonHeaders), String.class).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, http.exchange(ISSUE, HttpMethod.POST,
+                new HttpEntity<>("{\"name\":\"FULL\"}", bearer(mentor.token())), String.class).getStatusCode());
+    }
+
+    // ── helpers ──────────────────────────────────────────────────
+
+    private TestWorker workerWithEvidence(int items) throws Exception {
+        TestWorker worker = fixtures.worker(null);
+        for (int i = 0; i < items; i++) {
+            approve(mentor, flows.submit(worker.token(), null, task.taskId(), DEVICE_TIME), 4);
+        }
+        return worker;
+    }
+
+    private void approve(TestStaff by, UUID evidenceId, int rating) throws Exception {
+        flows.assess(by.token(), evidenceId, Map.of("decision", "APPROVED", "rating", rating, "confidence", 4))
+                .andExpect(status().isCreated());
+    }
+
+    private ResultActions issue(String token, String form) throws Exception {
+        return mvc.perform(post(ISSUE).header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"" + form + "\"}"));
+    }
+
+    private JsonNode issued(TestWorker worker, String form) throws Exception {
+        return json.readTree(issue(worker.token(), form).andExpect(status().isCreated())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+    }
+
+    private JsonNode payload(JsonNode issued) throws Exception {
+        return json.readTree(payloadJson(issued.get("token").asText()));
+    }
+
+    private static String payloadJson(String token) {
+        return new String(Base64.getUrlDecoder().decode(token.split("\\.")[1]), StandardCharsets.UTF_8);
+    }
+
+    private String statusOf(String pid) throws Exception {
+        return json.readTree(mvc.perform(post(STATUS).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"pid\":\"" + pid + "\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("status").asText();
+    }
+
+    // The published keys, read as a phone reads them: from GET /passport/keys.
+    private List<PassportKey> publishedKeys() throws Exception {
+        JsonNode keys = json.readTree(mvc.perform(get(KEYS)).andReturn().getResponse().getContentAsString());
+        List<PassportKeys.Retired> asConfig = new ArrayList<>();
+        for (JsonNode key : keys.get("keys")) {
+            byte[] raw = Base64.getUrlDecoder().decode(key.get("x").asText());
+            byte[] spki = new byte[SPKI_PREFIX.length + raw.length];
+            System.arraycopy(SPKI_PREFIX, 0, spki, 0, SPKI_PREFIX.length);
+            System.arraycopy(raw, 0, spki, SPKI_PREFIX.length, raw.length);
+            assertTrue(key.get("notAfter").isNull());
+            asConfig.add(new PassportKeys.Retired(Base64.getEncoder().encodeToString(spki), Instant.MAX));
+        }
+        return new PassportKeys(null, null, asConfig).published(clock.instant());
+    }
+
+    private static org.springframework.test.web.servlet.ResultMatcher content(String expected) {
+        return org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().json(expected, true);
+    }
+
+    private int passportRows(TestWorker worker) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM passports WHERE worker_profile_id = ?", Integer.class,
+                worker.workerProfileId());
+    }
+
+    private long audits(String action) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM audit_events WHERE action = ?", Long.class, action);
+    }
+
+    private static HttpHeaders bearer(String token) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(token);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        return headers;
+    }
+
+    private static List<String> fieldNames(JsonNode node) {
+        List<String> names = new ArrayList<>();
+        node.fieldNames().forEachRemaining(names::add);
+        return names;
+    }
+
+    // As ConsentWithdrawalIntegrationTest: takes the worker's row as a
+    // withdrawal does and, with the request waiting, withdraws.
+    private int duringAWithdrawal(TestWorker worker, java.util.function.Supplier<Integer> request) throws Exception {
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            TransactionTemplate withdrawal = new TransactionTemplate(transactionManager);
+            withdrawal.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+            CompletableFuture<Integer> waiting = withdrawal.execute(tx -> {
+                consents.lockWorker(worker.userId());
+                CompletableFuture<Integer> started = CompletableFuture.supplyAsync(request, pool);
+                assertThrows(TimeoutException.class, () -> started.get(500, TimeUnit.MILLISECONDS),
+                        "the request did not wait for the worker's row");
+                consents.withdraw(worker.userId());
+                accounts.erase(worker.userId());
+                return started;
+            });
+            return waiting.get(20, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+}

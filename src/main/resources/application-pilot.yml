@@ -20,6 +20,13 @@ app:
   registration:
     # Participants are onboarded by an admin: POST /api/v1/auth/register is a 403.
     enabled: false
+  passport:
+    # Off until a consent version covers sharing a passport outside the pilot
+    # (owner decision): a shared passport goes to anyone the worker shows it to
+    # and cannot be recalled, only marked "not current". Consent v1's "Who sees
+    # it" names only the pilot team, mentors and assessors. Every passport
+    # endpoint is a 404.
+    enabled: false
   seed:
     # Real participants are onboarded here: DataInitializer never seeds demo rows.
     demo-data: false
