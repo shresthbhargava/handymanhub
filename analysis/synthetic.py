@@ -33,10 +33,14 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from phase2 import COMPETENCY_COLUMNS, RATINGS_COLUMNS
+from phase2 import BIAS_MODEL_COLUMNS, COMPETENCY_COLUMNS, RATINGS_COLUMNS
 
 _EPOCH = pd.Timestamp("2027-01-04T09:00:00Z")
 _TEST_DAY = "2027-03-15T10:00:00Z"
+_RUN_AT = "2027-03-15T19:30:00Z"
+METHOD = "synthetic"
+RUN_ID = 1
+LABEL = f"{METHOD} run {RUN_ID}"  # what competency.csv names, as BiasModel.label() does
 
 
 def true_spearman(q: float) -> float:
@@ -49,6 +53,7 @@ class SyntheticPilot:
     competency_csv: str
     ratings_csv: str
     true_rho: float
+    bias_model_csv: str
 
 
 def _pids(rng: np.random.Generator, n: int) -> list[str]:
@@ -75,8 +80,14 @@ def _clustered(rng, n_workers, n_tasks, icc):
 def generate(n_workers: int = 20, n_tasks: int = 6, q: float = 0.5, icc: float = 0.5, *,
              seed: int, p_tested: float = 1.0, p_uncounted: float = 0.0, n_mentors: int = 6,
              p_second_rater: float = 0.5, rater_noise: float = 0.7, leniency_sd: float = 0.5,
-             max_items: int = 3) -> SyntheticPilot:
-    """Both exports for n_workers × n_tasks pairs. Same arguments and seed, same files."""
+             max_items: int = 3, p_no_evidence: float = 0.0) -> SyntheticPilot:
+    """The three exports for n_workers × n_tasks pairs. Same arguments and seed, same files.
+
+    p_uncounted is the share of pairs with submitted evidence of which none
+    counted: they score the prior, 0.5. p_no_evidence is the share with no
+    submitted evidence at all: a tested one is a row with no scores, as the
+    export writes it, an untested one has no row, and neither has ratings.
+    """
     if not (0 <= q <= 1 and 0 <= icc < 1):
         raise ValueError("need 0 <= q <= 1 and 0 <= icc < 1")
     rng = np.random.default_rng(seed)
@@ -104,6 +115,8 @@ def generate(n_workers: int = 20, n_tasks: int = 6, q: float = 0.5, icc: float =
     n_eff = np.where(uncounted, 0.0, n_eff)
     test = np.clip(np.rint(60 + 15 * t), 0, 100).astype(int)
     tested = rng.random((n_workers, n_tasks)) < p_tested
+    # Its own generator, so that p_no_evidence = 0 leaves every other draw as it was.
+    no_evidence = np.random.default_rng([seed, 1]).random((n_workers, n_tasks)) < p_no_evidence
 
     w_idx, t_idx = np.meshgrid(np.arange(n_workers), np.arange(n_tasks), indexing="ij")
     w_idx, t_idx = w_idx.ravel(), t_idx.ravel()
@@ -116,18 +129,41 @@ def generate(n_workers: int = 20, n_tasks: int = 6, q: float = 0.5, icc: float =
         "safety_critical": np.where(safety[t_idx], "true", "false"),
         "task_score": [f"{v:.6f}" for v in score.ravel()],
         "task_score_raw": [f"{v:.6f}" for v in raw.ravel()],
-        "bias_model": "synthetic",
+        "bias_model": LABEL,
         "n_eff": [f"{v:.6f}" for v in n_eff.ravel()],
         "counted_evidence": counted.ravel(),
         "practical_test_score": np.where(tested_flat, test.ravel().astype(str), ""),
         "practical_test_date": np.where(tested_flat, _TEST_DAY, ""),
     }, columns=list(COMPETENCY_COLUMNS))
+    no_evidence_flat = no_evidence.ravel()
+    competency.loc[no_evidence_flat, ["task_score", "task_score_raw", "bias_model", "n_eff"]] = ""
+    competency.loc[no_evidence_flat, "counted_evidence"] = 0
+    competency = competency.loc[~no_evidence_flat | tested_flat]
     # The export orders rows by worker pseudonym, then by trade and task code.
     competency = competency.sort_values(["worker_pid", "trade_code", "task_code"], kind="stable")
 
     ratings = _ratings(rng, workers, tasks, mentors, leniency, primary, c, w_idx, t_idx,
                        p_second_rater, rater_noise, max_items)
-    return SyntheticPilot(_csv(competency), _csv(ratings), true_spearman(q))
+    without = set(zip(np.asarray(workers)[w_idx[no_evidence_flat]], np.asarray(tasks)[t_idx[no_evidence_flat]]))
+    ratings = ratings.loc[[pair not in without for pair in zip(ratings["worker_pid"], ratings["task_code"])]]
+    return SyntheticPilot(_csv(competency), _csv(ratings), true_spearman(q),
+                          _csv(_bias_model(ratings, mentors, leniency)))
+
+
+def _bias_model(ratings: pd.DataFrame, mentors, leniency) -> pd.DataFrame:
+    """One run: each mentor with co-rated items, their true leniency and n, shrunk by n / (n + 5).
+
+    The shape of bias_model.csv only; it is not computed from the ratings the
+    way BiasCorrection is.
+    """
+    co_rated = ratings.loc[ratings["assignment_reason"] == "SECOND_RATER", "evidence_pid"].unique()
+    n = ratings.loc[ratings["evidence_pid"].isin(co_rated)].groupby("mentor_pid")["evidence_pid"].nunique()
+    true = dict(zip(mentors, leniency))
+    model = pd.DataFrame({"mentor_pid": n.index, "n": n.to_numpy()})
+    model["leniency"] = [f"{true[m]:.4f}" for m in model["mentor_pid"]]
+    model["shrunk"] = [f"{true[m] * k / (k + 5):.4f}" for m, k in zip(model["mentor_pid"], model["n"])]
+    model = model.assign(run_id=RUN_ID, method=METHOD, computed_at=_RUN_AT, items_used=len(co_rated))
+    return model.sort_values("mentor_pid")[list(BIAS_MODEL_COLUMNS)]
 
 
 def _ratings(rng, workers, tasks, mentors, leniency, primary, c, w_idx, t_idx,

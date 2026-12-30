@@ -146,14 +146,16 @@ def touch(folder, *names):
 
 def test_the_downloaded_file_names_are_found(tmp_path):
     touch(tmp_path, "hunarsetu-competency-2027-03-16.csv", "hunarsetu-ratings-2027-03-16.csv",
-          "hunarsetu-ops-report-7d-2027-03-16.csv")
+          "hunarsetu-bias-model-2027-03-16.csv", "hunarsetu-ops-report-7d-2027-03-16.csv")
     assert phase2.find_exports(tmp_path) == (tmp_path / "hunarsetu-competency-2027-03-16.csv",
-                                             tmp_path / "hunarsetu-ratings-2027-03-16.csv")
+                                             tmp_path / "hunarsetu-ratings-2027-03-16.csv",
+                                             tmp_path / "hunarsetu-bias-model-2027-03-16.csv")
 
 
 def test_the_plain_names_are_found(tmp_path):
-    touch(tmp_path, "competency.csv", "ratings.csv")
-    assert phase2.find_exports(tmp_path) == (tmp_path / "competency.csv", tmp_path / "ratings.csv")
+    touch(tmp_path, "competency.csv", "ratings.csv", "bias_model.csv")
+    assert phase2.find_exports(tmp_path) == (tmp_path / "competency.csv", tmp_path / "ratings.csv",
+                                             tmp_path / "bias_model.csv")
 
 
 def test_no_exports_is_none(tmp_path):
@@ -161,14 +163,95 @@ def test_no_exports_is_none(tmp_path):
     assert phase2.find_exports(tmp_path / "missing") is None
 
 
-def test_one_file_without_the_other_is_an_error(tmp_path):
+def test_one_file_without_the_others_is_an_error(tmp_path):
     touch(tmp_path, "hunarsetu-competency-2027-03-16.csv")
     with pytest.raises(ValueError, match="ratings"):
+        phase2.find_exports(tmp_path)
+    touch(tmp_path, "hunarsetu-ratings-2027-03-16.csv")
+    with pytest.raises(ValueError, match="bias"):
         phase2.find_exports(tmp_path)
 
 
 def test_two_candidates_for_one_file_is_an_error(tmp_path):
     touch(tmp_path, "hunarsetu-competency-2027-03-16.csv", "hunarsetu-competency-2027-03-17.csv",
-          "hunarsetu-ratings-2027-03-16.csv")
+          "hunarsetu-ratings-2027-03-16.csv", "hunarsetu-bias-model-2027-03-16.csv")
     with pytest.raises(ValueError, match="2027-03-17"):
         phase2.find_exports(tmp_path)
+
+
+@pytest.mark.parametrize("names", [
+    ("hunarsetu-competency-2027-03-16.csv", "hunarsetu-ratings-2027-03-16.csv", "hunarsetu-bias-model-2027-03-17.csv"),
+    ("hunarsetu-competency-2027-03-16.csv", "hunarsetu-ratings-2027-03-15.csv", "hunarsetu-bias-model-2027-03-16.csv"),
+    ("hunarsetu-competency-2027-03-16.csv", "ratings.csv", "hunarsetu-bias-model-2027-03-16.csv"),
+])
+def test_the_three_files_must_carry_the_same_date(tmp_path, names):
+    touch(tmp_path, *names)
+    with pytest.raises(ValueError, match="same date"):
+        phase2.find_exports(tmp_path)
+
+
+def bias_model_file(run_id, method="dev-shrink-1", mentors=1):
+    rows = "".join(f"{run_id},{method},2026-12-20T19:30:00Z,12,{i:016x},3,0.5000,0.1875\r\n"
+                   for i in range(mentors))
+    return phase2.load_bias_model(io.StringIO(",".join(phase2.BIAS_MODEL_COLUMNS) + "\r\n" + rows))
+
+
+def competency_file(label):
+    return phase2.load_competency(io.StringIO(COMPETENCY_CSV.replace("dev-shrink-1 run 7", label)))
+
+
+def test_the_bias_model_file_must_be_the_run_competency_names():
+    phase2.check_same_run(competency_file("dev-shrink-1 run 7"), bias_model_file(7))
+    with pytest.raises(ValueError, match="run 8"):
+        phase2.check_same_run(competency_file("dev-shrink-1 run 7"), bias_model_file(8))
+    with pytest.raises(ValueError, match="other-method run 7"):
+        phase2.check_same_run(competency_file("dev-shrink-1 run 7"), bias_model_file(7, "other-method"))
+
+
+def test_a_run_with_no_mentors_still_names_its_run():
+    empty_run = phase2.load_bias_model(io.StringIO(
+        ",".join(phase2.BIAS_MODEL_COLUMNS) + "\r\n7,dev-shrink-1,2026-12-20T19:30:00Z,0,,,,\r\n"))
+    phase2.check_same_run(competency_file("dev-shrink-1 run 7"), empty_run)
+
+
+def test_no_model_means_a_header_only_bias_model_file():
+    header_only = bias_model_file(7, mentors=0)
+    phase2.check_same_run(competency_file("none"), header_only)
+    with pytest.raises(ValueError, match="none"):
+        phase2.check_same_run(competency_file("none"), bias_model_file(7))
+    with pytest.raises(ValueError, match="no run"):
+        phase2.check_same_run(competency_file("dev-shrink-1 run 7"), header_only)
+
+
+def test_a_bias_model_file_of_two_runs_is_refused():
+    two = pd.concat([bias_model_file(7), bias_model_file(8)], ignore_index=True)
+    with pytest.raises(ValueError, match="one run"):
+        phase2.check_same_run(competency_file("dev-shrink-1 run 7"), two)
+
+
+def test_rows_without_evidence_name_no_model():
+    # A tested pair with no submitted evidence has an empty bias_model; only scored rows name the run.
+    unscored = COMPETENCY_CSV + "4b72bbcbe6a34994,ELEC,ELEC-RCD,2,true,,,,,0,61,2026-12-20T10:15:30Z\r\n"
+    df = phase2.load_competency(io.StringIO(unscored))
+    assert phase2.bias_model(df) == "dev-shrink-1 run 7"
+    phase2.check_same_run(df, bias_model_file(7))
+    only_unscored = phase2.load_competency(io.StringIO(
+        ",".join(phase2.COMPETENCY_COLUMNS) + "\r\n"
+        "4b72bbcbe6a34994,ELEC,ELEC-RCD,2,true,,,,,0,61,2026-12-20T10:15:30Z\r\n"))
+    assert phase2.bias_model(only_unscored) == phase2.NO_ROWS
+
+
+def test_load_exports_refuses_a_set_from_two_runs(tmp_path):
+    names = ("competency.csv", "ratings.csv", "bias_model.csv")
+    header = ",".join(phase2.BIAS_MODEL_COLUMNS) + "\r\n"
+    for body in (header + "8,dev-shrink-1,2026-12-20T19:30:00Z,12,aa00aa00aa00aa00,3,0.5000,0.1875\r\n",
+                 header + "7,dev-shrink-1,2026-12-20T19:30:00Z,12,aa00aa00aa00aa00,3,0.5000,0.1875\r\n"):
+        for name, text in zip(names, (COMPETENCY_CSV, RATINGS_CSV, body)):
+            (tmp_path / name).write_text(text, encoding="utf-8", newline="")
+        paths = phase2.find_exports(tmp_path)
+        if body.startswith(header + "8,"):
+            with pytest.raises(ValueError, match="run 8"):
+                phase2.load_exports(paths)
+        else:
+            competency, ratings, model = phase2.load_exports(paths)
+            assert (len(competency), len(ratings), len(model)) == (2, 2, 1)

@@ -6,6 +6,7 @@ those rows. See README.md for what each number means and which one is primary.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -61,29 +62,53 @@ def _instants(df: pd.DataFrame, column: str) -> None:
     df[column] = pd.to_datetime(df[column], utc=True, format="ISO8601")
 
 
-def find_exports(folder) -> tuple[Path, Path] | None:
-    """The (competency, ratings) export files in folder, or None if it has neither.
+_EXPORTS = (("competency", "*competency*.csv"), ("ratings", "*ratings*.csv"),
+            ("bias model", "*bias*model*.csv"))
+_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
-    The admin page downloads them as hunarsetu-competency-YYYY-MM-DD.csv and
-    hunarsetu-ratings-YYYY-MM-DD.csv, so each is found by *competency*.csv and
-    *ratings*.csv. Only one of the two, or more than one candidate for either,
-    is an error: the analysis must not guess which file is the analysis file.
+
+def find_exports(folder) -> tuple[Path, Path, Path] | None:
+    """The (competency, ratings, bias model) export files in folder, or None if it has none.
+
+    The admin page downloads them as hunarsetu-competency-YYYY-MM-DD.csv,
+    hunarsetu-ratings-YYYY-MM-DD.csv and hunarsetu-bias-model-YYYY-MM-DD.csv;
+    the server names them competency.csv, ratings.csv and bias_model.csv. Some
+    but not all of the three, more than one candidate for any, or files that do
+    not carry the same date (a dated name and a plain one differ too) is an
+    error: the analysis must not guess which files are the analysis set.
     """
     folder = Path(folder)
     if not folder.is_dir():
         return None
-    found = {kind: sorted(folder.glob(f"*{kind}*.csv")) for kind in ("competency", "ratings")}
+    found = {kind: sorted(folder.glob(pattern)) for kind, pattern in _EXPORTS}
     if not any(found.values()):
         return None
-    for kind, paths in found.items():
+    for (kind, pattern), paths in zip(_EXPORTS, found.values()):
         if len(paths) != 1:
             names = [p.name for p in paths] or "none"
-            raise ValueError(f"{folder}: expected exactly one *{kind}*.csv, found {names}")
-    return found["competency"][0], found["ratings"][0]
+            raise ValueError(f"{folder}: expected exactly one {pattern} ({kind}), found {names}")
+    files = tuple(paths[0] for paths in found.values())
+    dates = {f.name: (_DATE.findall(f.name) or [None])[-1] for f in files}
+    if len(set(dates.values())) != 1:
+        raise ValueError(f"{folder}: the three exports must carry the same date, found {dates}")
+    return files
+
+
+def load_exports(paths) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """(competency, ratings, bias model), as find_exports gives them, once check_same_run passes."""
+    competency_path, ratings_path, bias_model_path = paths
+    competency = load_competency(competency_path)
+    model = load_bias_model(bias_model_path)
+    check_same_run(competency, model)
+    return competency, load_ratings(ratings_path), model
 
 
 def load_competency(source) -> pd.DataFrame:
-    """competency.csv: one row per worker and task that has submitted evidence."""
+    """competency.csv: one row per worker and task with submitted evidence or a practical test.
+
+    A tested task without submitted evidence has empty task_score, task_score_raw,
+    bias_model and n_eff, and counted_evidence 0.
+    """
     df = _read(source, COMPETENCY_COLUMNS, "competency.csv")
     _booleans(df, "safety_critical")
     _numbers(df, ["difficulty", "task_score", "task_score_raw", "n_eff", "counted_evidence",
@@ -383,18 +408,23 @@ def rho_where_strong(df: pd.DataFrame, n_boot: int = 10000, seed: int = DEFAULT_
 
 @dataclass(frozen=True)
 class TestedWithoutEvidence:
-    """Tested (worker, task) pairs, and how many of them have no counted evidence.
+    """Tested (worker, task) pairs, and two kinds of them without counted evidence (item 9.3).
 
-    Those score exactly the prior, 0.5. A tested pair with no *submitted*
-    evidence at all has no row in competency.csv, so it cannot be counted here.
+    n_no_submitted_evidence: no submitted evidence at all. Their row has no
+    task_score, so the primary analysis, which needs one, leaves them out.
+    n_submitted_not_counted: evidence submitted but none counted. They score
+    exactly the prior, 0.5, and are in the primary analysis.
     """
     n_tested: int
-    n_without_counted_evidence: int
+    n_no_submitted_evidence: int
+    n_submitted_not_counted: int
 
 
 def tested_without_evidence(df: pd.DataFrame) -> TestedWithoutEvidence:
     tested = df["practical_test_score"].notna()
-    return TestedWithoutEvidence(int(tested.sum()), int((tested & (df["counted_evidence"] == 0)).sum()))
+    scored = df["task_score"].notna()
+    return TestedWithoutEvidence(int(tested.sum()), int((tested & ~scored).sum()),
+                                 int((tested & scored & (df["counted_evidence"] == 0)).sum()))
 
 
 NO_ROWS = "(no rows)"
@@ -404,14 +434,40 @@ NO_MODEL = "none"  # BiasModel.NONE: no run yet, so task_score equals task_score
 def bias_model(df: pd.DataFrame) -> str:
     """The bias model that corrected task_score; the export uses one per file.
 
-    A header-only export names none: that gives NO_ROWS.
+    Only rows with a score name it: a tested pair without evidence has an empty
+    bias_model. A file in which no row names one (header only, or only such
+    pairs) gives NO_ROWS.
     """
-    if df.empty:
-        return NO_ROWS
     labels = df["bias_model"].dropna().unique()
+    if len(labels) == 0:
+        return NO_ROWS
     if len(labels) != 1:
         raise ValueError(f"competency.csv should name one bias model, found {sorted(labels)}")
     return str(labels[0])
+
+
+def check_same_run(competency: pd.DataFrame, model: pd.DataFrame) -> None:
+    """Refuses a competency.csv and a bias_model.csv that are not of the same bias model run.
+
+    The files are separate downloads, and the nightly run may land between them.
+    competency.csv names its run "{method} run {run_id}"; bias_model.csv must be
+    exactly that run. "none" (no run yet) goes only with a header-only
+    bias_model.csv. A competency.csv whose rows name no model is not checked.
+    """
+    label = bias_model(competency)
+    if label == NO_ROWS:
+        return
+    runs = model[["run_id", "method"]].drop_duplicates()
+    if len(runs) > 1:
+        raise ValueError(f"bias_model.csv should hold one run, found runs {sorted(runs['run_id'])}")
+    if runs.empty:
+        found = "no run (header only)"
+    else:
+        found = f"{runs['method'].iloc[0]} run {int(runs['run_id'].iloc[0])}"
+    expected = "no run (header only)" if label == NO_MODEL else label
+    if found != expected:
+        raise ValueError(f"competency.csv was corrected by '{label}' but bias_model.csv is {found}: "
+                         "download all three files again, one after the other")
 
 
 # ---------------------------------------------------------------------------
@@ -455,7 +511,9 @@ def summary(competency: pd.DataFrame, ratings: pd.DataFrame, n_boot: int = 10000
                      stratified_spearman_cluster_ci(competency, n_boot, seed), competency),
     ]
     missing = tested_without_evidence(competency)
-    lines.append(f"tested pairs with no counted evidence: {missing.n_without_counted_evidence} of "
+    lines.append(f"tested pairs with no submitted evidence: {missing.n_no_submitted_evidence} of "
+                 f"{missing.n_tested} tested (no task_score, so not in the primary analysis)")
+    lines.append(f"tested pairs with submitted but no counted evidence: {missing.n_submitted_not_counted} of "
                  f"{missing.n_tested} tested (they score the prior 0.5 and are in the primary analysis)")
     kappa = weighted_kappa(ratings)
     decisions = decision_agreement(ratings)
