@@ -1,4 +1,4 @@
-"""Reading the two pilot exports exactly as PilotExportService writes them."""
+"""Reading the three pilot exports exactly as PilotExportService writes them."""
 import io
 import pathlib
 import re
@@ -20,9 +20,10 @@ def java_headers():
 
 
 def test_columns_match_the_java_export():
-    competency, ratings = java_headers()
+    competency, ratings, bias_model = java_headers()
     assert list(phase2.COMPETENCY_COLUMNS) == competency
     assert list(phase2.RATINGS_COLUMNS) == ratings
+    assert list(phase2.BIAS_MODEL_COLUMNS) == bias_model
 
 
 COMPETENCY_CSV = (
@@ -69,6 +70,41 @@ def test_ratings_cells_get_their_types():
     assert df.iloc[1]["superseded"] == True  # noqa: E712
     assert df.iloc[0]["assessed_at"] == pd.Timestamp("2026-12-01T09:00:00.123456Z")
     assert df.iloc[1]["decision"] == "REJECTED"
+
+
+BIAS_MODEL_CSV = (
+    "run_id,method,computed_at,items_used,mentor_pid,n,leniency,shrunk\r\n"
+    "7,dev-shrink-1,2026-12-20T19:30:00.123456Z,12,aa00aa00aa00aa00,4,-0.7500,-0.3333\r\n"
+    "7,dev-shrink-1,2026-12-20T19:30:00.123456Z,12,bb11bb11bb11bb11,1,2.0000,0.3333\r\n"
+)
+
+
+def test_bias_model_cells_get_their_types():
+    df = phase2.load_bias_model(io.StringIO(BIAS_MODEL_CSV))
+    assert len(df) == 2
+    first = df.iloc[0]
+    assert first["run_id"] == 7
+    assert first["method"] == "dev-shrink-1"
+    assert first["computed_at"] == pd.Timestamp("2026-12-20T19:30:00.123456Z")
+    assert first["items_used"] == 12
+    assert first["mentor_pid"] == "aa00aa00aa00aa00"
+    assert first["n"] == 4
+    assert first["leniency"] == pytest.approx(-0.75)
+    assert first["shrunk"] == pytest.approx(-0.3333)
+
+
+def test_a_run_with_no_mentors_is_one_row_with_empty_mentor_cells():
+    df = phase2.load_bias_model(io.StringIO(
+        "run_id,method,computed_at,items_used,mentor_pid,n,leniency,shrunk\r\n"
+        "8,dev-shrink-1,2026-12-21T19:30:00Z,0,,,,\r\n"))
+    assert len(df) == 1
+    assert df.iloc[0]["run_id"] == 8
+    assert df[["mentor_pid", "n", "leniency", "shrunk"]].isna().all(axis=None)
+
+
+def test_a_bias_model_file_with_other_columns_is_refused():
+    with pytest.raises(ValueError, match="shrunk"):
+        phase2.load_bias_model(io.StringIO(BIAS_MODEL_CSV.replace("shrunk", "shrink", 1)))
 
 
 def test_a_file_with_other_columns_is_refused():

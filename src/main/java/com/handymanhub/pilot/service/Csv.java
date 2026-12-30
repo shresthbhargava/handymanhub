@@ -1,5 +1,6 @@
 package com.handymanhub.pilot.service;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Locale;
@@ -8,7 +9,8 @@ import java.util.stream.Collectors;
 /**
  * A CSV file in memory: RFC 4180 quoting and CRLF line endings. Text that a
  * spreadsheet would run as a formula is prefixed with an apostrophe; numbers,
- * booleans and instants are written as they are. Null is an empty cell.
+ * booleans and instants are written as they are, a BigDecimal in plain form
+ * (never 1E-7). Null is an empty cell.
  */
 public class Csv {
 
@@ -43,6 +45,9 @@ public class Csv {
     private static String cell(Object value) {
         if (value == null) {
             return "";
+        }
+        if (value instanceof BigDecimal decimal) {
+            return decimal.toPlainString();
         }
         if (value instanceof Double number) {
             return String.format(Locale.ROOT, "%.6f", number);

@@ -162,6 +162,32 @@ public class PilotExportService {
         return downloaded(admin, "ratings.csv", csv);
     }
 
+    /**
+     * The current bias model run, one row per mentor in it, by pseudonym. mentor_pid
+     * is the pseudonym ratings.csv uses. A run with no mentors is one row with the
+     * mentor cells empty; before the first run the file is its header alone.
+     * competency.csv names its run in bias_model as "{method} run {run_id}", so the
+     * analysis can check that the two files carry the same run.
+     */
+    @Transactional
+    public String biasModelCsv(User admin) {
+        pseudonymiser.requireKey();
+        Csv csv = new Csv("run_id", "method", "computed_at", "items_used", "mentor_pid", "n", "leniency", "shrunk");
+        BiasModel model = biasModels.current();
+        if (model.runId() != null) {
+            if (model.mentors().isEmpty()) {
+                csv.row(model.runId(), model.version(), model.computedAt(), model.itemsUsed(), null, null, null, null);
+            }
+            model.mentors().stream()
+                    .map(mentor -> new Object[] {model.runId(), model.version(), model.computedAt(),
+                            model.itemsUsed(), pseudonymiser.of("mentor", mentor.mentorProfileId()),
+                            mentor.coRatedItems(), mentor.leniency(), mentor.shrunk()})
+                    .sorted(Comparator.comparing(row -> (String) row[4]))
+                    .forEach(csv::row);
+        }
+        return downloaded(admin, "bias_model.csv", csv);
+    }
+
     /** Worker profile id → pseudonym. */
     private Map<Long, String> consentingWorkers() {
         return profiles.allWorkerProfiles().stream()

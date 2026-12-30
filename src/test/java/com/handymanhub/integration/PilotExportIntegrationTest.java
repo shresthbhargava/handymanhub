@@ -7,6 +7,7 @@ import com.handymanhub.audit.repository.AuditEventRepository;
 import com.handymanhub.evidence.media.MediaStore;
 import com.handymanhub.identity.ConsentRegistry;
 import com.handymanhub.pilot.service.Pseudonymiser;
+import com.handymanhub.scoring.BiasModel;
 import com.handymanhub.scoring.BiasModelService;
 import com.handymanhub.shared.NotConfiguredException;
 import com.handymanhub.support.ControllableSampler;
@@ -55,13 +56,16 @@ class PilotExportIntegrationTest extends AbstractIntegrationTest {
 
     private static final String COMPETENCY = "/api/v1/pilot/export/competency.csv";
     private static final String RATINGS = "/api/v1/pilot/export/ratings.csv";
+    private static final String BIAS_MODEL = "/api/v1/pilot/export/bias_model.csv";
     private static final String COMPETENCY_HEADER = "worker_pid,trade_code,task_code,difficulty,safety_critical,"
             + "task_score,task_score_raw,bias_model,n_eff,counted_evidence,practical_test_score,practical_test_date";
     private static final String RATINGS_HEADER = "evidence_pid,worker_pid,task_code,capture_mode,mentor_pid,"
             + "assignment_reason,decision,rating,confidence,assessed_at,superseded";
+    private static final String BIAS_MODEL_HEADER = "run_id,method,computed_at,items_used,mentor_pid,n,leniency,shrunk";
     private static final String COMMENT = "secret mentor comment";
     private static final Set<String> NUMERIC_COLUMNS = Set.of("difficulty", "task_score", "task_score_raw", "n_eff",
-            "counted_evidence", "practical_test_score", "rating", "confidence");
+            "counted_evidence", "practical_test_score", "rating", "confidence", "run_id", "items_used", "n",
+            "leniency", "shrunk");
 
     @Autowired PilotFixtures fixtures;
     @Autowired MediaStore store;
@@ -97,7 +101,7 @@ class PilotExportIntegrationTest extends AbstractIntegrationTest {
         List<String> refused = List.of(s.mentor().token(), s.worker().token(),
                 fixtures.assessor().token(), fixtures.customer().token());
 
-        for (String url : List.of(COMPETENCY, RATINGS)) {
+        for (String url : List.of(COMPETENCY, RATINGS, BIAS_MODEL)) {
             for (String token : refused) {
                 mvc.perform(get(url).header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
                 assertEquals(HttpStatus.FORBIDDEN, fetch(token, url).getStatusCode());
@@ -113,7 +117,8 @@ class PilotExportIntegrationTest extends AbstractIntegrationTest {
         Scenario s = scenario();
 
         for (String[] expected : new String[][] {
-                {COMPETENCY, "competency.csv", COMPETENCY_HEADER}, {RATINGS, "ratings.csv", RATINGS_HEADER}}) {
+                {COMPETENCY, "competency.csv", COMPETENCY_HEADER}, {RATINGS, "ratings.csv", RATINGS_HEADER},
+                {BIAS_MODEL, "bias_model.csv", BIAS_MODEL_HEADER}}) {
             ResponseEntity<byte[]> response = fetch(s.admin().token(), expected[0]);
 
             assertEquals(HttpStatus.OK, response.getStatusCode());
@@ -260,6 +265,53 @@ class PilotExportIntegrationTest extends AbstractIntegrationTest {
         assertEquals("53", byTask(rows, tasks.get(0)).get("practical_test_score"));
     }
 
+    /*
+     * The run of the test above: m1's leniency is +2 over 1 co-rated item, shrunk 2/6;
+     * m2's is −2, shrunk −2/6. bias_model.csv is the run competency.csv names, and its
+     * mentor_pid is the pseudonym ratings.csv uses.
+     */
+    @Test
+    void biasModelIsTheCurrentRunWithTheRatingsPseudonyms() throws Exception {
+        clock.set(Instant.now().truncatedTo(ChronoUnit.MICROS));
+        sampler.set(false);
+        TradeRef trade = fixtures.trade();
+        TaskRef task = fixtures.task(trade.tradeId(), 3, false);
+        TestStaff m1 = fixtures.mentor(trade.tradeId());
+        TestWorker worker = fixtures.worker(null);
+        TestStaff admin = fixtures.admin();
+        Scenario s = new Scenario(trade, task, m1, null, worker, admin);
+        approve(m1, submit(s), 5, 5, null);
+        TestStaff m2 = fixtures.mentor(trade.tradeId());
+        sampler.set(true);
+        UUID a = submit(s);
+        sampler.set(false);
+        approve(m1, a, 5, 5, null);
+        approve(m2, a, 3, 5, null);
+        recompute(admin);
+
+        List<Map<String, String>> model = rows(download(admin, BIAS_MODEL));
+        BiasModel current = biasModels.current();
+
+        assertFalse(model.isEmpty());
+        assertEquals(model.size(), current.mentors().size());
+        for (Map<String, String> row : model) {
+            assertEquals(String.valueOf(current.runId()), row.get("run_id"));
+            assertEquals("dev-shrink-1", row.get("method"));
+            assertEquals(current.computedAt().toString(), row.get("computed_at"));
+            assertEquals(String.valueOf(current.itemsUsed()), row.get("items_used"));
+        }
+        List<String> pids = model.stream().map(r -> r.get("mentor_pid")).toList();
+        assertEquals(pids.stream().sorted().toList(), pids);
+        Map<String, String> first = byMentor(model, m1);
+        assertEquals(List.of("1", "2.0000", "0.3333"), List.of(first.get("n"), first.get("leniency"), first.get("shrunk")));
+        Map<String, String> second = byMentor(model, m2);
+        assertEquals(List.of("1", "-2.0000", "-0.3333"),
+                List.of(second.get("n"), second.get("leniency"), second.get("shrunk")));
+        assertEquals(byMentor(ownRatings(s), m2).get("mentor_pid"), second.get("mentor_pid"));
+        Map<String, String> row = model.get(0);
+        assertEquals(row.get("method") + " run " + row.get("run_id"), ownCompetency(s).get(0).get("bias_model"));
+    }
+
     @Test
     void noRawIdsNamesOrPhonesAppear() throws Exception {
         Scenario s = scenario();
@@ -268,6 +320,10 @@ class PilotExportIntegrationTest extends AbstractIntegrationTest {
         flows().assess(s.second().token(), evidence, Map.of("decision", "NEEDS_MORE", "confidence", 3,
                         "comment", COMMENT, "rubricScores", Map.of("secretRubric", 1)))
                 .andExpect(status().isCreated());
+        UUID coRated = submit(s);
+        approve(s.mentor(), coRated, 5, 5, null);
+        approve(s.second(), coRated, 3, 5, null);
+        recompute(s.admin());                                   // so bias_model.csv has these mentors' rows
         TestStaff assessor = fixtures.assessor();
 
         Set<String> ids = Stream.of(s.worker().userId(), s.worker().workerProfileId(),
@@ -275,7 +331,7 @@ class PilotExportIntegrationTest extends AbstractIntegrationTest {
                         s.second().userId(), s.second().mentorProfileId(), s.admin().userId(), assessor.userId())
                 .map(String::valueOf).collect(java.util.stream.Collectors.toSet());
 
-        for (String url : List.of(COMPETENCY, RATINGS)) {
+        for (String url : List.of(COMPETENCY, RATINGS, BIAS_MODEL)) {
             String body = download(s.admin(), url);
             for (String secret : List.of(evidence.toString(), "Test Worker", "Test Mentor", "Test Admin",
                     "Test Assessor", s.worker().phone(), s.mentor().phone(), s.second().phone(), COMMENT,
@@ -380,6 +436,7 @@ class PilotExportIntegrationTest extends AbstractIntegrationTest {
         int competencyRows = rows(download(s.admin(), COMPETENCY)).size();
         int ratingRows = rows(download(s.admin(), RATINGS)).size();
         download(s.admin(), RATINGS);
+        int modelRows = rows(download(s.admin(), BIAS_MODEL)).size();
 
         List<AuditEvent> competency = exportsBy(s.admin(), "competency.csv");
         assertEquals(1, competency.size());
@@ -391,6 +448,9 @@ class PilotExportIntegrationTest extends AbstractIntegrationTest {
         assertEquals(2, ratings.size());
         assertEquals(json.readTree("{\"rows\":" + ratingRows + "}"),
                 json.readTree(ratings.get(0).getDetailsJson()));
+        List<AuditEvent> model = exportsBy(s.admin(), "bias_model.csv");
+        assertEquals(1, model.size());
+        assertEquals(json.readTree("{\"rows\":" + modelRows + "}"), json.readTree(model.get(0).getDetailsJson()));
     }
 
     /** A second application context, started without the key. */
@@ -407,7 +467,7 @@ class PilotExportIntegrationTest extends AbstractIntegrationTest {
         void missingKeyIs503() throws Exception {
             TestStaff admin = ownFixtures.admin();
 
-            for (String url : List.of(COMPETENCY, RATINGS)) {
+            for (String url : List.of(COMPETENCY, RATINGS, BIAS_MODEL)) {
                 ownMvc.perform(get(url).header("Authorization", "Bearer " + admin.token()))
                         .andExpect(status().isServiceUnavailable());
                 HttpHeaders headers = new HttpHeaders();
@@ -417,7 +477,7 @@ class PilotExportIntegrationTest extends AbstractIntegrationTest {
                 assertEquals(HttpStatus.SERVICE_UNAVAILABLE, real.getStatusCode());
                 assertTrue(real.getBody().contains("PILOT_EXPORT_KEY is not configured"), real.getBody());
             }
-            for (String file : List.of("competency.csv", "ratings.csv")) {
+            for (String file : List.of("competency.csv", "ratings.csv", "bias_model.csv")) {
                 assertTrue(ownAuditEvents.findByEntityTypeAndEntityIdOrderByIdAsc("pilot_export", file).stream()
                         .noneMatch(e -> admin.userId().equals(e.getActorUserId())));
             }
@@ -458,6 +518,11 @@ class PilotExportIntegrationTest extends AbstractIntegrationTest {
 
     private static Map<String, String> byTask(List<Map<String, String>> rows, TaskRef task) {
         return rows.stream().filter(r -> task.code().equals(r.get("task_code"))).findFirst().orElseThrow();
+    }
+
+    private void recompute(TestStaff admin) throws Exception {
+        mvc.perform(post("/api/v1/admin/bias-model/recompute").header("Authorization", "Bearer " + admin.token()))
+                .andExpect(status().isOk());
     }
 
     private ResponseEntity<byte[]> fetch(String token, String url) {

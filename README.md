@@ -157,7 +157,7 @@ A worker can never hold two overlapping bookings, even when requests arrive at t
 | GET | `/api/v1/admin/assessment-backlog` | Admin |
 | POST | `/api/v1/pilot/practical-tests` | Assessor |
 | GET | `/api/v1/pilot/practical-tests?workerProfileId=` | Admin or assessor |
-| GET | `/api/v1/pilot/export/competency.csv` · `/pilot/export/ratings.csv` | Admin; pseudonymised |
+| GET | `/api/v1/pilot/export/competency.csv` · `/pilot/export/ratings.csv` · `/pilot/export/bias_model.csv` | Admin; pseudonymised |
 | POST | `/api/v1/admin/workers/{workerProfileId}/consent-withdrawal` | Admin; irreversible |
 
 - **Rubrics:** `GET /trades/{code}/tasks` returns each task's `rubricJson`. A `PUT /admin/tasks/{taskId}` without `rubricJson` keeps the stored rubric; `"[]"` clears it.

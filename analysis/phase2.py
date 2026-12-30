@@ -1,7 +1,7 @@
 """Phase 2 pilot analysis: does the VCI rank-correlate with blinded practical tests?
 
-Reads only the two pilot exports, ``competency.csv`` and ``ratings.csv``, as
-``PilotExportService`` writes them. Every function here is a pure function of
+Reads only the three pilot exports, ``competency.csv``, ``ratings.csv`` and
+``bias_model.csv``, as ``PilotExportService`` writes them. Every function here is a pure function of
 those rows. See README.md for what each number means and which one is primary.
 """
 from __future__ import annotations
@@ -22,6 +22,10 @@ COMPETENCY_COLUMNS = (
 RATINGS_COLUMNS = (
     "evidence_pid", "worker_pid", "task_code", "capture_mode", "mentor_pid",
     "assignment_reason", "decision", "rating", "confidence", "assessed_at", "superseded",
+)
+
+BIAS_MODEL_COLUMNS = (
+    "run_id", "method", "computed_at", "items_used", "mentor_pid", "n", "leniency", "shrunk",
 )
 
 _TEXT = {"worker_pid", "trade_code", "task_code", "bias_model", "evidence_pid",
@@ -85,6 +89,17 @@ def load_competency(source) -> pd.DataFrame:
     _numbers(df, ["difficulty", "task_score", "task_score_raw", "n_eff", "counted_evidence",
                   "practical_test_score"])
     _instants(df, "practical_test_date")
+    return df
+
+
+def load_bias_model(source) -> pd.DataFrame:
+    """bias_model.csv: the current run's per-mentor rows, or header only before the first run.
+
+    A run with no mentors is one row whose mentor_pid, n, leniency and shrunk are empty.
+    """
+    df = _read(source, BIAS_MODEL_COLUMNS, "bias_model.csv")
+    _numbers(df, ["run_id", "items_used", "n", "leniency", "shrunk"])
+    _instants(df, "computed_at")
     return df
 
 
