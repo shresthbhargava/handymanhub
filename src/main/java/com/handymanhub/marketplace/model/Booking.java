@@ -66,6 +66,9 @@ public class Booking {
     @Column(name = "completed_at")
     private Instant completedAt;
 
+    @Column(name = "cancelled_at")
+    private Instant cancelledAt;
+
     public Booking() {}
 
     public Long getId()                        { return id; }
@@ -102,6 +105,9 @@ public class Booking {
 
     public Instant getCompletedAt()            { return completedAt; }
     public void setCompletedAt(Instant at)     { this.completedAt = at; }
+
+    public Instant getCancelledAt()            { return cancelledAt; }
+    public void setCancelledAt(Instant at)     { this.cancelledAt = at; }
 
     public static Builder builder()            { return new Builder(); }
 

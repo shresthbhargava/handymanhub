@@ -102,6 +102,95 @@ class MyBookingsIntegrationTest extends AbstractIntegrationTest {
         assertEquals(today.plusDays(1).toString(), first.get("scheduledDate").asText());
     }
 
+    // The phone keeps this list: it holds only what the screen shows.
+    @Test
+    void theListHoldsNothingItNeedNotAndNoAddressOnceTheJobIsOver() throws Exception {
+        Map<String, Long> ids = new LinkedHashMap<>();
+        for (String status : STATUSES) {
+            long id = book(worker);
+            jdbc.update("UPDATE bookings SET status = ?, notes = 'Ring twice' WHERE id = ?", status, id);
+            ids.put(status, id);
+        }
+
+        ResponseEntity<String> response = send(HttpMethod.GET, "/api/v1/me/bookings", worker.token(), null);
+
+        Map<Long, JsonNode> listed = new HashMap<>();
+        json.readTree(response.getBody()).forEach(each -> listed.put(each.get("id").asLong(), each));
+        ids.forEach((status, id) -> {
+            JsonNode booking = listed.get(id);
+            Set<String> fields = new HashSet<>();
+            booking.fieldNames().forEachRemaining(fields::add);
+            assertEquals(Set.of("id", "customerName", "skillName", "scheduledDate", "durationDays",
+                    "address", "notes", "status"), fields, status);
+            boolean over = status.equals("COMPLETED") || status.equals("CANCELLED");
+            assertEquals(over, booking.get("address").isNull(), status);
+            assertEquals(over, booking.get("notes").isNull(), status);
+        });
+    }
+
+    @Test
+    void theAnswerToAMoveIsAsMinimalAsTheList() throws Exception {
+        long id = book(worker);
+
+        JsonNode declined = json.readTree(move(worker.token(), id, "CANCELLED").getBody());
+
+        assertFalse(declined.has("customerId"));
+        assertTrue(declined.get("address").isNull());
+    }
+
+    // A finished job stays listed for 30 days from when it ended, on the server's clock.
+    @Test
+    void aJobEndedOverThirtyDaysAgoIsLeftOut() throws Exception {
+        long completed = bookOn(worker, today);
+        for (String next : List.of("CONFIRMED", "IN_PROGRESS", "COMPLETED")) {
+            move(worker.token(), completed, next);
+        }
+        long declined = book(worker);
+        move(worker.token(), declined, "CANCELLED");
+        long cancelledByCustomer = book(worker);
+        cancel(cancelledByCustomer);
+        long open = book(worker);
+        Instant ended = clock.instant();
+
+        clock.set(ended.plus(30, ChronoUnit.DAYS));
+        assertEquals(Set.of(completed, declined, cancelledByCustomer, open), listedIds());
+
+        clock.set(ended.plus(30, ChronoUnit.DAYS).plusSeconds(1));
+        assertEquals(Set.of(open), listedIds());
+    }
+
+    // Jobs that ended before the time was recorded count from their scheduled date.
+    @Test
+    void aFinishedJobWithNoRecordedEndCountsFromItsScheduledDate() throws Exception {
+        long recent = bookOn(worker, today.plusDays(1));
+        long old = bookOn(worker, today.plusDays(2));
+        jdbc.update("UPDATE bookings SET status = 'COMPLETED' WHERE id = ?", recent);
+        jdbc.update("UPDATE bookings SET status = 'CANCELLED', scheduled_date = ? WHERE id = ?",
+                today.minusDays(31), old);
+
+        assertEquals(Set.of(recent), listedIds());
+    }
+
+    @Test
+    void theCompletionTimeIsKeptToTheMicrosecond() {
+        long id = bookOn(worker, today);
+        move(worker.token(), id, "CONFIRMED");
+        move(worker.token(), id, "IN_PROGRESS");
+        Instant micros = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        clock.set(micros.plusNanos(789));
+
+        move(worker.token(), id, "COMPLETED");
+
+        assertEquals(micros, completedAt(id));
+    }
+
+    private Set<Long> listedIds() throws Exception {
+        Set<Long> ids = new HashSet<>();
+        json.readTree(send(HttpMethod.GET, "/api/v1/me/bookings", worker.token(), null).getBody())
+                .forEach(each -> ids.add(each.get("id").asLong()));
+        return ids;
+    }
+
     @Test
     void onlyAWorkerUsesTheMeEndpoints() {
         long id = book(worker);
@@ -255,7 +344,7 @@ class MyBookingsIntegrationTest extends AbstractIntegrationTest {
         int result = whileTheBookingIsLocked(id, "IN_PROGRESS",
                 () -> cancel(id).getStatusCode().value());
 
-        assertEquals(400, result);
+        assertEquals(409, result);
         assertEquals("IN_PROGRESS", statusOf(id));
     }
 
@@ -292,7 +381,7 @@ class MyBookingsIntegrationTest extends AbstractIntegrationTest {
 
                 String outcome = "round " + round + ": start " + started + ", cancel " + cancelled;
                 if (started == 200) {
-                    assertEquals(400, cancelled, outcome);
+                    assertEquals(409, cancelled, outcome);
                     assertEquals("IN_PROGRESS", statusOf(id), outcome);
                 } else {
                     assertEquals(409, started, outcome);

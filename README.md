@@ -109,6 +109,8 @@ A worker or a contractor (one crew) can never be given two overlapping bookings,
 2. The method runs at `READ COMMITTED`, so after waiting on the lock the overlap check sees the booking the previous request just committed. With the lock alone, MySQL's default `REPEATABLE READ` reads an older snapshot: in testing, 8 concurrent requests still produced 8 bookings.
 3. It compares date ranges, not just start dates. Bookings overlap when `start1 ≤ end2` and `end1 ≥ start2`, so a 3-day job on the 10th blocks the 11th.
 
+An overlapping booking is answered 409, for a worker and a contractor alike, as is cancelling a booking that can no longer be cancelled.
+
 `BookingConcurrencyIntegrationTest` fires 8 parallel requests for the same slot and asserts exactly one succeeds. The race only reproduces on MySQL, which is why CI runs a MySQL job.
 
 ---
@@ -136,7 +138,7 @@ A worker or a contractor (one crew) can never be given two overlapping bookings,
 | POST | `/api/v1/me/bookings/{id}/status` | Worker (their own): PENDING → CONFIRMED or CANCELLED, CONFIRMED → IN_PROGRESS (from the scheduled date), IN_PROGRESS → COMPLETED |
 | POST | `/api/v1/reviews` | Booking's customer |
 
-**On the pilot server (the `pilot` profile, e.g. `SPRING_PROFILES_ACTIVE=vm,pilot`) the marketplace is closed:** every "Public" `GET`/`HEAD` of `/skills/**`, `/workers/**`, `/contractors/verified` and `/reviews/**` above is admin-only, every method of `/bookings/**` and `/reviews/**` is admin-only, and `POST /api/v1/auth/register` answers 403 "Registration is closed" (accounts are made by an admin). `/trades/**` and `/consent/current` stay public. See [docs/runbook.md](docs/runbook.md#real-participants-only-on-a-pilot-deployment).
+**On the pilot server (the `pilot` profile, e.g. `SPRING_PROFILES_ACTIVE=vm,pilot`) the marketplace is closed:** every "Public" `GET`/`HEAD` of `/skills/**`, `/workers/**`, `/contractors/verified` and `/reviews/**` above is admin-only, every method of `/bookings/**` and `/reviews/**` is admin-only (`/me/bookings` stays open to a worker, for their own bookings only), and `POST /api/v1/auth/register` answers 403 "Registration is closed" (accounts are made by an admin). `/trades/**` and `/consent/current` stay public. See [docs/runbook.md](docs/runbook.md#real-participants-only-on-a-pilot-deployment).
 
 ### HunarSetu pilot endpoints
 
@@ -405,6 +407,7 @@ Older Railway deployments had their schema created by Hibernate (`ddl-auto: upda
 
 These are known and deliberate gaps, not hidden ones:
 
+- **A contractor's crew and its members are checked separately.** A contractor's own member workers can still be booked individually on a day their crew is booked.
 - **Login ↔ customer link is by email**, not a foreign key. Worker logins are linked by foreign key.
 - **The rate limiter is in-memory**, so it is per instance. Running several instances needs a shared store (e.g. Redis + Bucket4j).
 - **Access tokens last 15 minutes.** Consent withdrawal is effective immediately. A PIN reset revokes refresh tokens, but an access token already issued works until it expires.

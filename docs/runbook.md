@@ -266,7 +266,9 @@ then `./scripts/deploy.sh --no-pull --no-build`. `GET /api/v1/passport/keys` the
 
 A worker sees their bookings under **My bookings**: they accept or decline a new one, start it from its scheduled date (the date in India) and mark it finished. An admin can still move any booking.
 
-This only matters once bookings exist. On the pilot server `/api/v1/bookings/**` is admin-only, so customers can't book: every booking a pilot worker sees was created by an admin through the API, and a worker with none sees an empty list.
+This only matters once bookings exist. A pilot worker's listing is linked, so on a public server customers can't book it (404), and on the pilot server `/api/v1/bookings/**` is admin-only: every booking a pilot worker acts on was created by an admin through the API, and a worker with none sees an empty list. The end-to-end test (`frontend/e2e/bookings.spec.ts`) runs without the pilot profile.
+
+The list on the worker's phone keeps a completed or cancelled job for 30 days, without its address or notes.
 
 ## Reset a PIN, or a lost phone
 

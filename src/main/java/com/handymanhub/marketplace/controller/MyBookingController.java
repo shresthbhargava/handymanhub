@@ -2,7 +2,7 @@ package com.handymanhub.marketplace.controller;
 
 import com.handymanhub.identity.User;
 import com.handymanhub.marketplace.dto.request.MyBookingStatusRequestDto;
-import com.handymanhub.marketplace.dto.response.BookingResponseDto;
+import com.handymanhub.marketplace.dto.response.MyBookingResponseDto;
 import com.handymanhub.marketplace.service.BookingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -23,9 +23,10 @@ public class MyBookingController {
         this.bookingService = bookingService;
     }
 
-    @Operation(summary = "The signed-in worker's bookings, the latest scheduled first")
+    @Operation(summary = "The signed-in worker's bookings, the latest scheduled first",
+            description = "A completed or cancelled one is listed for 30 days, without address or notes.")
     @GetMapping
-    public List<BookingResponseDto> list(@AuthenticationPrincipal User actor) {
+    public List<MyBookingResponseDto> list(@AuthenticationPrincipal User actor) {
         return bookingService.getOwnAsWorker(actor);
     }
 
@@ -37,7 +38,7 @@ public class MyBookingController {
             """
     )
     @PostMapping("/{id}/status")
-    public BookingResponseDto move(@PathVariable Long id,
+    public MyBookingResponseDto move(@PathVariable Long id,
                                    @Valid @RequestBody MyBookingStatusRequestDto body,
                                    @AuthenticationPrincipal User actor) {
         return bookingService.moveAsWorker(id, body.next(), actor);

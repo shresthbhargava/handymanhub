@@ -13,6 +13,7 @@ import com.handymanhub.marketplace.repository.CustomerRepository;
 import com.handymanhub.marketplace.repository.SkillRepository;
 import com.handymanhub.marketplace.repository.WorkerRepository;
 
+import com.handymanhub.shared.ConflictException;
 import com.handymanhub.shared.ResourceNotFoundException;
 import com.handymanhub.marketplace.model.Booking.Status;
 import com.handymanhub.marketplace.service.BookingService;
@@ -26,6 +27,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -43,6 +46,7 @@ class BookingServiceTest {
     @Mock ContractorRepository contractorRepository;
     @Mock SkillRepository skillRepository;
     @Mock ListingVisibility listingVisibility;
+    @Mock Clock clock;
 
     @InjectMocks
     BookingService bookingService;
@@ -207,8 +211,8 @@ class BookingServiceTest {
                 eq(1L), any(), any(), eq(Status.CANCELLED)))
                 .thenReturn(List.of(existing));
 
-        IllegalArgumentException ex = assertThrows(
-                IllegalArgumentException.class,
+        ConflictException ex = assertThrows(
+                ConflictException.class,
                 () -> bookingService.create(
                         1L, 1L, null, 1L, futureDate, 1, "address", null, priya)
         );
@@ -293,10 +297,13 @@ class BookingServiceTest {
         when(bookingRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(booking));
         when(bookingRepository.save(any(Booking.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
+        Instant now = Instant.parse("2027-01-15T10:00:00Z");
+        when(clock.instant()).thenReturn(now);
 
         Booking result = bookingService.cancel(1L, admin);
 
         assertEquals(Status.CANCELLED, result.getStatus());
+        assertEquals(now, result.getCancelledAt());
     }
 
     @Test
@@ -312,8 +319,8 @@ class BookingServiceTest {
 
         when(bookingRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(booking));
 
-        IllegalArgumentException ex = assertThrows(
-                IllegalArgumentException.class,
+        ConflictException ex = assertThrows(
+                ConflictException.class,
                 () -> bookingService.cancel(1L, admin)
         );
 

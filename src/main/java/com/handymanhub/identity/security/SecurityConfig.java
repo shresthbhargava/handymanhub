@@ -159,8 +159,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         // A worker's booking history includes customer names and home
                         // addresses, so by listing id it is admin-only. A worker reads
-                        // their own under /me/bookings.
-                        .requestMatchers(HttpMethod.GET, "/api/v1/bookings/worker/**").hasRole("ADMIN")
+                        // their own under /me/bookings. Every method: HEAD runs the GET handler.
+                        .requestMatchers("/api/v1/bookings/worker/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/contractors/*/verify").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/**").hasRole("ADMIN")
 

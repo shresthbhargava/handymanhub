@@ -2,6 +2,7 @@ package com.handymanhub.marketplace.service;
 
 
 import com.handymanhub.marketplace.dto.response.BookingResponseDto;
+import com.handymanhub.marketplace.dto.response.MyBookingResponseDto;
 import com.handymanhub.shared.ResourceNotFoundException;
 import com.handymanhub.marketplace.model.Booking;
 import com.handymanhub.marketplace.model.Booking.Status;
@@ -28,8 +29,11 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 
@@ -49,6 +53,9 @@ public class BookingService {
     private final ListingVisibility visibility;
     private final ProfileDirectory profiles;
     private final Clock clock;
+
+    // How long a worker's list keeps a completed or cancelled job.
+    private static final Duration FINISHED_LISTED_FOR = Duration.ofDays(30);
 
     // The pilot's calendar: a job's scheduled date is a date in India.
     private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
@@ -142,7 +149,7 @@ public class BookingService {
             List<Booking> nearby = bookingRepository.findActiveWorkerBookingsStartingBetween(
                     workerId, scheduledDate.minusDays(MAX_DURATION_DAYS - 1), newEnd, Status.CANCELLED);
             firstClash(nearby, scheduledDate, newEnd).ifPresent(clashDay -> {
-                throw new IllegalArgumentException(
+                throw new ConflictException(
                         "Worker id=" + workerId + " is already booked on " + clashDay);
             });
         }
@@ -216,6 +223,9 @@ public class BookingService {
             }
         }
 
+        if (newStatus == Status.CANCELLED && !isValidTransition(booking.getStatus(), newStatus)) {
+            throw new ConflictException("Cannot cancel a booking that is " + booking.getStatus());
+        }
         validateStatusTransition(booking.getStatus(), newStatus);
         return changeStatus(booking, newStatus);
     }
@@ -227,12 +237,12 @@ public class BookingService {
 
         if (booking.getStatus() == Status.IN_PROGRESS ||
                 booking.getStatus() == Status.COMPLETED) {
-            throw new IllegalArgumentException(
+            throw new ConflictException(
                     "Cannot cancel a booking that is " + booking.getStatus());
         }
 
         if (booking.getStatus() == Status.CANCELLED) {
-            throw new IllegalArgumentException("Booking is already cancelled");
+            throw new ConflictException("Booking is already cancelled");
         }
 
         return changeStatus(booking, Status.CANCELLED);
@@ -241,9 +251,12 @@ public class BookingService {
     // ─── The worker's own bookings ─────────────────────────────
 
     @Transactional(readOnly = true)
-    public List<BookingResponseDto> getOwnAsWorker(User actor) {
+    public List<MyBookingResponseDto> getOwnAsWorker(User actor) {
+        Instant oldest = clock.instant().minus(FINISHED_LISTED_FOR);
         return listingOf(actor)
-                .map(listing -> bookingRepository.findOwnOfWorker(listing).stream().map(this::toDto).toList())
+                .map(listing -> bookingRepository.findOwnOfWorker(listing).stream()
+                        .filter(booking -> !isOver(booking.getStatus()) || !endedBefore(booking, oldest))
+                        .map(BookingService::toOwnDto).toList())
                 .orElseGet(List::of);
     }
 
@@ -253,7 +266,7 @@ public class BookingService {
      * worker.
      */
     @Transactional
-    public BookingResponseDto moveAsWorker(Long id, Status next, User actor) {
+    public MyBookingResponseDto moveAsWorker(Long id, Status next, User actor) {
         Long listing = listingOf(actor).orElse(null);
         Booking booking = lockedBooking(id);
         if (booking.getWorker() == null || !booking.getWorker().getId().equals(listing)) {
@@ -270,7 +283,27 @@ public class BookingService {
                 && LocalDate.now(clock.withZone(INDIA)).isBefore(booking.getScheduledDate())) {
             throw new ConflictException("This job can't start before " + booking.getScheduledDate());
         }
-        return toDto(changeStatus(booking, next));
+        return toOwnDto(changeStatus(booking, next));
+    }
+
+    private static boolean isOver(Status status) {
+        return status == Status.COMPLETED || status == Status.CANCELLED;
+    }
+
+    // A job that ended before its end time was recorded counts from its scheduled date.
+    private static boolean endedBefore(Booking booking, Instant oldest) {
+        Instant ended = booking.getStatus() == Status.COMPLETED
+                ? booking.getCompletedAt() : booking.getCancelledAt();
+        return ended != null
+                ? ended.isBefore(oldest)
+                : booking.getScheduledDate().isBefore(LocalDate.ofInstant(oldest, INDIA));
+    }
+
+    private static MyBookingResponseDto toOwnDto(Booking b) {
+        boolean over = isOver(b.getStatus());
+        return new MyBookingResponseDto(b.getId(), b.getCustomer().getName(), b.getSkill().getName(),
+                b.getScheduledDate(), b.getDurationDays(), over ? null : b.getAddress(),
+                over ? null : b.getNotes(), b.getStatus());
     }
 
     private Optional<Long> listingOf(User actor) {
@@ -285,8 +318,12 @@ public class BookingService {
     private Booking changeStatus(Booking booking, Status next) {
         Status current = booking.getStatus();
         booking.setStatus(next);
+        // Microseconds, the precision of the DATETIME(6) columns.
         if (next == Status.COMPLETED) {
-            booking.setCompletedAt(clock.instant());
+            booking.setCompletedAt(clock.instant().truncatedTo(ChronoUnit.MICROS));
+        }
+        if (next == Status.CANCELLED) {
+            booking.setCancelledAt(clock.instant().truncatedTo(ChronoUnit.MICROS));
         }
         Booking saved = bookingRepository.save(booking);
         log.info("Booking id={} status changed: {} -> {}", booking.getId(), current, next);

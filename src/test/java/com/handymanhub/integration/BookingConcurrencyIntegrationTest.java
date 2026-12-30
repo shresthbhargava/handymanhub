@@ -69,11 +69,11 @@ class BookingConcurrencyIntegrationTest extends AbstractIntegrationTest {
 
         // Bob tries day 11 — inside Alice's booking.
         ResponseEntity<String> clash = book(bob, day10.plusDays(1), 1);
-        assertEquals(HttpStatus.BAD_REQUEST, clash.getStatusCode(), clash.getBody());
+        assertEquals(HttpStatus.CONFLICT, clash.getStatusCode(), clash.getBody());
 
         // Bob starting on day 8 for 3 days (8, 9, 10) also overlaps.
         ResponseEntity<String> clash2 = book(bob, day10.minusDays(2), 3);
-        assertEquals(HttpStatus.BAD_REQUEST, clash2.getStatusCode(), clash2.getBody());
+        assertEquals(HttpStatus.CONFLICT, clash2.getStatusCode(), clash2.getBody());
     }
 
     @Test
@@ -112,7 +112,7 @@ class BookingConcurrencyIntegrationTest extends AbstractIntegrationTest {
         for (Future<HttpStatusCode> f : results) {
             HttpStatusCode code = f.get(30, TimeUnit.SECONDS);
             if (code == HttpStatus.CREATED) created++;
-            else assertEquals(HttpStatus.BAD_REQUEST, code);
+            else assertEquals(HttpStatus.CONFLICT, code);
         }
         pool.shutdown();
 

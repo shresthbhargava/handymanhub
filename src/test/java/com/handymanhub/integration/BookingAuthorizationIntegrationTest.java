@@ -9,6 +9,7 @@ import com.handymanhub.marketplace.model.Worker;
 import com.handymanhub.marketplace.repository.SkillRepository;
 import com.handymanhub.identity.repository.UserRepository;
 import com.handymanhub.marketplace.repository.WorkerRepository;
+import com.handymanhub.support.PilotFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,6 +44,7 @@ class BookingAuthorizationIntegrationTest extends AbstractIntegrationTest {
     @Autowired SkillRepository skillRepository;
     @Autowired WorkerRepository workerRepository;
     @Autowired PasswordEncoder passwordEncoder;
+    @Autowired PilotFixtures fixtures;
 
     private Session alice;
     private Session bob;
@@ -151,6 +153,19 @@ class BookingAuthorizationIntegrationTest extends AbstractIntegrationTest {
         mvc.perform(get("/api/v1/bookings/worker/" + workerId)
                         .header("Authorization", "Bearer " + bob.token()))
                 .andExpect(status().isForbidden());
+    }
+
+    // Spring MVC answers HEAD with the GET handler, so HEAD must close with GET.
+    @Test
+    void workerBookingHistoryIsClosedToHeadToo() throws Exception {
+        createBooking(alice, LocalDate.now().plusDays(7));
+        PilotFixtures.TestWorker otherWorker = fixtures.worker(null);
+
+        for (String token : new String[]{bob.token(), otherWorker.token()}) {
+            mvc.perform(head("/api/v1/bookings/worker/" + workerId)
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isForbidden());
+        }
     }
 
     // ── status changes ───────────────────────────────────────────
