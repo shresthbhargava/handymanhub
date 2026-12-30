@@ -166,8 +166,10 @@ class PassportTokenTest {
         String header = b64("{\"alg\":\"EdDSA\",\"kid\":\"" + keys.current().orElseThrow().kid() + "\"}");
         String wrongType = "{\"v\":1,\"pid\":\"AAECAwQFBgcICQoLDA0ODw\",\"name\":\"A\",\"trades\":[],"
                 + "\"iat\":\"today\",\"exp\":" + (IAT + DAYS_90) + "}";
-        for (String payload : List.of(b64("not json"), "AAECAx", b64(wrongType),
-                Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[] {(byte) 0xff, (byte) 0xfe}))) {
+        // '{' then a broken two-byte sequence: invalid UTF-8 with no byte-order
+        // mark, so no decoder can guess another charset for it.
+        String badUtf8 = Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[] {0x7b, (byte) 0xc3, 0x28});
+        for (String payload : List.of(b64("not json"), "AAECAx", b64(wrongType), badUtf8)) {
             assertEquals(Verdict.CANNOT_CHECK, verdictOf(signedParts(header, payload)), payload);
         }
     }
