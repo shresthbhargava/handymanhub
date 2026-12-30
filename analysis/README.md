@@ -136,7 +136,8 @@ its reason, and the analysis in this section is still reported as written.
    - **(amended 2026-12-29)** A pair that was tested more than once uses its latest test by
      `conducted_at` (ties by id), as `PracticalTests.latestFor` does in the export.
    - **(amended 2026-12-29)** Workers who withdraw consent before the export are absent from
-     both files. The report gives the number of workers enrolled and the number exported.
+     both files. The report gives the number of workers enrolled and the number exported
+     ("exported" = distinct `worker_pid` with a `task_score`, the "with a score" count below).
      Withdrawals come from the ops report's `consentWithdrawals` count. The ops report has no
      enrolled-worker count, so that number comes from the coordinator's enrolment record.
    - **(amended 2026-12-29)** The enrolment record is the coordinator's signed enrolment list
@@ -166,7 +167,9 @@ its reason, and the analysis in this section is still reported as written.
      - **with a score**: distinct `worker_pid` with a `task_score` in `competency.csv`
        **(amended 2026-12-30: a tested pair without evidence now has a row with no score, so
        "in the file" is no longer the same as "with a score")**;
-     - **tested**: distinct `worker_pid` with a `practical_test_score`.
+     - **tested**: distinct `worker_pid` with a `practical_test_score`
+       **(amended 2026-12-30: now includes tested workers who never submitted evidence, who
+       appear only in the new unscored rows)**.
      - A consenting worker who never submitted evidence has no scored row in `competency.csv`, so
        "with a score" can be lower than enrolled minus withdrawn. That difference is reported,
        not explained away.
@@ -247,8 +250,10 @@ its reason, and the analysis in this section is still reported as written.
       - **(added 2026-12-30) What it estimates, in words.** With no ties, it equals the mean of
         the per-task Spearman ρ, each task weighted by `(n_t² − 1)/n_t`. That weight is close
         to n_t, so every tested pair counts about equally, and a task's ρ counts in
-        proportion to its number of tested pairs. With ties the weights are the tie-corrected
-        rank variances, so the equality is approximate. For example, tasks of 200, 20 and 60
+        proportion to its number of tested pairs. With ties the exact form is
+        ρ = Σ_t ρ_t·√(S_xt·S_yt) / √(Σ_t S_xt · Σ_t S_yt), where S is a task's sum of squared
+        centred, scaled ranks; that is the weighted mean above only when S_xt = S_yt, so with
+        ties it is close to, not equal to, that mean. For example, tasks of 200, 20 and 60
         pairs with ρ_t of 0.78, −0.74 and 0.10 give 0.526. Without the division by n_t the
         weights would be `n_t(n_t² − 1)` and the largest task would dominate (0.759).
         `tests/test_stratified.py` checks the equality.
@@ -346,9 +351,16 @@ its reason.
 | `exact agreement` | The share of κ's items that both mentors rated identically. |
 | `decision agreement` | The share of co-rated items whose first two decisions match. The table shows where they differ. |
 | `co-rated items are not in kappa` | Co-rated items where at least one of the two raters did not approve, so there are not two ratings to compare. |
-| `bias model` | The model that corrected `task_score` in this file, for example `dev-shrink-1 run 12`; `none` if no model has run (the primary line then says UNCORRECTED); `(no rows)` for an export with only a header. |
+| `bias model` | The model that corrected `task_score` in this file, for example `dev-shrink-1 run 12`; `none` if no model has run (the primary line then says UNCORRECTED); `(no rows)` for an export with no scored row (only a header, or only rows for tested tasks without evidence). |
 
 ## Known gaps and caveats
+
+- **(amended 2026-12-30) `bias_model.csv` is not consent-filtered.** It is the current run,
+  computed before the export. If a worker withdraws after that run, the run's per-mentor `n`,
+  `leniency` and `items_used` still derive partly from that worker's co-rated items until the
+  next nightly run, although `ratings.csv` already leaves them out. The corrected `task_score`
+  depends on the same run. To avoid it, take the analysis export after a run that follows the
+  last withdrawal, or recompute once before downloading, and log it.
 
 - **(updated 2026-12-30) Tested tasks with no submitted evidence are now in the export.**
   They have a row with no scores (item 9.3). This gap is closed.
