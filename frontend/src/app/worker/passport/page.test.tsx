@@ -133,6 +133,19 @@ describe("My passport", () => {
     expect(screen.queryByRole("button", { name: hi.passport.revoke })).toBeNull();
   });
 
+  // A passport expires at 00:00 IST (it carries the issue day only): "valid
+  // until" names the last day it is valid, not the day it has already ended.
+  it("validUntilIsTheLastDayItIsValid", async () => {
+    answers.set("POST /api/v1/me/passport", () => ({ ...issued, expiresAt: "2027-04-14T18:30:00Z" }));
+    await open();
+
+    fireEvent.click(button(hi.passport.issue));
+
+    await screen.findByRole("img", { name: hi.passport.qrLabel });
+    expect(screen.getByText(fill(hi.passport.validUntil, { date: date("2027-04-14T12:00:00Z") }))).toBeDefined();
+    expect(screen.queryByText(fill(hi.passport.validUntil, { date: date("2027-04-14T18:30:00Z") }))).toBeNull();
+  });
+
   it("issuingShowsTheQrCodeAndExpiryAndKeepsThePassportForThisUser", async () => {
     answers.set("POST /api/v1/me/passport", () => issued);
     await open();

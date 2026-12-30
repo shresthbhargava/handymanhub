@@ -92,6 +92,22 @@ describe("VerifyView", () => {
       });
     }
 
+    // Not only the counts: nothing that changed after the issue day is shown,
+    // a new limit on the work included (a trade that now needs supervision).
+    it(`countsAsOfIn${lang}SaysLaterChangesAndNewLimitsAreNotShown`, () => {
+      expect(t.verify.countsAsOf).toMatch(lang === "en" ? /changed after that day/ : /बाद जो कुछ बदला/);
+      expect(t.verify.countsAsOf).toMatch(lang === "en" ? /new limit/ : /नई रोक/);
+    });
+
+    // It expires at 00:00 IST: "valid until" names the last day it is valid.
+    it(`validUntilIn${lang}IsTheLastDayItIsValid`, () => {
+      const midnight = Date.parse("2027-04-14T18:30:00Z") / 1000; // 15 Apr, 00:00 IST
+      show(lang, { outcome: { state: "current", payload: { ...payload, exp: midnight } }, tradeNames: names, onPaste: () => {} });
+
+      expect(screen.getByText(fill(t.verify.validUntil, { date: date(lang, midnight - 1) }))).toBeDefined();
+      expect(screen.queryByText(fill(t.verify.validUntil, { date: date(lang, midnight) }))).toBeNull();
+    });
+
     for (const state of OTHER) {
       it(`${state}In${lang}SaysSoAndShowsNothingFromThePassport`, () => {
         show(lang, { outcome: outcome(state), tradeNames: names, onPaste: () => {} });

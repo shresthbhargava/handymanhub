@@ -63,7 +63,8 @@ function Passport({ payload, tradeNames }: { payload: PassportPayload; tradeName
       {/* The counts are the issue day's, not today's. */}
       <p>{t("countsAsOf", { date: date(payload.iat) })}</p>
       <p>{t("issued", { date: date(payload.iat) })}</p>
-      <p>{t("validUntil", { date: date(payload.exp) })}</p>
+      {/* exp is 00:00 IST, when it has already ended: name the day before. */}
+      <p>{t("validUntil", { date: date(payload.exp - 1) })}</p>
     </>
   );
 }

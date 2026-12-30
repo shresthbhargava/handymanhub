@@ -409,7 +409,7 @@
     "noToken": "There is no passport to check. Scan the worker's QR code again, or paste the passport below.",
     "nameOnPassport": "Name on the passport",
     "countsOnly": "The passport shows only how much work was assessed and by how many mentors, not a level or a score.",
-    "countsAsOf": "These counts are as of the day it was issued, {date}. Work assessed after that day is not counted here.",
+    "countsAsOf": "These counts are as of the day it was issued, {date}. Anything that changed after that day is not shown: work assessed since then, and any new limit on the work, such as a trade where the work must now be supervised.",
     "items": "Work assessed: {count}",
     "mentors": "Mentors who assessed it: {count}",
     "noTrades": "No trade is shown on this passport.",

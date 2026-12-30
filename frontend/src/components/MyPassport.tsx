@@ -50,6 +50,9 @@ function useDate() {
   return (iso: string) => format.format(new Date(iso));
 }
 
+/** The last day a passport is valid: it expires at 00:00 IST, when that day has ended. */
+const lastValid = (expiresAt: string) => new Date(Date.parse(expiresAt) - 1000).toISOString();
+
 function QrCode({ text, label }: { text: string; label: string }) {
   const { modules } = useMemo(() => passportQr(text), [text]);
   const size = modules.length;
@@ -234,7 +237,7 @@ export function MyPassport({ session: { userId, name } }: { session: Session }) 
       {showing && link && (
         <figure className="passport-card">
           <QrCode text={link} label={t("qrLabel")} />
-          <figcaption>{t("validUntil", { date: date(showing.expiresAt) })}</figcaption>
+          <figcaption>{t("validUntil", { date: date(lastValid(showing.expiresAt)) })}</figcaption>
           <button type="button" onClick={() => void share(link)}>
             <span aria-hidden="true">📤</span> {t("share")}
           </button>
