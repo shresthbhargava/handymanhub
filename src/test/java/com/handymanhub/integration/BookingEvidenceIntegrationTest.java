@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.handymanhub.AbstractIntegrationTest;
 import com.handymanhub.audit.repository.AuditEventRepository;
 import com.handymanhub.evidence.media.MediaStore;
+import com.handymanhub.evidence.model.EvidenceStatus;
 import com.handymanhub.evidence.repository.EvidenceRepository;
 import com.handymanhub.identity.repository.UserRepository;
 import com.handymanhub.marketplace.model.Booking;
@@ -16,6 +17,7 @@ import com.handymanhub.marketplace.repository.CustomerRepository;
 import com.handymanhub.marketplace.repository.SkillRepository;
 import com.handymanhub.marketplace.repository.WorkerRepository;
 import com.handymanhub.pilot.service.ConsentWithdrawalService;
+import com.handymanhub.shared.ResourceNotFoundException;
 import com.handymanhub.support.EvidenceFlows;
 import com.handymanhub.support.MutableClock;
 import com.handymanhub.support.PilotFixtures;
@@ -135,6 +137,16 @@ class BookingEvidenceIntegrationTest extends AbstractIntegrationTest {
         assertEquals(trade.tradeId(), skills.findById(mappedSkill).orElseThrow().getTradeId());
     }
 
+    // A body without the key, or with a misspelt one, must not unmap the skill.
+    @Test
+    void aPatchWithoutTheTradeIdKeyIs400AndKeepsTheTrade() throws Exception {
+        for (Map<String, Object> body : List.of(Map.<String, Object>of(), Map.<String, Object>of("tradeid", 1))) {
+            assertEquals(400, call(HttpMethod.PATCH, "/api/v1/skills/" + mappedSkill, admin.token(), body).status(),
+                    body.toString());
+        }
+        assertEquals(trade.tradeId(), skills.findById(mappedSkill).orElseThrow().getTradeId());
+    }
+
     // ── the attachable list ──────────────────────────────────────
 
     @Test
@@ -204,11 +216,23 @@ class BookingEvidenceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void aBookingWithEvidenceIsNotListed() throws Exception {
+    void aBookingWithSubmittedEvidenceIsNotListed() throws Exception {
+        long booking = completed(worker, mappedSkill, now);
+        UUID id = UUID.randomUUID();
+        assertEquals(201, attach(worker, id, booking).status());
+        submitPhoto(worker.token(), id);
+
+        assertEquals(List.of(), listedIds(worker));
+    }
+
+    // A draft that never got submitted must not hold the job for ever: it is
+    // offered again, and attaching replaces the draft.
+    @Test
+    void aBookingHeldByADraftIsStillListed() throws Exception {
         long booking = completed(worker, mappedSkill, now);
         assertEquals(201, attach(worker, UUID.randomUUID(), booking).status());
 
-        assertEquals(List.of(), listedIds(worker));
+        assertEquals(List.of(booking), listedIds(worker));
     }
 
     @Test
@@ -228,8 +252,8 @@ class BookingEvidenceIntegrationTest extends AbstractIntegrationTest {
     // ── attaching ────────────────────────────────────────────────
 
     @Test
-    void attachingStoresTheBookingAndThePermissionAndAuditsBoth() throws Exception {
-        long booking = completed(worker, mappedSkill, now.minus(Duration.ofDays(2)));
+    void attachingStoresTheBookingAndThePermissionButAuditsNeither() throws Exception {
+        long booking = withDistinctiveId(completed(worker, mappedSkill, now.minus(Duration.ofDays(2))));
         UUID id = UUID.randomUUID();
 
         Answer answer = attach(worker, id, booking);
@@ -241,9 +265,9 @@ class BookingEvidenceIntegrationTest extends AbstractIntegrationTest {
                 (row, n) -> row.getTimestamp(1).toInstant(), id.toString()));
         var audit = events.findByEntityTypeAndEntityIdOrderByIdAsc("evidence", id.toString());
         assertEquals(1, audit.size());
-        assertEquals(Map.of("taskId", task.taskId().intValue(), "captureMode", "SELF",
-                        "bookingId", (int) booking, "customerPhotoPermission", true),
+        assertEquals(Map.of("taskId", task.taskId().intValue(), "captureMode", "SELF", "fromBooking", true),
                 json.readValue(audit.get(0).getDetailsJson(), Map.class));
+        assertNoAuditRowNames(booking);
     }
 
     @Test
@@ -316,15 +340,86 @@ class BookingEvidenceIntegrationTest extends AbstractIntegrationTest {
     // ── once per booking ─────────────────────────────────────────
 
     @Test
-    void aSecondItemForTheSameBookingIs409() throws Exception {
+    void aSecondItemForABookingWithSubmittedEvidenceIs409() throws Exception {
         long booking = completed(worker, mappedSkill, now);
-        assertEquals(201, attach(worker, UUID.randomUUID(), booking).status());
+        UUID first = UUID.randomUUID();
+        assertEquals(201, attach(worker, first, booking).status());
+        submitPhoto(worker.token(), first);
 
         Answer second = attach(worker, UUID.randomUUID(), booking);
 
         assertEquals(409, second.status());
         assertEquals("bookingAlreadyHasEvidence", second.message());
+        assertEquals(booking, evidence.findById(first).orElseThrow().getBookingId());
     }
+
+    // ── a draft is replaced ──────────────────────────────────────
+
+    @Test
+    void aDraftHoldingTheBookingIsSuperseded() throws Exception {
+        long booking = withDistinctiveId(completed(worker, mappedSkill, now));
+        UUID first = UUID.randomUUID();
+        assertEquals(201, attach(worker, first, booking).status());
+        UUID second = UUID.randomUUID();
+
+        assertEquals(201, attach(worker, second, booking).status());
+
+        var old = evidence.findById(first).orElseThrow();
+        assertEquals(EvidenceStatus.WITHDRAWN, old.getStatus());
+        assertNull(old.getBookingId());
+        assertNull(old.getCustomerPhotoPermissionAt());
+        assertEquals(booking, evidence.findById(second).orElseThrow().getBookingId());
+        var superseded = events.findByEntityTypeAndEntityIdOrderByIdAsc("evidence", first.toString()).stream()
+                .filter(e -> e.getAction().equals("EVIDENCE_SUPERSEDED")).toList();
+        assertEquals(1, superseded.size());
+        assertEquals(Map.of("fromBooking", true), json.readValue(superseded.get(0).getDetailsJson(), Map.class));
+        assertNoAuditRowNames(booking);
+    }
+
+    @Test
+    void theSupersededItemCanNeitherBeReplayedNorSubmitted() throws Exception {
+        long booking = completed(worker, mappedSkill, now);
+        UUID first = UUID.randomUUID();
+        assertEquals(201, attach(worker, first, booking).status());
+        uploadPhoto(worker.token(), first);
+        assertEquals(201, attach(worker, UUID.randomUUID(), booking).status());
+
+        Answer replay = attach(worker, first, booking);
+        assertEquals(409, replay.status());
+        assertEquals("Evidence was withdrawn", replay.message());
+        assertEquals(409, call(HttpMethod.POST, "/api/v1/evidence/" + first + "/submit", worker.token(), null)
+                .status());
+    }
+
+    @Test
+    void theSupersededItemsPhotosAreDeleted() throws Exception {
+        long booking = completed(worker, mappedSkill, now);
+        UUID first = UUID.randomUUID();
+        assertEquals(201, attach(worker, first, booking).status());
+        String key = uploadPhoto(worker.token(), first);
+        assertNotNull(store.fetch(key));
+
+        assertEquals(201, attach(worker, UUID.randomUUID(), booking).status());
+
+        assertThrows(ResourceNotFoundException.class, () -> store.fetch(key));
+    }
+
+    // The new request is refused: the draft and its photos are left alone.
+    @Test
+    void aRefusedAttachSupersedesNothing() throws Exception {
+        long booking = completed(worker, mappedSkill, now);
+        UUID first = UUID.randomUUID();
+        assertEquals(201, attach(worker, first, booking).status());
+        String key = uploadPhoto(worker.token(), first);
+
+        assertEquals(400, put(worker.token(), UUID.randomUUID(), body(booking, task.taskId(), false)).status());
+
+        assertEquals(EvidenceStatus.DRAFT, evidence.findById(first).orElseThrow().getStatus());
+        assertEquals(booking, evidence.findById(first).orElseThrow().getBookingId());
+        assertNotNull(store.fetch(key));
+    }
+
+    // ── replays and races ────────────────────────────────────────
 
     @Test
     void aReplayThatChangesTheBookingOrThePermissionIs409() throws Exception {
@@ -361,20 +456,25 @@ class BookingEvidenceIntegrationTest extends AbstractIntegrationTest {
         assertEquals(200, attach(worker, id, booking).status());
     }
 
-    // Two phones, or one phone and a retry under another id, at the same moment.
+    // Two phones, or one phone and a retry under another id, at the same moment:
+    // they take turns, and the later draft replaces the earlier.
     @Test
-    void twoAttachesToOneBookingAtOnceGiveOne201AndOne409() throws Exception {
+    void twoAttachesToOneBookingAtOnceLeaveOneHoldingIt() throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             for (int round = 0; round < 10; round++) {
                 long booking = completed(worker, mappedSkill, now);
+                List<UUID> ids = List.of(UUID.randomUUID(), UUID.randomUUID());
 
-                List<Answer> answers = race(pool, List.of(UUID.randomUUID(), UUID.randomUUID()), booking);
+                List<Answer> answers = race(pool, ids, booking);
 
-                assertEquals(List.of(201, 409), answers.stream().map(Answer::status).sorted().toList(),
+                assertEquals(List.of(201, 201), answers.stream().map(Answer::status).toList(),
                         "round " + round + ": " + answers);
-                assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM evidence WHERE booking_id = ?",
+                assertEquals(1, jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM evidence WHERE booking_id = ? AND status <> 'WITHDRAWN'",
                         Integer.class, booking), "round " + round);
+                assertEquals(1, ids.stream().filter(id -> evidence.findById(id).orElseThrow().getStatus()
+                        == EvidenceStatus.WITHDRAWN).count(), "round " + round);
             }
         } finally {
             pool.shutdownNow();
@@ -419,14 +519,16 @@ class BookingEvidenceIntegrationTest extends AbstractIntegrationTest {
     // ── lifecycle and privacy ────────────────────────────────────
 
     @Test
-    void withdrawalClearsTheBooking() throws Exception {
-        long booking = completed(worker, mappedSkill, now);
+    void withdrawalClearsTheBookingAndThePermissionTime() throws Exception {
+        long booking = withDistinctiveId(completed(worker, mappedSkill, now));
         UUID id = UUID.randomUUID();
         assertEquals(201, attach(worker, id, booking).status());
 
         withdrawals.withdraw(users.findById(admin.userId()).orElseThrow(), worker.workerProfileId());
 
         assertNull(evidence.findById(id).orElseThrow().getBookingId());
+        assertNull(evidence.findById(id).orElseThrow().getCustomerPhotoPermissionAt());
+        assertNoAuditRowNames(booking);
     }
 
     @Test
@@ -482,13 +584,35 @@ class BookingEvidenceIntegrationTest extends AbstractIntegrationTest {
         return answers;
     }
 
+    // Large and random, so that finding it in a text is no coincidence.
+    private long withDistinctiveId(long booking) {
+        long id = ThreadLocalRandom.current().nextLong(7_000_000_000L, 8_000_000_000L);
+        assertEquals(1, jdbc.update("UPDATE bookings SET id = ? WHERE id = ?", id, booking));
+        return id;
+    }
+
+    // The audit log outlives a withdrawal, so it must not lead back to the job.
+    private void assertNoAuditRowNames(long booking) {
+        for (String details : jdbc.queryForList(
+                "SELECT details_json FROM audit_events WHERE details_json IS NOT NULL", String.class)) {
+            assertFalse(details.contains("bookingId") || details.contains(Long.toString(booking)), details);
+        }
+    }
+
     private void submitPhoto(String token, UUID id) throws Exception {
+        uploadPhoto(token, id);
+        assertEquals(200, call(HttpMethod.POST, "/api/v1/evidence/" + id + "/submit", token, null).status());
+    }
+
+    /** The key the photo is stored under. */
+    private String uploadPhoto(String token, UUID id) throws Exception {
         UUID mediaId = UUID.randomUUID();
         byte[] bytes = TestPhotos.jpeg(8, 8);
         assertEquals(201, call(HttpMethod.POST, "/api/v1/evidence/" + id + "/media-uploads", token,
                 Map.of("mediaId", mediaId, "contentType", "image/jpeg", "bytes", bytes.length)).status());
-        store.put("evidence/" + id + "/" + mediaId, bytes, "image/jpeg");
-        assertEquals(200, call(HttpMethod.POST, "/api/v1/evidence/" + id + "/submit", token, null).status());
+        String key = "evidence/" + id + "/" + mediaId;
+        store.put(key, bytes, "image/jpeg");
+        return key;
     }
 
     private Long skill() {

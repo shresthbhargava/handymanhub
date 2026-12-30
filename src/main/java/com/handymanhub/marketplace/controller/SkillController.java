@@ -76,7 +76,10 @@ public class SkillController {
     @PatchMapping("/{id}")
     public ResponseEntity<SkillResponseDto> setTrade(@PathVariable Long id,
                                                      @RequestBody SkillTradeRequestDto dto) {
-        return ResponseEntity.ok(toDto(skillService.setTrade(id, dto.tradeId())));
+        if (!dto.given()) {
+            throw new IllegalArgumentException("tradeId is required; null removes the link");
+        }
+        return ResponseEntity.ok(toDto(skillService.setTrade(id, dto.getTradeId())));
     }
     @Operation(summary = "Delete a skill")
     @ApiResponse(responseCode = "204", description = "Skill deleted")

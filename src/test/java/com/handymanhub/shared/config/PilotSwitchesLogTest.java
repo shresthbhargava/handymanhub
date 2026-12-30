@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 // protections are on (docs/runbook.md, Pilot switches check). The line must
 // name the same properties, with the same defaults, as the code that obeys them
 // (SecurityConfig, AuthController, DataInitializer, PassportController,
-// EvidenceService).
+// BookingEvidence).
 @ExtendWith(OutputCaptureExtension.class)
 class PilotSwitchesLogTest {
 

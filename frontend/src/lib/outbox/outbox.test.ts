@@ -747,4 +747,19 @@ describe("photos of a finished job", () => {
     expect(await only(outbox)).toMatchObject({ stage: "FAILED", lastErrorCode: code });
     expect(await blobCount()).toBe(2);
   });
+
+  // A message that names something every object has is no code of ours.
+  it.each(["toString", "constructor", "__proto__"])("hasNoCodeFor the message %s", async (message) => {
+    const outbox = makeOutbox();
+    await capture(outbox);
+    server.before = () => {
+      throw new ApiError(409, { message });
+    };
+
+    await outbox.drain(ASHA);
+
+    const item = await only(outbox);
+    expect(item.stage).toBe("FAILED");
+    expect(item.lastErrorCode).toBeUndefined();
+  });
 });

@@ -17,7 +17,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-/** Takes a worker's evidence out of use when they withdraw their consent. */
+/**
+ * Takes evidence out of use: all of a worker's when they withdraw their consent,
+ * or one draft that a new item replaces.
+ */
 @Service
 public class EvidenceWithdrawal {
 
@@ -50,22 +53,49 @@ public class EvidenceWithdrawal {
                 item.withdraw();
                 withdrawn.add(item.getId());
             }
-            for (EvidenceMedia photo : media.findByEvidenceIdOrderByCreatedAtAscIdAsc(item.getId())) {
-                // Built from the ids, not read from the row: the upload and the
-                // verified copy both, whichever of them the row last named.
-                String upload = "evidence/" + item.getId() + "/" + photo.getId();
-                keys.add(upload);
-                keys.add(upload + "/verified");
-                photo.erased();
-            }
+            keys.addAll(erasePhotos(item));
         }
-        deleteBeforeCommit(keys);
+        deleteBeforeCommit(keys, "Could not delete media; retry the withdrawal");
         return withdrawn;
+    }
+
+    /**
+     * Withdraws one item and deletes its photos as above, if it is still a draft
+     * of this worker's; false, changing nothing, if not. The change is written at
+     * once, so that the caller can give the item's booking to another.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean supersedeDraft(UUID id, Long workerProfileId) {
+        // Locked: a submit under way finishes first, and is then seen.
+        Evidence item = evidence.findByIdForUpdate(id).orElse(null);
+        if (item == null || item.getStatus() != EvidenceStatus.DRAFT
+                || !item.getWorkerProfileId().equals(workerProfileId)) {
+            return false;
+        }
+        item.withdraw();
+        deleteBeforeCommit(erasePhotos(item), "Could not delete media; try again");
+        // Hibernate would otherwise insert the new holder before this update.
+        evidence.flush();
+        return true;
+    }
+
+    /** Marks the item's photos erased; returns the keys their files may be under. */
+    private List<String> erasePhotos(Evidence item) {
+        List<String> keys = new ArrayList<>();
+        for (EvidenceMedia photo : media.findByEvidenceIdOrderByCreatedAtAscIdAsc(item.getId())) {
+            // Built from the ids, not read from the row: the upload and the
+            // verified copy both, whichever of them the row last named.
+            String upload = "evidence/" + item.getId() + "/" + photo.getId();
+            keys.add(upload);
+            keys.add(upload + "/verified");
+            photo.erased();
+        }
+        return keys;
     }
 
     // Deleting cannot be undone, so it waits until every database change of the
     // whole transaction has been written and accepted.
-    private void deleteBeforeCommit(List<String> keys) {
+    private void deleteBeforeCommit(List<String> keys, String failure) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void beforeCommit(boolean readOnly) {
@@ -73,7 +103,7 @@ public class EvidenceWithdrawal {
                 try {
                     keys.forEach(mediaStore::delete);
                 } catch (RuntimeException e) {
-                    throw new ServiceUnavailableException("Could not delete media; retry the withdrawal", e);
+                    throw new ServiceUnavailableException(failure, e);
                 }
             }
         });

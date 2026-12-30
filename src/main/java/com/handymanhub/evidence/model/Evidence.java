@@ -100,6 +100,7 @@ public class Evidence {
         this.note = null;
         this.deviceCapturedAt = null;
         this.bookingId = null;
+        this.customerPhotoPermissionAt = null;
     }
 
     /** One of the photos was submitted before for another worker. */

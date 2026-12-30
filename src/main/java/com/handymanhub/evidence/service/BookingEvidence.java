@@ -24,7 +24,8 @@ import java.util.Optional;
 
 /**
  * The rules by which a finished job becomes evidence (spec 4.7): the worker's
- * own, completed in the last 30 days, of a skill linked to a trade, and once.
+ * own, completed in the last 30 days, of a skill linked to a trade, and once
+ * submitted: a draft that holds a booking is replaced by the next attach.
  */
 @Service
 public class BookingEvidence {
@@ -66,7 +67,7 @@ public class BookingEvidence {
         requireEnabled();
         return profiles.workerByUserId(actor.getId())
                 .map(worker -> bookings.forWorker(worker.workerListingId(), oldest()).stream()
-                        .filter(booking -> booking.tradeId() != null && !hasEvidence(booking.id()))
+                        .filter(booking -> booking.tradeId() != null && !hasSubmittedEvidence(booking.id()))
                         .map(this::toDto)
                         .flatMap(Optional::stream)
                         .toList())
@@ -78,12 +79,12 @@ public class BookingEvidence {
      * booking. Call it holding the worker's lock, so that two attaches take turns.
      */
     void check(User actor, Long bookingId, Long taskTradeId, boolean customerAgreed) {
-        Long listing = profiles.workerByUserId(actor.getId())
-                .map(worker -> worker.workerListingId())
-                .orElseThrow(() -> new AccessDeniedException("You have no worker profile"));
         CompletedBooking booking = bookings.byId(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", bookingId));
-        if (!listing.equals(booking.workerListingId())) {
+        boolean own = profiles.workerByUserId(actor.getId())
+                .map(worker -> worker.workerListingId().equals(booking.workerListingId()))
+                .orElse(false);
+        if (!own) {
             throw new AccessDeniedException("Not your booking");
         }
         if (!booking.isCompleted() || booking.completedAt() == null || booking.completedAt().isBefore(oldest())) {
@@ -98,9 +99,14 @@ public class BookingEvidence {
         if (!customerAgreed) {
             throw new IllegalArgumentException("customerAgreedToPhotos must be true");
         }
+        // Its draft, if it had one, has just been superseded.
         if (hasEvidence(bookingId)) {
             throw new ConflictException(ALREADY_HAS_EVIDENCE);
         }
+    }
+
+    private boolean hasSubmittedEvidence(Long bookingId) {
+        return evidence.existsByBookingIdAndStatus(bookingId, EvidenceStatus.SUBMITTED);
     }
 
     private boolean hasEvidence(Long bookingId) {

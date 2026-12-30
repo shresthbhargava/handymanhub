@@ -5,6 +5,7 @@ import com.handymanhub.audit.AuditService;
 import com.handymanhub.catalogue.TaskInfo;
 import com.handymanhub.catalogue.TradeCatalogue;
 import com.handymanhub.evidence.EvidenceSubmitted;
+import com.handymanhub.evidence.EvidenceWithdrawal;
 import com.handymanhub.evidence.dto.EvidenceDto;
 import com.handymanhub.evidence.dto.EvidenceRequestDto;
 import com.handymanhub.evidence.dto.MediaUploadDto;
@@ -84,6 +85,7 @@ public class EvidenceService {
     private final ProfileDirectory profiles;
     private final TradeCatalogue catalogue;
     private final BookingEvidence bookingEvidence;
+    private final EvidenceWithdrawal withdrawal;
     private final ConsentRegistry consents;
     private final AuditService auditService;
     private final Clock clock;
@@ -96,6 +98,7 @@ public class EvidenceService {
                            ProfileDirectory profiles,
                            TradeCatalogue catalogue,
                            BookingEvidence bookingEvidence,
+                           EvidenceWithdrawal withdrawal,
                            ConsentRegistry consents,
                            AuditService auditService,
                            Clock clock,
@@ -107,6 +110,7 @@ public class EvidenceService {
         this.profiles = profiles;
         this.catalogue = catalogue;
         this.bookingEvidence = bookingEvidence;
+        this.withdrawal = withdrawal;
         this.consents = consents;
         this.auditService = auditService;
         this.clock = clock;
@@ -228,19 +232,34 @@ public class EvidenceService {
             if (draft.getCaptureMode() != CaptureMode.SELF) {
                 throw new IllegalArgumentException("Only the worker can add photos of a booking");
             }
+            replaceDraftOfBooking(draft, actor);
             bookingEvidence.check(actor, bookingId, task.tradeId(), draft.getCustomerPhotoPermissionAt() != null);
         }
 
         Evidence saved = evidence.saveAndFlush(draft);
         Map<String, Object> details = new HashMap<>(
                 Map.of("taskId", saved.getTaskId(), "captureMode", saved.getCaptureMode().name()));
+        // Never which booking: the audit log outlives a withdrawal, and the
+        // booking row would lead from the pseudonym back to the person.
         if (bookingId != null) {
-            details.put("bookingId", bookingId);
-            details.put("customerPhotoPermission", saved.getCustomerPhotoPermissionAt() != null);
+            details.put("fromBooking", true);
         }
         auditService.record(new AuditActor(actor.getId(), actor.getRole().name()),
                 "EVIDENCE_CREATED", "evidence", saved.getId().toString(), details);
         return saved;
+    }
+
+    // A draft that was never submitted (the phone lost a photo, say) must not
+    // hold the job for ever: the new item takes its place. Before the checks, so
+    // that they see the booking free; if one refuses, all of this rolls back.
+    // The same id is not another item but this request, repeated: left to put().
+    private void replaceDraftOfBooking(Evidence draft, User actor) {
+        evidence.findIdHoldingBooking(draft.getBookingId())
+                .filter(holder -> !holder.equals(draft.getId()))
+                .filter(holder -> withdrawal.supersedeDraft(holder, draft.getWorkerProfileId()))
+                .ifPresent(holder -> auditService.record(
+                        new AuditActor(actor.getId(), actor.getRole().name()),
+                        "EVIDENCE_SUPERSEDED", "evidence", holder.toString(), Map.of("fromBooking", true)));
     }
 
     private EvidenceMedia reservePhoto(UUID evidenceId, User actor, MediaUploadRequestDto request) {

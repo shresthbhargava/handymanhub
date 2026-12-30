@@ -3,6 +3,12 @@ package com.handymanhub.integration;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.handymanhub.AbstractIntegrationTest;
 import com.handymanhub.evidence.repository.EvidenceRepository;
+import com.handymanhub.marketplace.model.Booking;
+import com.handymanhub.marketplace.model.Skill;
+import com.handymanhub.marketplace.repository.BookingRepository;
+import com.handymanhub.marketplace.repository.CustomerRepository;
+import com.handymanhub.marketplace.repository.SkillRepository;
+import com.handymanhub.marketplace.repository.WorkerRepository;
 import com.handymanhub.support.PilotFixtures;
 import com.handymanhub.support.PilotFixtures.TaskRef;
 import com.handymanhub.support.PilotFixtures.TestWorker;
@@ -13,6 +19,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
 
@@ -29,6 +37,10 @@ class BookingEvidenceDisabledIntegrationTest extends AbstractIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired EvidenceRepository evidence;
+    @Autowired SkillRepository skills;
+    @Autowired BookingRepository bookings;
+    @Autowired CustomerRepository customers;
+    @Autowired WorkerRepository workers;
 
     @Test
     void theAttachableListIs404() throws Exception {
@@ -44,15 +56,33 @@ class BookingEvidenceDisabledIntegrationTest extends AbstractIntegrationTest {
         TaskRef task = fixtures.task(tradeId, 3, false);
         TestWorker worker = fixtures.worker(null);
         UUID id = UUID.randomUUID();
-        Map<String, Object> body = Map.of("taskId", task.taskId(), "bookingId", 1,
+        // A booking that would be accepted with the switch on: the 404 is the switch's.
+        long booking = completedBooking(worker, tradeId);
+        Map<String, Object> body = Map.of("taskId", task.taskId(), "bookingId", booking,
                 "customerAgreedToPhotos", true);
 
         put(id, worker.token(), body).andExpect(status().isNotFound());
-        put(id, fixtures.mentor(tradeId).token(), Map.of("taskId", task.taskId(), "bookingId", 1,
+        put(id, fixtures.mentor(tradeId).token(), Map.of("taskId", task.taskId(), "bookingId", booking,
                 "workerProfileId", worker.workerProfileId())).andExpect(status().isNotFound());
         assertFalse(evidence.existsById(id));
 
         put(id, worker.token(), Map.of("taskId", task.taskId())).andExpect(status().isCreated());
+    }
+
+    private long completedBooking(TestWorker worker, Long tradeId) {
+        Skill skill = new Skill();
+        skill.setName("Switched-off skill " + UUID.randomUUID());
+        skill.setCategory("Test");
+        skill.setTradeId(tradeId);
+        Booking booking = Booking.builder()
+                .customer(customers.findById(fixtures.customer().customerId()).orElseThrow())
+                .worker(workers.findById(worker.workerListingId()).orElseThrow())
+                .skill(skills.save(skill))
+                .scheduledDate(LocalDate.now().minusDays(1))
+                .status(Booking.Status.COMPLETED)
+                .build();
+        booking.setCompletedAt(Instant.now());
+        return bookings.save(booking).getId();
     }
 
     private org.springframework.test.web.servlet.ResultActions put(UUID id, String token, Object body)

@@ -50,7 +50,7 @@ Record this amendment in the spec file, in §4.7.
 **Attachable list.** `GET /api/v1/me/bookings/attachable` (WORKER, add the matcher) lives in evidence. It lists the worker's own bookings that meet all of these:
 - COMPLETED, with a non-null `completed_at` in the last 30 days;
 - a mapped trade;
-- no non-withdrawn evidence.
+- no SUBMITTED evidence (a booking held by a draft is still offered; attaching supersedes the draft).
 
 Each item carries the id, skill name, scheduled date, trade and that trade's tasks.
 
@@ -67,13 +67,14 @@ These checks run in order, after `consents.lockWorker`. The status code for each
 | The skill is mapped to a trade | 409 `bookingNotAttachable` |
 | The task is in that trade | 400 |
 | `customerAgreedToPhotos == true` | 400 |
-| `existsByBookingIdAndStatusNot(WITHDRAWN)` finds nothing | 409 `bookingAlreadyHasEvidence` |
+| `existsByBookingIdAndStatusNot(WITHDRAWN)` finds nothing, once the worker's own DRAFT of this booking is superseded | 409 `bookingAlreadyHasEvidence` |
 
 - If the check passes, store `booking_id` and `customer_photo_permission_at = now`.
 - `repeatOf` includes `bookingId` and the permission. A true replay succeeds even after the booking's window has passed. A replay with a different `bookingId` is a 409.
-- The `EVIDENCE_CREATED` audit details include `bookingId` and `customerPhotoPermission`.
+- The `EVIDENCE_CREATED` audit details include only `fromBooking: true` (controller ruling, fix round 1: no `bookingId` or `customerPhotoPermission` in the audit log, which outlives a withdrawal).
+- **Supersede** (controller ruling, fix round 1): under the worker's lock and before the booking checks, another DRAFT of the same worker holding the booking is withdrawn, its photos deleted, and audited as `EVIDENCE_SUPERSEDED` `{fromBooking: true}`. A SUBMITTED holder is a 409.
 
-**Withdrawal.** `Evidence.withdraw()` clears `booking_id`. `booking_id` never appears in `EvidenceDto`, mentor views or exports. Add a test.
+**Withdrawal.** `Evidence.withdraw()` clears `booking_id` and `customer_photo_permission_at`. `booking_id` never appears in `EvidenceDto`, mentor views or exports. Add a test.
 
 **Frontend**
 - On worker home: "Add photos from a finished job", shown only when `NEXT_PUBLIC_BOOKINGS_ENABLED=true`.
@@ -95,10 +96,10 @@ These checks run in order, after `consents.lockWorker`. The status code for each
 - **The attachable rules:** each exclusion (old, unmapped, contractor, null `completed_at`, has evidence, another worker's) has its own test.
 - **Attach checks:** every check in the table above, with its status code.
 - **Duplicates:**
-  - a second UUID for the same booking gets 409;
+  - a second UUID for the same booking gets 409 while the first is SUBMITTED (a DRAFT is superseded);
   - a replay with a different `bookingId` gets 409;
   - a true replay after the window passes still gets 200.
-- **Concurrency:** two attaches to the same booking at the same moment: exactly one gets 201, the other 409, never a 500.
+- **Concurrency:** two attaches to the same booking at the same moment: both get 201, exactly one non-withdrawn row holds the booking, never a 500.
 - **Lifecycle:** withdrawal clears `booking_id`, and the export and mentor views never contain it.
 - **Pilot:** with the switch off, everything answers 404.
 - **Modules:** `ModularityTest` passes with the new edges.

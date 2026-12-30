@@ -414,15 +414,15 @@ function clearFailure(item: OutboxItem): void {
 
 function codeOf(e: unknown): FailureCode | undefined {
   if (e instanceof UnsendableError) return "PHOTO_MISSING";
-  if (e instanceof ApiError && e.status === 409) return CONFLICT_CODES[messageOf(e)];
+  if (e instanceof ApiError && e.status === 409) return CONFLICT_CODES.get(messageOf(e));
 }
 
 /** The server's 409 messages the screen has its own words for. */
-const CONFLICT_CODES: Record<string, FailureCode> = {
-  "Evidence was withdrawn": "WITHDRAWN",
-  bookingTooOld: "BOOKING_TOO_OLD",
-  bookingAlreadyHasEvidence: "BOOKING_HAS_EVIDENCE",
-};
+const CONFLICT_CODES = new Map<string, FailureCode>([
+  ["Evidence was withdrawn", "WITHDRAWN"],
+  ["bookingTooOld", "BOOKING_TOO_OLD"],
+  ["bookingAlreadyHasEvidence", "BOOKING_HAS_EVIDENCE"],
+]);
 
 /** The server's message where it sent one. */
 function messageOf(e: unknown): string {

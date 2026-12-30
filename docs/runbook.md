@@ -302,6 +302,8 @@ So for a lost phone: reset the PIN, tell the worker that anything not yet sent f
 
 **Passports on a lost phone** (only where passports are on). A passport kept on the lost phone can still be shown by whoever has it. Once the worker has logged in on the new phone, they open **My passport** and tap **Make my passports not current** (`POST /api/v1/me/passport/revoke`); anyone who then checks the old passport online is told it is not current. They can then issue a new one. If the worker cannot do it themselves, an admin can: `POST /api/v1/admin/workers/{workerProfileId}/passports/revoke` (ADMIN, 204, also 204 when nothing was current; 404 where passports are off). It ends every current passport of that worker, and the audit row (`PASSPORT_REVOKED`) records the admin and a count only. To find the `workerProfileId`: `SELECT wp.id FROM worker_profiles wp JOIN users u ON u.id = wp.user_id WHERE u.phone = '<phone>';`. If the phone is found, the worker can log in on it once to send what is waiting, or clear the browser's site data for the app (Chrome: Settings → Site settings → All sites → the app → Delete data) to remove everything, sent or not.
 
+The worker's phone keeps a queued item's `bookingId`: for a week after it is sent (`KEEP_DONE_MS`), and on a failed item until it is deleted there.
+
 ## Consent withdrawal
 
 1. Confirm the request with the participant. **It cannot be undone.**
