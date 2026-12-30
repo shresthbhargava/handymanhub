@@ -35,6 +35,16 @@ describe("requireVerifyOrigin", () => {
     }
     expect(() => requireVerifyOrigin({ NEXT_PUBLIC_VERIFY_ORIGIN: `${VERIFY}/` })).not.toThrow();
   });
+
+  // A QR code on plain http could be answered by anyone on the network.
+  it("refusesPlainHttpExceptOnThisMachine", () => {
+    for (const bad of ["http://hunarsetu.example.org", "http://192.168.1.5:3000", "http://localhost.example.org"]) {
+      expect(() => requireVerifyOrigin({ NEXT_PUBLIC_VERIFY_ORIGIN: bad }), bad).toThrow(/https/);
+    }
+    for (const local of ["http://localhost:3000", "http://127.0.0.1:3000", "https://hunarsetu.example.org"]) {
+      expect(() => requireVerifyOrigin({ NEXT_PUBLIC_VERIFY_ORIGIN: local }), local).not.toThrow();
+    }
+  });
 });
 
 describe("passportLink", () => {

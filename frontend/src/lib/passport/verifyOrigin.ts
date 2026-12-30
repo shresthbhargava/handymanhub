@@ -3,7 +3,9 @@ const LOCAL_HOSTS = ["localhost", "127.0.0.1"];
 const isOrigin = (value: string) => {
   try {
     const url = new URL(value);
-    return (url.protocol === "https:" || url.protocol === "http:") && value.replace(/\/$/, "") === url.origin;
+    // Plain http only on this machine (local builds and the e2e run).
+    const secure = url.protocol === "https:" || (url.protocol === "http:" && LOCAL_HOSTS.includes(url.hostname));
+    return secure && value.replace(/\/$/, "") === url.origin;
   } catch {
     return false;
   }
@@ -20,7 +22,8 @@ export function requireVerifyOrigin(env: Record<string, string | undefined>): vo
   if (origin) {
     if (isOrigin(origin)) return;
     throw new Error(
-      `NEXT_PUBLIC_VERIFY_ORIGIN must be an origin only, such as https://<app-domain>, not ${JSON.stringify(origin)}`,
+      "NEXT_PUBLIC_VERIFY_ORIGIN must be an https origin only, such as https://<app-domain> " +
+        `(http only for localhost or 127.0.0.1), not ${JSON.stringify(origin)}`,
     );
   }
   const api = new URL(env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8081");
