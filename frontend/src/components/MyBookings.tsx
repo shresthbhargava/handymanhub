@@ -55,9 +55,9 @@ export function MyBookings({ userId }: { userId: number }) {
   const { api, session } = useServices();
   const online = useIsOnline();
   const [reload, setReload] = useState(0);
-  const { data, offline } = useSaved<MyBookingDto[]>(userId, PATH, reload);
+  const { data, offline, answeredKey } = useSaved<MyBookingDto[]>(userId, PATH, reload);
   const [asking, setAsking] = useState<Move | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
 
   // A date with no time: read and written as UTC, so no time zone moves it.
@@ -66,7 +66,7 @@ export function MyBookings({ userId }: { userId: number }) {
 
   async function move({ id, next }: Move) {
     setAsking(null);
-    setBusy(true);
+    setSending(true);
     setFailure(null);
     try {
       const moved = await api.request<MyBookingDto>(
@@ -83,12 +83,14 @@ export function MyBookings({ userId }: { userId: number }) {
       console.warn(`Could not move booking ${id}`, e);
       setFailure(failureOf(e));
     } finally {
-      setBusy(false);
+      setSending(false);
       setReload((n) => n + 1);
     }
   }
 
-  const disabled = !online || busy;
+    // Until the reload after a move answers, a row may still offer what was just done.
+  const busy = sending || (reload > 0 && answeredKey !== reload);
+  const disabled = !online || offline || busy;
 
   return (
     <main>

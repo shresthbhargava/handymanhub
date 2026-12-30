@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import { useServices } from "./services";
 
-/** data is undefined while loading, and null when there is nothing to show. */
-export type Saved<T> = { data: T | null | undefined; offline: boolean };
+/**
+ * data is undefined while loading, and null when there is nothing to show.
+ * answeredKey is the reloadKey of the last request the server answered, or failed to.
+ */
+export type Saved<T> = { data: T | null | undefined; offline: boolean; answeredKey?: number };
 
 /**
  * One of the user's own GETs, saved on the phone: the saved answer shows at once
@@ -32,13 +35,13 @@ export function useSaved<T>(userId: number, path: string, reloadKey: number | un
         // Only with this user's token: the answer is saved under their name.
         const data = await api.request<T>("GET", path, undefined, { asUser: userId, timeoutMs: 30_000 });
         if (!current) return;
-        setState({ data, offline: false });
+        setState({ data, offline: false, answeredKey: reloadKey });
         await session
           .keepSaved(userId, path, data)
           .catch((e) => console.warn("Could not save for offline use", e));
       } catch (e) {
         console.warn(`Could not load ${path}`, e);
-        if (current) setState({ data: saved ?? null, offline: true });
+        if (current) setState({ data: saved ?? null, offline: true, answeredKey: reloadKey });
       }
     }
 

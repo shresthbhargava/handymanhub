@@ -293,7 +293,10 @@ export type PracticalTestListDto = {
 
 export type BookingStatus = "PENDING" | "CONFIRMED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
 
-/** One of the signed-in worker's own bookings (GET /api/v1/me/bookings); only what the screen shows. */
+/**
+ * One of the signed-in worker's own bookings (GET /api/v1/me/bookings). The server
+ * sends exactly these fields, and lists a completed or cancelled one for 30 days.
+ */
 export type MyBookingDto = {
   id: number;
   customerName: string;
@@ -301,6 +304,7 @@ export type MyBookingDto = {
   /** A date in India, as YYYY-MM-DD. */
   scheduledDate: string;
   durationDays: number;
+  /** address and notes are null once the booking is completed or cancelled. */
   address: string | null;
   notes: string | null;
   status: BookingStatus;

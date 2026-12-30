@@ -222,4 +222,56 @@ describe("My bookings", () => {
 
     expect(await screen.findByText(hi.bookings.empty)).toBeDefined();
   });
+
+  // Until the reload answers, the row may still offer what was just done.
+  it("staysDisabledUntilTheReloadAfterAMoveAnswers", async () => {
+    let release!: (list: MyBookingDto[]) => void;
+    answers.set(LIST, () => [booking(1, "PENDING"), booking(2, "PENDING")]);
+    answers.set(move(1), () => {
+      answers.set(LIST, () => new Promise<MyBookingDto[]>((resolve) => (release = resolve)));
+      return booking(1, "CONFIRMED");
+    });
+    await open();
+
+    fireEvent.click(button(1, hi.bookings.accept));
+    await act(async () => {
+      fireEvent.click(button(1, hi.bookings.yes));
+    });
+
+    expect(button(2, hi.bookings.accept).disabled).toBe(true);
+    await act(async () => release([booking(1, "CONFIRMED"), booking(2, "PENDING")]));
+    expect(button(2, hi.bookings.accept).disabled).toBe(false);
+    expect(button(1, hi.bookings.start).disabled).toBe(false);
+  });
+
+  // The phone has a network, but HunarSetu does not answer.
+  it("disablesEveryActionWhenTheServerCannotBeReached", async () => {
+    services.session.loadSaved.mockImplementation(async () => [booking(1, "PENDING")]);
+    await open();
+
+    expect(await screen.findByText(hi.bookings.offline)).toBeDefined();
+    expect(button(1, hi.bookings.accept).disabled).toBe(true);
+    expect(button(1, hi.bookings.decline).disabled).toBe(true);
+  });
+
+  it("keepsNoAddressOnThePhoneOnceTheJobIsOver", async () => {
+    let done = false;
+    const finished = booking(1, "COMPLETED", { address: null });
+    answers.set(LIST, () => [done ? finished : booking(1, "IN_PROGRESS")]);
+    answers.set(move(1), () => {
+      done = true;
+      return finished;
+    });
+    await open();
+
+    fireEvent.click(button(1, hi.bookings.complete));
+    await act(async () => {
+      fireEvent.click(button(1, hi.bookings.yes));
+    });
+
+    const kept = services.session.keepSaved.mock.calls.slice(1) as unknown as [number, string, MyBookingDto[]][];
+    expect(kept.length).toBeGreaterThan(0);
+    for (const [, , list] of kept) expect(list).toEqual([finished]);
+  });
 });
+
