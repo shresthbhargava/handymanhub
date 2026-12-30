@@ -97,7 +97,7 @@ Leave the build, output and install fields alone: `vercel.json` overrides them.
 | `NEXT_PUBLIC_API_BASE_URL` | The backend's URL, e.g. `https://<backend-host>`, with no trailing slash. |
 | `NEXT_PUBLIC_MEDIA_ORIGIN` | The origin of the presigned photo URLs: the origin of `MEDIA_S3_ENDPOINT`, `https://<account-id>.r2.cloudflarestorage.com`. The backend signs path-style URLs, so the bucket name is not in the host. |
 | `NEXT_PUBLIC_PASSPORT_ENABLED` | Leave unset (off) for the pilot. Only `true` shows workers the "My passport" link and page; any other value is off. **Keep it off until a consent version covers sharing a passport outside the pilot**, and turn it on together with the backend's `app.passport.enabled`. |
-| `NEXT_PUBLIC_BOOKINGS_ENABLED` | Leave unset (off) for the pilot. Only `true` shows workers the "My bookings" link on their home screen; any other value is off. |
+| `NEXT_PUBLIC_BOOKINGS_ENABLED` | Leave unset (off) for the pilot. Only `true` shows workers the "My bookings" and "Add photos from a finished job" links on their home screen; any other value is off. |
 | `NEXT_PUBLIC_VERIFY_ORIGIN` | The **production** app's origin, e.g. `https://<app-domain>`, with no path and no trailing slash. Every passport QR code points at `<this>/verify/#<passport>`. Use the production origin for Preview too, never a preview URL: a printed or shared QR code must still open after the preview is gone. |
 | `NEXT_PUBLIC_PASSPORT_KEYS` | Optional; leave unset for the pilot. The JSON that `GET /api/v1/passport/keys` answers, built into `/verify/` so that a phone that has never been online with the app can still check a passport's signature offline. Phones fetch and keep the keys anyway, so without it only a first, offline check shows "can't check yet". After a key rotation, update it and redeploy. A production build ignores the public RFC 8032 test key (kid `If4x36FU`) in it, as in every key list. |
 | `NEXT_PUBLIC_PASSPORT_ALLOW_TEST_KEY` | **Never set it on Vercel.** Only the e2e build (`frontend/playwright.config.ts`) sets it to `true`, so that its production build trusts the e2e stack's public RFC 8032 test key. |
@@ -280,6 +280,8 @@ A worker sees their bookings under **My bookings**: they accept or decline a new
 
 This only matters once bookings exist. A pilot worker's listing is linked, so on a public server customers can't book it (404), and on the pilot server `/api/v1/bookings/**` is admin-only: every booking a pilot worker acts on was created by an admin through the API, and a worker with none sees an empty list. The end-to-end test (`frontend/e2e/bookings.spec.ts`) runs without the pilot profile.
 
+**Photos of a finished job** (off on the pilot server: `app.booking-evidence.enabled: false`). For 30 days after a booking is completed its worker can add photos of it, once, if an admin has linked the booking's skill to a trade (**Trades and tasks**, under "Skills and their trades").
+
 The list on the worker's phone keeps a completed or cancelled job for 30 days, without its address or notes.
 
 ## Reset a PIN, or a lost phone
@@ -427,7 +429,7 @@ These need the owner, not code:
 
 - Create the Vercel project ([Frontend on Vercel](#frontend-on-vercel)) and add the R2 CORS rule ([Photo storage](#photo-storage-cloudflare-r2)).
 - The ethics committee's answer, and the final approved consent text in Hindi and English, replacing the `DRAFT` line.
-- A native speaker's check of every Hindi string in the app (`frontend/src/i18n/messages/hi.json`), in particular the practical-test list strings (`admin.lists.*` and the assessor's list messages), `bookings.*`, `verify.countsAsOf` (what a passport does not show after its issue day, rewritten 2026-12-30).
+- A native speaker's check of every Hindi string in the app (`frontend/src/i18n/messages/hi.json`), in particular the practical-test list strings (`admin.lists.*` and the assessor's list messages), `bookings.*`, `jobPhotos.*`, `verify.countsAsOf` (what a passport does not show after its issue day, rewritten 2026-12-30).
 - A trial on the pilot's real phones, including capture with no signal and the camera. The automated tests run desktop Chromium emulating a Pixel 7.
 - Recruit and onboard **at least two mentors per trade**.
 - Choose each trade's tasks and freeze its version-1 [practical-test list](#practical-test-lists).
