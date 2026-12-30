@@ -43,7 +43,7 @@ export async function pinToken({ phone, pin }: Pick<Person, "phone" | "pin">) {
 /**
  * A new trade with one task on a frozen practical-test list, two mentors, an
  * assessor and a consenting worker. A practical test can be recorded only
- * against the trade's current list, dated from list.frozenAt on.
+ * against the trade's current list, dated from the minute of list.frozenAt on.
  */
 export async function seedPilot() {
   const { token } = await api<{ token: string }>("POST", "/api/v1/auth/login", ADMIN);
@@ -193,16 +193,4 @@ export async function assess(
 ) {
   const token = await pinToken(mentor);
   await api("POST", `/api/v1/evidence/${evidenceId}/assessments`, { confidence: 4, ...verdict }, token);
-}
-
-/**
- * Waits until a whole minute has begun since `instant`. A test typed into the
- * assessor's form is to the minute, and may not be dated before its list was
- * frozen: the current minute is then a time the form can send.
- */
-export async function waitForMinuteAfter(instant: string) {
-  const minute = 60_000;
-  const next = Math.ceil(Date.parse(instant) / minute) * minute;
-  const wait = next + 500 - Date.now();
-  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
 }

@@ -5,7 +5,7 @@ import type { PracticalTestDto } from "../src/lib/api/types";
 import en from "../src/i18n/messages/en.json" with { type: "json" };
 // Hindi is the default, so these are the strings a first visit shows.
 import hi from "../src/i18n/messages/hi.json" with { type: "json" };
-import { ADMIN, api, assess, pinToken, seedAssessor, seedPilot, submitEvidence, waitForMinuteAfter } from "./fixtures";
+import { ADMIN, api, assess, pinToken, seedAssessor, seedPilot, submitEvidence } from "./fixtures";
 
 const PHOTO = new URL("./assets/small-1.jpg", import.meta.url);
 const ZONE = "Asia/Kolkata";
@@ -24,27 +24,30 @@ const t = hi.assessor;
 const format = (text: string, values: Record<string, string | number>) =>
   text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key]));
 
-/** A local date `daysAgo` days back in the browser's zone, as YYYY-MM-DD. */
-function dayInZone(daysAgo: number): string {
-  const when = new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000);
-  return new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(when);
-}
+/** An instant's local date in the browser's zone, as YYYY-MM-DD. */
+const dateInZone = (when: Date) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(when);
+
+/** A local date `daysAgo` days back in the browser's zone. */
+const dayInZone = (daysAgo: number) => dateInZone(new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000));
 
 /** The instant an IST wall-clock time means: India has no daylight saving, so +05:30 always. */
 const istInstant = (local: string) => new Date(`${local}:00+05:30`).toISOString();
 
 /** Now, to the minute, in the browser's zone, as datetime-local wants it. */
 function minuteInZone(): string {
+  // One instant for the date and the time: two could straddle midnight.
+  const now = new Date();
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: ZONE, hourCycle: "h23", hour: "2-digit", minute: "2-digit",
-  }).formatToParts(new Date());
+  }).formatToParts(now);
   const part = (type: string) => parts.find((each) => each.type === type)!.value;
-  return `${dayInZone(0)}T${part("hour")}:${part("minute")}`;
+  return `${dateInZone(now)}T${part("hour")}:${part("minute")}`;
 }
 
 /**
  * A time after the seeded list was frozen and before now. Tests cannot be dated
- * before their list was frozen, and the list is frozen as the test starts.
+ * before the minute their list was frozen, and the list is frozen as the test starts.
  */
 const afterFreeze = (ms: number) => new Date(Date.parse(pilot.list.frozenAt) + ms).toISOString();
 
@@ -141,8 +144,6 @@ test("assessorRecordsATestAndSeesItListed", async ({ page }) => {
     { workerProfileId: pilot.worker.workerProfileId, taskId: pilot.task.id, listId: pilot.list.id, score: 59, conductedAt: afterFreeze(2), notes: otherNotes },
     await pinToken(await seedAssessor()),
   );
-  // The form's time is to the minute: one that has begun since the freeze.
-  await waitForMinuteAfter(pilot.list.frozenAt);
   // Held until released, so that the form can be seen locked and tapped again.
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
@@ -283,7 +284,6 @@ test("scoreOver100IsBlockedClientSide", async ({ page }) => {
 
   // 100 is allowed.
   await score.fill("100");
-  await waitForMinuteAfter(pilot.list.frozenAt);
   await field(page, t.conductedAt).fill(minuteInZone());
   const response = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/practical-tests"));
   await submitButton(page).click();
@@ -341,7 +341,6 @@ test("assessorPageHasNoScoreOrLevel", async ({ page }) => {
   await logIn(page);
   await choose(page);
   await field(page, t.score).fill("88");
-  await waitForMinuteAfter(pilot.list.frozenAt);
   await field(page, t.conductedAt).fill(minuteInZone());
   await page.getByLabel(t.notes).fill("ठीक");
   await submitButton(page).click();

@@ -100,7 +100,8 @@ public class PracticalTestService {
         if (!list.getTaskIds().contains(task.taskId())) {
             throw new ConflictException("Task is not on the practical test list: reload");
         }
-        if (conductedAt.isBefore(list.getFrozenAt())) {
+        // To the minute: the assessor's form records no seconds.
+        if (conductedAt.isBefore(list.getFrozenAt().truncatedTo(ChronoUnit.MINUTES))) {
             throw new ConflictException("conductedAt is before the practical test list was frozen");
         }
     }

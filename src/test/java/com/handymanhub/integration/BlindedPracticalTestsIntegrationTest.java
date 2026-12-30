@@ -2,6 +2,10 @@ package com.handymanhub.integration;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.handymanhub.identity.User;
+import com.handymanhub.identity.repository.UserRepository;
+import com.handymanhub.pilot.dto.PracticalTestListRequestDto;
+import com.handymanhub.pilot.service.PracticalTestListService;
 import com.handymanhub.AbstractIntegrationTest;
 import com.handymanhub.evidence.media.MediaStore;
 import com.handymanhub.pilot.PracticalTestResult;
@@ -58,6 +62,8 @@ class BlindedPracticalTestsIntegrationTest extends AbstractIntegrationTest {
     @Autowired MutableClock clock;
     @Autowired ControllableSampler sampler;
     @Autowired PracticalTests practicalTests;
+    @Autowired PracticalTestListService lists;
+    @Autowired UserRepository users;
 
     private Instant now;
     private TradeRef trade;
@@ -305,14 +311,23 @@ class BlindedPracticalTestsIntegrationTest extends AbstractIntegrationTest {
         assertEquals(0, rows(worker));
     }
 
+    // The assessor's form records minutes, so a test in the minute of the freeze is allowed.
     @Test
-    void aTestDatedBeforeTheListWasFrozenIs409() throws Exception {
-        Instant frozenAt = PilotFixtures.LIST_FROZEN_AT;
-        record(assessor.token(), body(worker, task, 73, frozenAt.minus(1, ChronoUnit.MICROS)))
+    void aTestDatedBeforeTheMinuteTheListWasFrozenIs409() throws Exception {
+        TradeRef other = fixtures.trade();
+        task = fixtures.task(other.tradeId(), 3, false);
+        User admin = users.findById(fixtures.admin().userId()).orElseThrow();
+        clock.set(Instant.parse("2000-01-01T12:00:30Z"));
+        listId = lists.create(admin, new PracticalTestListRequestDto(other.tradeId(), List.of(task.taskId()))).id();
+        lists.freeze(admin, listId, null);
+        clock.set(now);
+
+        record(assessor.token(), body(worker, task, 73, Instant.parse("2000-01-01T11:59:59Z")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("conductedAt is before the practical test list was frozen"));
         assertEquals(0, rows(worker));
-        record(assessor.token(), body(worker, task, 73, frozenAt)).andExpect(status().isCreated());
+        record(assessor.token(), body(worker, task, 73, Instant.parse("2000-01-01T12:00:00Z")))
+                .andExpect(status().isCreated());
     }
 
     @Test
