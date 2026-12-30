@@ -102,6 +102,8 @@ export function VerifyView({
 }) {
   const t = useTranslations("verify");
   const [pasted, setPasted] = useState("");
+  const result = outcome !== null && outcome !== "checking" ? outcome : null;
+  const alert = result?.state === "not_genuine";
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -121,8 +123,10 @@ export function VerifyView({
         <div aria-live="polite">
           {outcome === "checking" && <p>{t("checking")}</p>}
           {outcome === null && <p>{t("noToken")}</p>}
-          {outcome !== null && outcome !== "checking" && <Result outcome={outcome} tradeNames={tradeNames} />}
+          {result && !alert && <Result outcome={result} tradeNames={tradeNames} />}
         </div>
+        {/* An alert speaks for itself: inside the polite region it would be said twice. */}
+        {result && alert && <Result outcome={result} tradeNames={tradeNames} />}
         <p>{t("offlineNote")}</p>
         <form className="fields" onSubmit={submit}>
           <label>

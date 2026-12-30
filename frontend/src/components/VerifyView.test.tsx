@@ -114,6 +114,16 @@ describe("VerifyView", () => {
     expect(result(en, "current").closest("[aria-live]")?.getAttribute("aria-live")).toBe("polite");
   });
 
+  // An alert inside a polite region would be announced twice.
+  it("notGenuineIsNotInsideThePoliteRegion", () => {
+    show("en", { outcome: outcome("not_genuine"), tradeNames: {}, onPaste: () => {} });
+
+    const alert = result(en, "not_genuine");
+    expect(alert.closest("[aria-live]")).toBeNull();
+    // The polite region is still on the page, for the next result.
+    expect(document.querySelector('[aria-live="polite"]')).not.toBeNull();
+  });
+
   it("notGenuineIsAnAlertAndNoOtherStateIs", () => {
     for (const state of [...GENUINE, ...OTHER]) {
       show("en", { outcome: outcome(state), tradeNames: {}, onPaste: () => {} });
