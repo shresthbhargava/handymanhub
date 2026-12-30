@@ -14,6 +14,6 @@ public class PassportConfig {
     @Bean
     public PassportKeys passportKeys(PassportProperties properties) {
         return new PassportKeys(properties.signingKey(), properties.publicKey(), properties.retiredKeys(),
-                properties.enabled());
+                properties.enabled(), properties.allowTestKey());
     }
 }

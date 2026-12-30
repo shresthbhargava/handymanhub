@@ -150,7 +150,8 @@ PY
   key_audit=$(openssl rand -hex 32)
   key_export=$(openssl rand -hex 32)
   # Passports are signed with the public RFC 8032 TEST 1 key pair, the one
-  # behind the backend's golden token: a test vector, not a secret.
+  # behind the backend's golden token: a test vector, not a secret. A real
+  # deployment refuses it; APP_PASSPORT_ALLOWTESTKEY lets this stack use it.
   local passport_fixture="$ROOT/src/test/resources/passport/golden-token.json" passport_signing passport_public
   passport_signing=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["signingKeyPkcs8"])' "$passport_fixture")
   passport_public=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["publicKeySpki"])' "$passport_fixture")
@@ -176,6 +177,7 @@ PY
     PILOT_EXPORT_KEY="$key_export" \
     PASSPORT_SIGNING_KEY="$passport_signing" \
     PASSPORT_PUBLIC_KEY="$passport_public" \
+    APP_PASSPORT_ALLOWTESTKEY=true \
     ADMIN_EMAIL=admin@e2e.local \
     ADMIN_PASSWORD='E2eAdmin123!' \
     APP_SCHEDULING_ENABLED=false \

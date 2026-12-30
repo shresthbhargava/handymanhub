@@ -35,7 +35,7 @@ class PassportKeysLoggingTest {
     @Test
     void anEmptyRetiredSlotIsIgnoredQuietly(CapturedOutput output) {
         PassportKeys keys = new PassportKeys(PassportTokenTest.RFC_TEST_1_PKCS8, PassportTokenTest.RFC_TEST_1_SPKI,
-                List.of(new PassportKeys.Retired("", null)), true);
+                List.of(new PassportKeys.Retired("", null)), true, true);
 
         assertThat(keys.published(java.time.Instant.now())).hasSize(1);
         assertThat(output.getOut()).doesNotContain("WARN");

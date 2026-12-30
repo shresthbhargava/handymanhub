@@ -41,6 +41,9 @@ app:
   passport:
     signing-key: MC4CAQAwBQYDK2VwBCIEIJ1hsZ3v/VpguoRK9JLsLMREScVpezJpGXA7rAMcrn9g
     public-key: MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=
+    # That pair is public, so a real deployment refuses it (503, not published);
+    # only here and in scripts/e2e-stack.sh is it allowed.
+    allow-test-key: true
   # The nightly bias model job must not fire mid-test.
   scheduling:
     enabled: false

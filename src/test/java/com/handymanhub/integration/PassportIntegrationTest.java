@@ -572,7 +572,8 @@ class PassportIntegrationTest extends AbstractIntegrationTest {
             assertTrue(key.get("notAfter").isNull());
             asConfig.add(new PassportKeys.Retired(Base64.getEncoder().encodeToString(spki), Instant.MAX));
         }
-        return new PassportKeys(null, null, asConfig).published(clock.instant());
+        // The test profile's key is the public RFC 8032 one, allowed here.
+        return new PassportKeys(null, null, asConfig, true, true).published(clock.instant());
     }
 
     private static org.springframework.test.web.servlet.ResultMatcher content(String expected) {

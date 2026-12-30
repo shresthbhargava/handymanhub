@@ -43,7 +43,8 @@ class PassportTokenTest {
     private static final long IAT = 1_798_761_600L; // 2027-01-01T00:00:00Z
     private static final long DAYS_90 = 90L * 24 * 60 * 60;
 
-    private final PassportKeys keys = new PassportKeys(RFC_TEST_1_PKCS8, RFC_TEST_1_SPKI, List.of());
+    // allowTestKey: a deployment refuses this public pair (PassportTestKeyTest).
+    private final PassportKeys keys = new PassportKeys(RFC_TEST_1_PKCS8, RFC_TEST_1_SPKI, List.of(), true, true);
 
     @Test
     void theRfcKeySignsTheRfcVector() {
@@ -241,7 +242,7 @@ class PassportTokenTest {
         String token = old.signer().sign(goldenPayload());
         Instant notAfter = Instant.ofEpochSecond(IAT + 3600);
         PassportKeys rotated = new PassportKeys(RFC_TEST_1_PKCS8, RFC_TEST_1_SPKI,
-                List.of(new PassportKeys.Retired(RFC_TEST_2_SPKI, notAfter)));
+                List.of(new PassportKeys.Retired(RFC_TEST_2_SPKI, notAfter)), true, true);
 
         assertEquals(List.of(keys.current().orElseThrow().kid(), old.current().orElseThrow().kid()),
                 rotated.published(notAfter).stream().map(PassportKey::kid).toList());

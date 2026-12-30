@@ -18,8 +18,10 @@ import java.util.Optional;
  * its public key (PASSPORT_PUBLIC_KEY, base64 X.509 SPKI; JDK 17 cannot derive
  * it) and the retired public keys still trusted. At construction a fixed probe
  * is signed and verified. Missing keys, unreadable keys or a pair that does
- * not match leave the app running and make issuing answer 503. Keys are never
- * logged.
+ * not match leave the app running and make issuing answer 503, and so does the
+ * public RFC 8032 TEST 1 pair unless app.passport.allow-test-key is set (the
+ * tests and the e2e stack only); that key is then not published either, even
+ * as a retired key. Keys are never logged.
  */
 public class PassportKeys {
 
@@ -34,16 +36,34 @@ public class PassportKeys {
     private final List<PassportKey> retired;
     private final String problem;
 
-    /** As where passports are enabled. */
+    /**
+     * The kid of the RFC 8032 section 7.1 TEST 1 public key. Its private key is
+     * published, so anyone could sign a passport with it.
+     */
+    public static final String TEST_KEY_KID = "If4x36FU";
+    /** The raw TEST 1 public key, base64url (a JWK's x). */
+    static final String TEST_KEY_X = "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo";
+    static final String TEST_KEY_PROBLEM = "PASSPORT_PUBLIC_KEY is the public RFC 8032 test key, whose private key "
+            + "anyone can read; generate a real pair (docs/runbook.md, Passport keys)";
+
+    /** As where passports are enabled, in a real deployment: the test key is refused. */
     public PassportKeys(String signingKey, String publicKey, List<Retired> retiredKeys) {
         this(signingKey, publicKey, retiredKeys, true);
+    }
+
+    /** In a real deployment: the test key is refused. */
+    public PassportKeys(String signingKey, String publicKey, List<Retired> retiredKeys, boolean enabled) {
+        this(signingKey, publicKey, retiredKeys, enabled, false);
     }
 
     /**
      * {@code enabled} only changes the startup log: where passports are off
      * (the pilot server) missing keys are expected, so no 503 warning.
+     * {@code allowTestKey} (app.passport.allow-test-key, only for the tests
+     * and the e2e stack) lets the RFC 8032 TEST 1 key be used.
      */
-    public PassportKeys(String signingKey, String publicKey, List<Retired> retiredKeys, boolean enabled) {
+    public PassportKeys(String signingKey, String publicKey, List<Retired> retiredKeys, boolean enabled,
+                        boolean allowTestKey) {
         PassportSigner readySigner = null;
         PassportKey readyKey = null;
         String trouble = null;
@@ -55,6 +75,8 @@ public class PassportKeys {
                 PublicKey pub = Ed25519.publicKey(publicKey);
                 if (!Ed25519.verify(pub, PROBE, Ed25519.sign(privateKey, PROBE))) {
                     trouble = "PASSPORT_SIGNING_KEY and PASSPORT_PUBLIC_KEY are not one key pair";
+                } else if (!allowTestKey && isTestKey(Ed25519.raw(pub))) {
+                    trouble = TEST_KEY_PROBLEM;
                 } else {
                     byte[] raw = Ed25519.raw(pub);
                     readyKey = new PassportKey(Ed25519.kid(raw), pub, Ed25519.b64url(raw), null);
@@ -68,7 +90,7 @@ public class PassportKeys {
         this.signer = readySigner;
         this.current = readyKey;
         this.problem = trouble;
-        this.retired = retired(retiredKeys);
+        this.retired = retired(retiredKeys, allowTestKey);
         if (!enabled) {
             log.info("Passports are off (app.passport.enabled=false)");
         } else if (trouble != null) {
@@ -102,7 +124,7 @@ public class PassportKeys {
         return keys;
     }
 
-    private static List<PassportKey> retired(List<Retired> configured) {
+    private static List<PassportKey> retired(List<Retired> configured, boolean allowTestKey) {
         List<PassportKey> keys = new ArrayList<>();
         for (Retired entry : configured == null ? List.<Retired>of() : configured) {
             // An empty slot (the compose file passes one through, empty when unset).
@@ -115,12 +137,21 @@ public class PassportKeys {
                 }
                 PublicKey key = Ed25519.publicKey(entry.publicKey());
                 byte[] raw = Ed25519.raw(key);
+                if (!allowTestKey && isTestKey(raw)) {
+                    log.warn("A retired passport key is the public RFC 8032 test key; it is ignored");
+                    continue;
+                }
                 keys.add(new PassportKey(Ed25519.kid(raw), key, Ed25519.b64url(raw), entry.notAfter()));
             } catch (GeneralSecurityException | RuntimeException e) {
                 log.warn("A retired passport key is not a valid Ed25519 SPKI with a not-after; it is ignored");
             }
         }
         return List.copyOf(keys);
+    }
+
+    // By the key itself, not only its kid (a hash prefix).
+    private static boolean isTestKey(byte[] raw) {
+        return TEST_KEY_X.equals(Ed25519.b64url(raw));
     }
 
     private static boolean blank(String value) {

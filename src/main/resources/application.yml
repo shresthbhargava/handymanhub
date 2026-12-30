@@ -114,6 +114,10 @@ app:
     # Retired public keys, still trusted for passports they signed until
     # not-after: a list of {public-key: <base64 SPKI>, not-after: <ISO instant>}.
     retired-keys: []
+    # The public RFC 8032 TEST 1 pair (the tests' key) is refused: issuing
+    # answers 503 and it is not published. True only in the tests and
+    # scripts/e2e-stack.sh; never set it in a deployment.
+    allow-test-key: false
   seed:
     # Demo customer and workers in an empty marketplace (local development).
     # Off on the pilot server (the pilot profile, application-pilot.yml).

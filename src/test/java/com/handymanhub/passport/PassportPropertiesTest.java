@@ -33,6 +33,22 @@ class PassportPropertiesTest {
                 });
     }
 
+    // A deployment that sets nothing refuses the public RFC 8032 TEST 1 key.
+    @Test
+    void theTestKeyIsRefusedUnlessAllowed() {
+        new ApplicationContextRunner(() -> context(Map.of(
+                        "APP_PASSPORT_SIGNINGKEY", PassportTokenTest.RFC_TEST_1_PKCS8,
+                        "APP_PASSPORT_PUBLICKEY", PassportTokenTest.RFC_TEST_1_SPKI)))
+                .withUserConfiguration(PassportConfig.class)
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context.getBean(PassportProperties.class).allowTestKey()).isFalse();
+                    PassportKeys keys = context.getBean(PassportKeys.class);
+                    assertThat(keys.problem()).hasValueSatisfying(p -> assertThat(p).contains("RFC 8032 test key"));
+                    assertThat(keys.published(Instant.now())).isEmpty();
+                });
+    }
+
     private static org.springframework.context.annotation.AnnotationConfigApplicationContext context(
             Map<String, Object> variables) {
         var context = new org.springframework.context.annotation.AnnotationConfigApplicationContext();
@@ -53,6 +69,8 @@ class PassportPropertiesTest {
                             "test-" + StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME, Map.of(
                             "APP_PASSPORT_SIGNINGKEY", PassportTokenTest.RFC_TEST_1_PKCS8,
                             "APP_PASSPORT_PUBLICKEY", PassportTokenTest.RFC_TEST_1_SPKI,
+                            // The tests' key is the public RFC 8032 one.
+                            "APP_PASSPORT_ALLOWTESTKEY", "true",
                             "APP_PASSPORT_RETIREDKEYS_0_PUBLICKEY", PassportTokenTest.RFC_TEST_2_SPKI,
                             "APP_PASSPORT_RETIREDKEYS_0_NOTAFTER", "2027-07-01T00:00:00Z")));
                     context.setEnvironment(env);
@@ -62,6 +80,7 @@ class PassportPropertiesTest {
                 .run(context -> {
                     PassportProperties properties = context.getBean(PassportProperties.class);
                     assertThat(properties.enabled()).isTrue();
+                    assertThat(properties.allowTestKey()).isTrue();
                     assertThat(properties.toString()).doesNotContain(PassportTokenTest.RFC_TEST_1_PKCS8);
                     PassportKeys keys = context.getBean(PassportKeys.class);
                     assertThat(keys.problem()).isEmpty();
