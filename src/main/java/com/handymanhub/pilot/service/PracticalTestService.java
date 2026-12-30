@@ -2,6 +2,7 @@ package com.handymanhub.pilot.service;
 
 import com.handymanhub.audit.AuditActor;
 import com.handymanhub.audit.AuditService;
+import com.handymanhub.catalogue.TaskInfo;
 import com.handymanhub.catalogue.TradeCatalogue;
 import com.handymanhub.identity.ConsentRegistry;
 import com.handymanhub.identity.ProfileDirectory;
@@ -10,6 +11,8 @@ import com.handymanhub.identity.WorkerRef;
 import com.handymanhub.pilot.dto.PracticalTestDto;
 import com.handymanhub.pilot.dto.PracticalTestRequestDto;
 import com.handymanhub.pilot.model.PracticalTest;
+import com.handymanhub.pilot.model.PracticalTestList;
+import com.handymanhub.pilot.repository.PracticalTestListRepository;
 import com.handymanhub.pilot.repository.PracticalTestRepository;
 import com.handymanhub.shared.ConflictException;
 import org.springframework.stereotype.Service;
@@ -26,16 +29,18 @@ import java.util.Map;
 public class PracticalTestService {
 
     private final PracticalTestRepository tests;
+    private final PracticalTestListRepository lists;
     private final ProfileDirectory profiles;
     private final TradeCatalogue catalogue;
     private final ConsentRegistry consents;
     private final AuditService audit;
     private final Clock clock;
 
-    public PracticalTestService(PracticalTestRepository tests, ProfileDirectory profiles,
-                                TradeCatalogue catalogue, ConsentRegistry consents,
+    public PracticalTestService(PracticalTestRepository tests, PracticalTestListRepository lists,
+                                ProfileDirectory profiles, TradeCatalogue catalogue, ConsentRegistry consents,
                                 AuditService audit, Clock clock) {
         this.tests = tests;
+        this.lists = lists;
         this.profiles = profiles;
         this.catalogue = catalogue;
         this.consents = consents;
@@ -44,7 +49,10 @@ public class PracticalTestService {
     }
 
     // The worker's row is locked before the consent check, so that a result can't
-    // land behind a withdrawal with its notes; READ_COMMITTED to see it.
+    // land behind a withdrawal with its notes; READ_COMMITTED to see it. Then the
+    // list's row, shared: freezing the trade's next version locks it for update,
+    // so a test either lands before that freeze counts the tests under this list,
+    // or waits and then finds the list is no longer current.
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public PracticalTestDto record(User assessor, PracticalTestRequestDto request) {
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
@@ -55,19 +63,46 @@ public class PracticalTestService {
         }
         WorkerRef worker = profiles.workerByProfileId(request.workerProfileId())
                 .orElseThrow(() -> new IllegalArgumentException("Unknown worker"));
-        if (catalogue.findTask(request.taskId()).isEmpty()) {
-            throw new IllegalArgumentException("Unknown task");
+        TaskInfo task = catalogue.findTask(request.taskId())
+                .orElseThrow(() -> new IllegalArgumentException("Unknown task"));
+        if (!lists.existsById(request.listId())) {
+            throw new IllegalArgumentException("Unknown practical test list");
         }
         consents.lockWorker(worker.userId());
         if (!consents.hasActiveConsent(worker.userId())) {
             throw new ConflictException("Worker has no active consent");
         }
-        PracticalTest test = tests.save(new PracticalTest(request.workerProfileId(), request.taskId(), null,
+        PracticalTestList list = lists.findForShare(request.listId()).orElseThrow();
+        checkList(list, task, conductedAt);
+        PracticalTest test = tests.save(new PracticalTest(request.workerProfileId(), request.taskId(), list.getId(),
                 assessor.getId(), request.score(), conductedAt, request.notes(), now));
         audit.record(new AuditActor(assessor.getId(), assessor.getRole().name()), "PRACTICAL_TEST_RECORDED",
                 "practical_test", String.valueOf(test.getId()),
                 Map.of("workerProfileId", test.getWorkerProfileId(), "taskId", test.getTaskId()));
         return toDto(test);
+    }
+
+    // Each refusal says the form is out of date: the assessor's screen offers only
+    // the current list's tasks, so a mismatch means it changed after loading.
+    private void checkList(PracticalTestList list, TaskInfo task, Instant conductedAt) {
+        if (!list.getTradeId().equals(task.tradeId())) {
+            throw new ConflictException("Practical test list is for another trade: reload");
+        }
+        if (!list.isFrozen()) {
+            throw new ConflictException("Practical test list is not frozen: a trade is tested only on a frozen list");
+        }
+        PracticalTestList current = lists.findFirstByTradeIdAndFrozenAtIsNotNullOrderByVersionDesc(task.tradeId())
+                .orElseThrow();
+        if (!current.getId().equals(list.getId())) {
+            throw new ConflictException("Practical test list changed (version " + current.getVersion()
+                    + " is current): reload");
+        }
+        if (!list.getTaskIds().contains(task.taskId())) {
+            throw new ConflictException("Task is not on the practical test list: reload");
+        }
+        if (conductedAt.isBefore(list.getFrozenAt())) {
+            throw new ConflictException("conductedAt is before the practical test list was frozen");
+        }
     }
 
     /**
@@ -84,7 +119,7 @@ public class PracticalTestService {
     }
 
     private static PracticalTestDto toDto(PracticalTest t) {
-        return new PracticalTestDto(t.getId(), t.getWorkerProfileId(), t.getTaskId(), t.getAssessorUserId(),
-                t.getScore(), t.getConductedAt(), t.getNotes(), t.getCreatedAt());
+        return new PracticalTestDto(t.getId(), t.getWorkerProfileId(), t.getTaskId(), t.getListId(),
+                t.getAssessorUserId(), t.getScore(), t.getConductedAt(), t.getNotes(), t.getCreatedAt());
     }
 }

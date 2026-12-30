@@ -645,7 +645,7 @@ class ConsentWithdrawalIntegrationTest extends AbstractIntegrationTest {
 
     private Map<String, Object> practicalTestBody(Scenario s) {
         return Map.of("workerProfileId", s.worker().workerProfileId(), "taskId", s.task().taskId(),
-                "score", 72, "conductedAt", clock.instant().toString(), "notes", "lives next to the temple");
+                "listId", fixtures.listFor(s.task().taskId()), "score", 72, "conductedAt", clock.instant().toString(), "notes", "lives next to the temple");
     }
 
     private ResultActions practicalTest(TestStaff assessor, Scenario s) throws Exception {

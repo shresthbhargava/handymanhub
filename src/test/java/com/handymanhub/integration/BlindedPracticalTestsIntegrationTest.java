@@ -41,6 +41,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @AutoConfigureMockMvc
@@ -63,6 +64,8 @@ class BlindedPracticalTestsIntegrationTest extends AbstractIntegrationTest {
     private TaskRef task;
     private TestStaff assessor;
     private TestWorker worker;
+    // The trade's current list, with task on it.
+    private Long listId;
 
     @BeforeEach
     void setUp() {
@@ -73,6 +76,7 @@ class BlindedPracticalTestsIntegrationTest extends AbstractIntegrationTest {
         task = fixtures.task(trade.tradeId(), 3, false);
         assessor = fixtures.assessor();
         worker = fixtures.worker(null);
+        listId = fixtures.frozenList(trade.tradeId(), task.taskId());
     }
 
     @Test
@@ -88,6 +92,7 @@ class BlindedPracticalTestsIntegrationTest extends AbstractIntegrationTest {
         long id = created.get("id").asLong();
         assertEquals(worker.workerProfileId(), created.get("workerProfileId").asLong());
         assertEquals(task.taskId(), created.get("taskId").asLong());
+        assertEquals(listId, created.get("listId").asLong());
         assertEquals(73, created.get("score").asInt());
         assertEquals(conductedAt, Instant.parse(created.get("conductedAt").asText()));
         assertEquals("held the tester correctly", created.get("notes").asText());
@@ -205,7 +210,7 @@ class BlindedPracticalTestsIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void missingFieldsAndLongNotesAre400() throws Exception {
-        for (String field : List.of("workerProfileId", "taskId", "score", "conductedAt")) {
+        for (String field : List.of("workerProfileId", "taskId", "listId", "score", "conductedAt")) {
             Map<String, Object> body = body(worker, task, 73, now);
             body.remove(field);
             record(assessor.token(), body).andExpect(status().isBadRequest());
@@ -229,15 +234,85 @@ class BlindedPracticalTestsIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void unknownWorkerOrTaskIs400() throws Exception {
+    void unknownWorkerTaskOrListIs400() throws Exception {
         Map<String, Object> noWorker = body(worker, task, 73, now);
         noWorker.put("workerProfileId", Long.MAX_VALUE);
         Map<String, Object> noTask = body(worker, task, 73, now);
         noTask.put("taskId", Long.MAX_VALUE);
+        Map<String, Object> noList = body(worker, task, 73, now);
+        noList.put("listId", Long.MAX_VALUE);
 
         record(assessor.token(), noWorker).andExpect(status().isBadRequest());
         record(assessor.token(), noTask).andExpect(status().isBadRequest());
+        record(assessor.token(), noList).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Unknown practical test list"));
         assertEquals(0, rows(worker));
+    }
+
+    // ---- the practical-test list (analysis/README.md, amendment 19) ----
+
+    @Test
+    void aTaskOffTheListIs409() throws Exception {
+        TaskRef off = fixtures.task(trade.tradeId(), 2, false);
+        record(assessor.token(), body(worker, off, 73, now)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Task is not on the practical test list: reload"));
+        assertEquals(0, rows(worker));
+    }
+
+    @Test
+    void aStaleListIs409() throws Exception {
+        Long v1 = listId;
+        Long v2 = fixtures.frozenList(trade.tradeId(), task.taskId());
+        Map<String, Object> stale = body(worker, task, 73, now);
+        stale.put("listId", v1);
+
+        record(assessor.token(), stale).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Practical test list changed (version 2 is current): reload"));
+        assertEquals(0, rows(worker));
+
+        Map<String, Object> current = body(worker, task, 73, now);
+        current.put("listId", v2);
+        record(assessor.token(), current).andExpect(status().isCreated());
+    }
+
+    @Test
+    void aTradeWithNoFrozenListCannotBeTested() throws Exception {
+        TradeRef untested = fixtures.trade();
+        TaskRef onDraft = fixtures.task(untested.tradeId(), 2, false);
+        Long draft = json.readTree(mvc.perform(post("/api/v1/admin/practical-test-lists")
+                        .header("Authorization", "Bearer " + fixtures.admin().token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("tradeId", untested.tradeId(),
+                                "taskIds", List.of(onDraft.taskId())))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString()).get("id").asLong();
+        Map<String, Object> body = body(worker, onDraft, 73, now);
+        body.put("listId", draft);
+
+        record(assessor.token(), body).andExpect(status().isConflict()).andExpect(jsonPath("$.message")
+                .value("Practical test list is not frozen: a trade is tested only on a frozen list"));
+        assertEquals(0, rows(worker));
+    }
+
+    @Test
+    void anotherTradesListIs409() throws Exception {
+        TradeRef other = fixtures.trade();
+        TaskRef theirs = fixtures.task(other.tradeId(), 2, false);
+        fixtures.frozenList(other.tradeId(), theirs.taskId());
+        // This trade's list, for the other trade's task.
+        record(assessor.token(), body(worker, theirs, 73, now)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Practical test list is for another trade: reload"));
+        assertEquals(0, rows(worker));
+    }
+
+    @Test
+    void aTestDatedBeforeTheListWasFrozenIs409() throws Exception {
+        Instant frozenAt = PilotFixtures.LIST_FROZEN_AT;
+        record(assessor.token(), body(worker, task, 73, frozenAt.minus(1, ChronoUnit.MICROS)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("conductedAt is before the practical test list was frozen"));
+        assertEquals(0, rows(worker));
+        record(assessor.token(), body(worker, task, 73, frozenAt)).andExpect(status().isCreated());
     }
 
     @Test
@@ -249,6 +324,7 @@ class BlindedPracticalTestsIntegrationTest extends AbstractIntegrationTest {
     @Test
     void latestForPicksTheLatestConductedResultPerWorkerAndTask() throws Exception {
         TaskRef other = fixtures.task(trade.tradeId(), 1, false);
+        listId = fixtures.frozenList(trade.tradeId(), task.taskId(), other.taskId());
         TestWorker second = fixtures.worker(null);
         TestWorker untested = fixtures.worker(null);
         Instant early = now.minusSeconds(7200);
@@ -320,6 +396,7 @@ class BlindedPracticalTestsIntegrationTest extends AbstractIntegrationTest {
         Map<String, Object> body = new HashMap<>();
         body.put("workerProfileId", of.workerProfileId());
         body.put("taskId", on.taskId());
+        body.put("listId", listId);
         body.put("score", score);
         body.put("conductedAt", conductedAt.toString());
         return body;

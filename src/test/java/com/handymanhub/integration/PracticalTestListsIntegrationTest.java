@@ -120,7 +120,9 @@ class PracticalTestListsIntegrationTest extends AbstractIntegrationTest {
         JsonNode details = tree((String) audit.get(0).get("details_json"));
         assertEquals(trade.code(), details.get("tradeCode").asText());
         assertEquals(1, details.get("version").asInt());
-        assertEquals(List.of(easy.code(), hard.code()), texts(details.get("taskCodes")));
+        // Sorted by code, unlike the response's tasks.
+        assertEquals(java.util.stream.Stream.of(easy.code(), hard.code()).sorted().toList(),
+                texts(details.get("taskCodes")));
         assertEquals(sha256(easy.code(), hard.code()), details.get("taskCodesSha256").asText());
         assertEquals(0, details.get("missingSafetyCritical").size());
 
@@ -229,6 +231,35 @@ class PracticalTestListsIntegrationTest extends AbstractIntegrationTest {
         JsonNode details = tree(jdbc.queryForObject("SELECT details_json FROM audit_events "
                 + "WHERE action = 'PRACTICAL_TEST_LIST_FROZEN' AND entity_id = ?", String.class, String.valueOf(id)));
         assertEquals(List.of(critical.code()), texts(details.get("missingSafetyCritical")));
+    }
+
+    @Test
+    void freezingTheNextVersionOverTestsNeedsConfirmAndAReason() throws Exception {
+        long v1 = frozenList(trade, easy);
+        TestStaff assessor = fixtures.assessor();
+        TestWorker worker = fixtures.worker(null);
+        recordTest(assessor, worker, easy, v1);
+        long v2 = created(trade, List.of(easy.taskId(), hard.taskId())).get("id").asLong();
+
+        for (Map<String, Object> body : List.of(
+                Map.<String, Object>of(),
+                Map.<String, Object>of("confirm", false, "reason", "Adding the hard task"),
+                Map.<String, Object>of("confirm", true),
+                Map.<String, Object>of("confirm", true, "reason", "   "))) {
+            freeze(v2, body).andExpect(status().isConflict());
+        }
+        freeze(v2, null).andExpect(status().isConflict());
+        assertNull(frozenAt(v2));
+        assertEquals(List.of(v1), currentIdsOf(trade));
+
+        JsonNode frozen = tree(freeze(v2, Map.of("confirm", true, "reason", "Adding the hard task"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+        assertTrue(frozen.get("current").asBoolean());
+        JsonNode details = tree(jdbc.queryForObject("SELECT details_json FROM audit_events "
+                + "WHERE action = 'PRACTICAL_TEST_LIST_FROZEN' AND entity_id = ?", String.class, String.valueOf(v2)));
+        assertEquals("Adding the hard task", details.get("reason").asText());
+        assertEquals(1, details.get("previousVersion").asInt());
+        assertEquals(1, details.get("testsUnderPrevious").asInt());
     }
 
     @Test

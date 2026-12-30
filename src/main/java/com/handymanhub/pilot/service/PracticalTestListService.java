@@ -142,6 +142,15 @@ public class PracticalTestListService {
             long under = tests.countByListId(previous.get().getId());
             details.put("previousVersion", previous.get().getVersion());
             details.put("testsUnderPrevious", under);
+            if (under > 0) {
+                String reason = request == null || request.reason() == null ? "" : request.reason().trim();
+                if (request == null || !Boolean.TRUE.equals(request.confirm()) || reason.isEmpty()) {
+                    throw new ConflictException(under + " practical tests are recorded under version "
+                            + previous.get().getVersion() + ": freezing version " + list.getVersion()
+                            + " ends that cohort. Send confirm=true and a reason");
+                }
+                details.put("reason", reason);
+            }
         }
 
         list.freeze(clock.instant().truncatedTo(ChronoUnit.MICROS), admin.getId());

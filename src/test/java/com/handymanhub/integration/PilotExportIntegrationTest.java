@@ -146,8 +146,8 @@ class PilotExportIntegrationTest extends AbstractIntegrationTest {
                         .header("Authorization", "Bearer " + assessor.token())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of("workerProfileId", s.worker().workerProfileId(),
-                                "taskId", s.task().taskId(), "score", 72,
-                                "conductedAt", conductedAt.toString(), "notes", "=private note"))))
+                                "taskId", s.task().taskId(), "listId", fixtures.listFor(s.task().taskId()),
+                                "score", 72, "conductedAt", conductedAt.toString(), "notes", "=private note"))))
                 .andExpect(status().isCreated());
 
         List<Map<String, String>> scores = ownCompetency(s);
@@ -526,7 +526,8 @@ class PilotExportIntegrationTest extends AbstractIntegrationTest {
                         .header("Authorization", "Bearer " + assessor.token())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of("workerProfileId", worker.workerProfileId(),
-                                "taskId", task.taskId(), "score", score, "conductedAt", conductedAt.toString()))))
+                                "taskId", task.taskId(), "listId", fixtures.listFor(task.taskId()),
+                                "score", score, "conductedAt", conductedAt.toString()))))
                 .andExpect(status().isCreated());
     }
 
