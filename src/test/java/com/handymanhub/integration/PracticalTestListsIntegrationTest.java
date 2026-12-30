@@ -3,6 +3,8 @@ package com.handymanhub.integration;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.handymanhub.AbstractIntegrationTest;
+import com.handymanhub.identity.repository.UserRepository;
+import com.handymanhub.pilot.service.PracticalTestListService;
 import com.handymanhub.support.ControllableSampler;
 import com.handymanhub.support.MutableClock;
 import com.handymanhub.support.PilotFixtures;
@@ -25,6 +27,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.NoOpResponseErrorHandler;
 import org.springframework.web.client.RestTemplate;
 
@@ -42,6 +45,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -64,6 +68,9 @@ class PracticalTestListsIntegrationTest extends AbstractIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired MutableClock clock;
     @Autowired ControllableSampler sampler;
+    @Autowired TransactionTemplate transactions;
+    @Autowired PracticalTestListService listService;
+    @Autowired UserRepository users;
 
     private Instant now;
     private TestStaff admin;
@@ -260,6 +267,52 @@ class PracticalTestListsIntegrationTest extends AbstractIntegrationTest {
         assertEquals("Adding the hard task", details.get("reason").asText());
         assertEquals(1, details.get("previousVersion").asInt());
         assertEquals(1, details.get("testsUnderPrevious").asInt());
+    }
+
+    // A freeze locks the current list for update; recording holds it shared. So a
+    // test sent while the next version is being frozen waits, then finds its list
+    // is no longer current, instead of landing under it uncounted.
+    @Test
+    void aTestSentWhileTheNextVersionIsFrozenWaitsAndIsThenRefused() throws Exception {
+        long v1 = frozenList(trade, easy);
+        long v2 = created(trade, List.of(easy.taskId())).get("id").asLong();
+        TestStaff assessor = fixtures.assessor();
+        TestWorker worker = fixtures.worker(null);
+        var adminUser = users.findById(admin.userId()).orElseThrow();
+        CountDownLatch frozen = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            // The freeze, held open before it commits.
+            Future<?> freezer = pool.submit(() -> transactions.executeWithoutResult(status -> {
+                listService.freeze(adminUser, v2, null);
+                frozen.countDown();
+                try {
+                    release.await();
+                } catch (InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+            }));
+            assertTrue(frozen.await(30, TimeUnit.SECONDS));
+            Future<ResponseEntity<JsonNode>> recorder = pool.submit(() -> http(HttpMethod.POST,
+                    "/api/v1/pilot/practical-tests", assessor.token(), Map.of(
+                            "workerProfileId", worker.workerProfileId(), "taskId", easy.taskId(), "listId", v1,
+                            "score", 70, "conductedAt", now.toString())));
+            Thread.sleep(1000);
+            assertFalse(recorder.isDone(), "the test should wait for the freeze");
+
+            release.countDown();
+            freezer.get(30, TimeUnit.SECONDS);
+            ResponseEntity<JsonNode> answer = recorder.get(30, TimeUnit.SECONDS);
+            assertEquals(409, answer.getStatusCode().value());
+            assertEquals("Practical test list changed (version 2 is current): reload",
+                    answer.getBody().get("message").asText());
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM practical_tests WHERE worker_profile_id = ?",
+                Integer.class, worker.workerProfileId()));
     }
 
     @Test
