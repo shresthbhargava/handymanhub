@@ -112,7 +112,24 @@ describe("My passport", () => {
     expect(screen.getByText(hi.score.experimental, { exact: false })).toBeDefined();
     expect(button(hi.passport.issue).disabled).toBe(false);
     expect(qr()).toBeNull();
-    // Nothing to make not current yet.
+  });
+
+  // The server ends every open passport, whether or not this phone kept one.
+  it("passportsCanBeMadeNotCurrentWithNoneKeptHere", async () => {
+    answers.set("POST /api/v1/me/passport/revoke", () => undefined);
+    await open();
+
+    fireEvent.click(button(hi.passport.revoke));
+    fireEvent.click(within(screen.getByRole("group", { name: hi.passport.revoke })).getByRole("button", { name: hi.passport.confirm.yes }));
+
+    expect(await screen.findByText(hi.passport.revoked)).toBeDefined();
+    expect(services.api.request).toHaveBeenCalledWith("POST", "/api/v1/me/passport/revoke", undefined, expect.objectContaining({ asUser: 7 }));
+  });
+
+  it("offlineWithNoneKeptThereIsNothingToMakeNotCurrent", async () => {
+    offline();
+    await open();
+
     expect(screen.queryByRole("button", { name: hi.passport.revoke })).toBeNull();
   });
 
@@ -366,5 +383,40 @@ describe("My passport", () => {
     expect(await screen.findByText(hi.passport.copyFailed)).toBeDefined();
     expect((screen.getByLabelText(hi.passport.linkLabel) as HTMLInputElement).value).toBe(link(issued.token));
     Reflect.deleteProperty(navigator, "clipboard");
+  });
+
+  // The share sheet was closed: nothing more to do, and nothing was copied.
+  it("aCancelledShareSheetNeitherCopiesNorSaysSo", async () => {
+    const share = vi.fn(async () => Promise.reject(new DOMException("cancelled", "AbortError")));
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "share", { value: share, configurable: true });
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    services.session.loadSaved.mockImplementation(async () => issued);
+    await open();
+
+    fireEvent.click(button(hi.passport.share));
+    await vi.waitFor(() => expect(share).toHaveBeenCalled());
+    await act(async () => {});
+
+    expect(writeText).not.toHaveBeenCalled();
+    expect(screen.queryByText(hi.passport.copied)).toBeNull();
+    expect(screen.queryByLabelText(hi.passport.linkLabel)).toBeNull();
+    Reflect.deleteProperty(navigator, "share");
+    Reflect.deleteProperty(navigator, "clipboard");
+  });
+
+  it("theLinkCanBeShownAsTextToCopy", async () => {
+    services.session.loadSaved.mockImplementation(async () => issued);
+    await open();
+    const show = button(hi.passport.showLink);
+    expect(show.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByLabelText(hi.passport.linkLabel)).toBeNull();
+
+    fireEvent.click(show);
+
+    expect(show.getAttribute("aria-expanded")).toBe("true");
+    expect((screen.getByLabelText(hi.passport.linkLabel) as HTMLInputElement).value).toBe(link(issued.token));
+    fireEvent.click(show);
+    expect(screen.queryByLabelText(hi.passport.linkLabel)).toBeNull();
   });
 });

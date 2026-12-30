@@ -460,7 +460,7 @@
     "about": {
       "title": "What a passport shows",
       "shows": "Your skill passport shows your name and, for each trade, how many pieces of your work were assessed and by how many mentors. It shows counts only: no level and no score. A trade where your work must still be supervised is left off.",
-      "who": "Anyone you show it to can see it and check that it is genuine. You cannot take back a passport you have shared, but you can make it \"not current\": anyone who then checks it with internet is told it is no longer current."
+      "who": "Anyone you show or share it with, and anyone they pass it on to, can see it and check that it is genuine. You cannot take back a passport you have shown or shared, but you can make it \"not current\": anyone who then checks it with internet is told it is no longer current."
     },
     "name": {
       "legend": "Name on the passport",
@@ -475,6 +475,7 @@
     "qrLabel": "QR code of your skill passport",
     "validUntil": "Valid until: {date}",
     "share": "Share link",
+    "showLink": "Show link",
     "copied": "Link copied. Paste it into a message to share it.",
     "copyFailed": "The link could not be copied. Copy it from here:",
     "linkLabel": "Passport link",

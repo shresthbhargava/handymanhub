@@ -56,3 +56,22 @@ describe("verify messages", () => {
     expect(hi.verify.state.key_unknown.body).toContain("अपडेट");
   });
 });
+
+// Review fix round 1: what the worker is told about sharing, in one set of words.
+describe("passport messages", () => {
+  it("whoCanSeeItIncludesAnyoneItIsPassedOnTo", () => {
+    expect(en.passport.about.who).toContain("anyone they pass it on to");
+    expect(en.passport.about.who).toContain("not current");
+    expect(hi.passport.about.who).toContain("आगे");
+    for (const word of ["दिखा", "शेयर"]) expect(hi.passport.about.who).toContain(word);
+  });
+
+  it("notCurrentIsAlwaysTheSameWordsInHindi", () => {
+    for (const [key, value] of leaves(hi.passport)) {
+      expect(String(value), key).not.toMatch(/अमान्य|मान्य न रहें/);
+    }
+    for (const key of ["revoke", "revoked", "notCurrent"] as const) {
+      expect(hi.passport[key], key).toContain("अब मान्य नहीं");
+    }
+  });
+});

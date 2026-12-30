@@ -230,12 +230,6 @@ export function MyPassport({ session: { userId, name } }: { session: Session }) 
           <span aria-hidden="true">⚠️</span> {tError(notice.error)}
         </p>
       )}
-      {copyable && (
-        <label>
-          {t("linkLabel")}
-          <input type="text" readOnly value={copyable} onFocus={(e) => e.target.select()} />
-        </label>
-      )}
 
       {showing && link && (
         <figure className="passport-card">
@@ -244,7 +238,21 @@ export function MyPassport({ session: { userId, name } }: { session: Session }) 
           <button type="button" onClick={() => void share(link)}>
             <span aria-hidden="true">📤</span> {t("share")}
           </button>
+          <button
+            type="button"
+            aria-expanded={copyable === link}
+            aria-controls="passport-link"
+            onClick={() => setCopyable(copyable === link ? null : link)}
+          >
+            {t("showLink")}
+          </button>
         </figure>
+      )}
+      {copyable && (
+        <label id="passport-link" className="passport-link">
+          {t("linkLabel")}
+          <input type="text" readOnly value={copyable} onFocus={(e) => e.target.select()} />
+        </label>
       )}
 
       {kept !== undefined && (
@@ -274,12 +282,13 @@ export function MyPassport({ session: { userId, name } }: { session: Session }) 
         </>
       )}
 
-      {showing && !confirming && (
+      {/* The server ends every open passport, so this needs no copy kept here. */}
+      {kept !== undefined && (online || showing) && !confirming && (
         <button type="button" disabled={disabled} onClick={() => setConfirming(true)}>
           {t("revoke")}
         </button>
       )}
-      {showing && confirming && (
+      {confirming && (
         <section role="group" aria-label={t("revoke")} className="passport-confirm">
           <p>{t("confirm.text")}</p>
           <button type="button" disabled={disabled} onClick={() => void revoke()}>

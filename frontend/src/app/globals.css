@@ -521,3 +521,8 @@ a.button + a.button {
   border: 3px solid #b91c1c;
   border-radius: 0.5rem;
 }
+
+.passport-link input {
+  display: block;
+  width: 100%;
+}
