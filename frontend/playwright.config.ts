@@ -23,8 +23,10 @@ export default defineConfig({
       NEXT_PUBLIC_API_BASE_URL: "http://localhost:8081",
       // moto: where the presigned photo URLs point.
       NEXT_PUBLIC_MEDIA_ORIGIN: "http://127.0.0.1:9000",
-      // Where the passport QR codes point: this same app.
-      NEXT_PUBLIC_VERIFY_ORIGIN: "http://localhost:3000",
+      // Where the passport QR codes point: this same app, under another
+      // origin than the one it is opened on, so that a link built from the
+      // page's own address would show. The backend allows both for CORS.
+      NEXT_PUBLIC_VERIFY_ORIGIN: "http://127.0.0.1:3000",
       // The worker's passport page; off unless exactly "true".
       NEXT_PUBLIC_PASSPORT_ENABLED: "true",
     },

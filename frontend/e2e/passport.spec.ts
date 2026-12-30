@@ -79,7 +79,9 @@ test("aWorkerIssuesAPassportThatVerifiesThenMakesItNotCurrent", async ({ page })
   await expect(page.getByText(validUntil)).toBeVisible();
 
   const link = await sharedLink(page);
-  expect(link).toMatch(/^http:\/\/localhost:3000\/verify\/#[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+  // Built from NEXT_PUBLIC_VERIFY_ORIGIN, not from the page the worker is on (localhost).
+  expect(new URL(link).host).toBe("127.0.0.1:3000");
+  expect(link).toMatch(/^http:\/\/127\.0\.0\.1:3000\/verify\/#[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
 
   await page.goto(link);
   await expect(result(page, "current")).toBeVisible();

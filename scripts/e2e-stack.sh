@@ -139,6 +139,9 @@ PY
     db_password=${SPRING_DATASOURCE_PASSWORD:-$db_password}
   fi
 
+  # The app is served on localhost:3000; passport links point at 127.0.0.1:3000
+  # (NEXT_PUBLIC_VERIFY_ORIGIN in playwright.config.ts), so /verify/ is opened
+  # from that origin too.
   # Test-only values. The keys are new on every run. Scheduling is off, as in
   # the backend's own tests: a run that crosses 01:00 IST must not get a new
   # bias model mid-test.
@@ -167,7 +170,7 @@ PY
     MEDIA_S3_SECRET_ACCESS_KEY=e2esecret \
     RATE_LIMIT_MAX_REQUESTS=1000 \
     RATE_LIMIT_REFRESH_MAX_REQUESTS=1000 \
-    APP_CORS_ALLOWED_ORIGINS=http://localhost:3000 \
+    APP_CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000 \
     JWT_SECRET="$key_jwt" \
     AUDIT_PSEUDONYM_KEY="$key_audit" \
     PILOT_EXPORT_KEY="$key_export" \
