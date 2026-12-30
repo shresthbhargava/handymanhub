@@ -242,7 +242,7 @@ class PassportTokenTest {
         String token = old.signer().sign(goldenPayload());
         Instant notAfter = Instant.ofEpochSecond(IAT + 3600);
         PassportKeys rotated = new PassportKeys(RFC_TEST_1_PKCS8, RFC_TEST_1_SPKI,
-                List.of(new PassportKeys.Retired(RFC_TEST_2_SPKI, notAfter)), true, true);
+                List.of(new PassportKeys.Retired(RFC_TEST_2_SPKI, notAfter.toString())), true, true);
 
         assertEquals(List.of(keys.current().orElseThrow().kid(), old.current().orElseThrow().kid()),
                 rotated.published(notAfter).stream().map(PassportKey::kid).toList());

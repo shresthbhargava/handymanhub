@@ -33,6 +33,24 @@ class PassportPropertiesTest {
                 });
     }
 
+    // A typo in PASSPORT_RETIRED_NOT_AFTER must not stop the app starting: that
+    // retired key is ignored, with a warning, and the current key still works.
+    @Test
+    void aMalformedNotAfterIgnoresThatRetiredKeyAndStillStarts() {
+        new ApplicationContextRunner(() -> context(Map.of(
+                        "APP_PASSPORT_SIGNINGKEY", PassportTokenTest.RFC_TEST_2_PKCS8,
+                        "APP_PASSPORT_PUBLICKEY", PassportTokenTest.RFC_TEST_2_SPKI,
+                        "APP_PASSPORT_RETIREDKEYS_0_PUBLICKEY", PassportTokenTest.RFC_TEST_1_SPKI,
+                        "APP_PASSPORT_RETIREDKEYS_0_NOTAFTER", "2027-07-01")))
+                .withUserConfiguration(PassportConfig.class)
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    PassportKeys keys = context.getBean(PassportKeys.class);
+                    assertThat(keys.problem()).isEmpty();
+                    assertThat(keys.published(Instant.parse("2027-01-01T00:00:00Z"))).hasSize(1);
+                });
+    }
+
     // A deployment that sets nothing refuses the public RFC 8032 TEST 1 key.
     @Test
     void theTestKeyIsRefusedUnlessAllowed() {

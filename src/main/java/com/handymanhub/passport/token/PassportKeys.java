@@ -25,8 +25,13 @@ import java.util.Optional;
  */
 public class PassportKeys {
 
-    /** A retired public key (base64 SPKI) and the last instant it is trusted. */
-    public record Retired(String publicKey, Instant notAfter) {}
+    /**
+     * A retired public key (base64 SPKI) and the last instant it is trusted
+     * (ISO-8601, e.g. 2027-07-01T00:00:00Z). notAfter is bound as text and
+     * parsed here, so a malformed one ignores that key instead of stopping
+     * the app starting.
+     */
+    public record Retired(String publicKey, String notAfter) {}
 
     private static final Logger log = LoggerFactory.getLogger(PassportKeys.class);
     private static final byte[] PROBE = "HunarSetu passport key probe".getBytes(StandardCharsets.US_ASCII);
@@ -128,22 +133,25 @@ public class PassportKeys {
         List<PassportKey> keys = new ArrayList<>();
         for (Retired entry : configured == null ? List.<Retired>of() : configured) {
             // An empty slot (the compose file passes one through, empty when unset).
-            if (entry == null || blank(entry.publicKey()) && entry.notAfter() == null) {
+            if (entry == null || blank(entry.publicKey()) && blank(entry.notAfter())) {
                 continue;
             }
             try {
-                if (entry.notAfter() == null) {
+                if (blank(entry.notAfter())) {
                     throw new IllegalArgumentException("no notAfter");
                 }
+                // Inside the catch: a DateTimeParseException is a RuntimeException.
+                Instant notAfter = Instant.parse(entry.notAfter().trim());
                 PublicKey key = Ed25519.publicKey(entry.publicKey());
                 byte[] raw = Ed25519.raw(key);
                 if (!allowTestKey && isTestKey(raw)) {
                     log.warn("A retired passport key is the public RFC 8032 test key; it is ignored");
                     continue;
                 }
-                keys.add(new PassportKey(Ed25519.kid(raw), key, Ed25519.b64url(raw), entry.notAfter()));
+                keys.add(new PassportKey(Ed25519.kid(raw), key, Ed25519.b64url(raw), notAfter));
             } catch (GeneralSecurityException | RuntimeException e) {
-                log.warn("A retired passport key is not a valid Ed25519 SPKI with a not-after; it is ignored");
+                log.warn("A retired passport key is not a valid Ed25519 SPKI with an ISO-8601 not-after "
+                        + "(such as 2027-07-01T00:00:00Z); it is ignored");
             }
         }
         return List.copyOf(keys);

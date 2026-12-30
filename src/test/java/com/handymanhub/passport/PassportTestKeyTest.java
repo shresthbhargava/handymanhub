@@ -65,7 +65,7 @@ class PassportTestKeyTest {
     @Test
     void aRetiredTestKeyIsIgnoredUnlessAllowed(CapturedOutput output) {
         List<PassportKeys.Retired> retired = List.of(
-                new PassportKeys.Retired(PassportTokenTest.RFC_TEST_1_SPKI, Instant.parse("2027-07-01T00:00:00Z")));
+                new PassportKeys.Retired(PassportTokenTest.RFC_TEST_1_SPKI, "2027-07-01T00:00:00Z"));
 
         PassportKeys refused = new PassportKeys(PassportTokenTest.RFC_TEST_2_PKCS8, PassportTokenTest.RFC_TEST_2_SPKI,
                 retired, true, false);

@@ -30,6 +30,17 @@ class PassportKeysLoggingTest {
         assertThat(output.getOut()).doesNotContain("WARN").doesNotContain("503").contains("Passports are off");
     }
 
+    @Test
+    void aMalformedNotAfterIsAWarningAndThatKeyIsIgnored(CapturedOutput output) {
+        PassportKeys keys = new PassportKeys(PassportTokenTest.RFC_TEST_2_PKCS8, PassportTokenTest.RFC_TEST_2_SPKI,
+                List.of(new PassportKeys.Retired(PassportTokenTest.RFC_TEST_1_SPKI, "1 July 2027")), true, true);
+
+        assertThat(keys.problem()).isEmpty();
+        assertThat(keys.published(java.time.Instant.parse("2027-01-01T00:00:00Z"))).hasSize(1);
+        assertThat(output.getOut()).contains("WARN").contains("A retired passport key")
+                .doesNotContain(PassportTokenTest.RFC_TEST_1_SPKI);
+    }
+
     // The compose file passes the one retired-key slot through even when .env
     // leaves it empty: an empty slot is no key, and nothing to warn about.
     @Test

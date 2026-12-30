@@ -629,7 +629,7 @@ class PassportIntegrationTest extends AbstractIntegrationTest {
             System.arraycopy(SPKI_PREFIX, 0, spki, 0, SPKI_PREFIX.length);
             System.arraycopy(raw, 0, spki, SPKI_PREFIX.length, raw.length);
             assertTrue(key.get("notAfter").isNull());
-            asConfig.add(new PassportKeys.Retired(Base64.getEncoder().encodeToString(spki), Instant.MAX));
+            asConfig.add(new PassportKeys.Retired(Base64.getEncoder().encodeToString(spki), "9999-12-31T23:59:59Z"));
         }
         // The test profile's key is the public RFC 8032 one, allowed here.
         return new PassportKeys(null, null, asConfig, true, true).published(clock.instant());
