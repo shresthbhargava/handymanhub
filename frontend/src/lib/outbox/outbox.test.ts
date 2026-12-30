@@ -710,3 +710,41 @@ describe("Outbox", () => {
     expect(await only(outbox)).toMatchObject({ stage: "PHOTOS_PENDING", attempts: 1, lastErrorKind: "network" });
   });
 });
+
+describe("photos of a finished job", () => {
+  it("sendsTheBookingAndTheCustomersPermissionWithTheDraft", async () => {
+    const outbox = makeOutbox();
+    await capture(outbox, { bookingId: 41, customerAgreedToPhotos: true });
+
+    await outbox.drain(ASHA);
+
+    expect(server.bodies[0]).toMatchObject({ taskId: 3, bookingId: 41, customerAgreedToPhotos: true });
+    expect((await only(outbox)).stage).toBe("DONE");
+  });
+
+  // Items queued by the last version of the app have neither field.
+  it("sendsNeitherForAnOrdinaryCapture", async () => {
+    const outbox = makeOutbox();
+    await capture(outbox);
+
+    await outbox.drain(ASHA);
+
+    expect(JSON.stringify(server.bodies[0])).not.toMatch(/bookingId|customerAgreedToPhotos/);
+  });
+
+  it.each([
+    ["bookingTooOld", "BOOKING_TOO_OLD"],
+    ["bookingAlreadyHasEvidence", "BOOKING_HAS_EVIDENCE"],
+  ])("givesUpOn %s and keeps the photos", async (message, code) => {
+    const outbox = makeOutbox();
+    await capture(outbox, { bookingId: 41, customerAgreedToPhotos: true });
+    server.before = () => {
+      throw new ApiError(409, { message });
+    };
+
+    await outbox.drain(ASHA);
+
+    expect(await only(outbox)).toMatchObject({ stage: "FAILED", lastErrorCode: code });
+    expect(await blobCount()).toBe(2);
+  });
+});

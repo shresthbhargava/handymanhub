@@ -99,7 +99,9 @@
     "errors": {
       "WITHDRAWN": "This proof was withdrawn, so it could not be sent.",
       "PHOTO_MISSING": "A photo is missing from this phone. Delete this and add the work again.",
-      "generic": "Could not be sent."
+      "generic": "Could not be sent.",
+      "BOOKING_TOO_OLD": "This job is too old to add photos to",
+      "BOOKING_HAS_EVIDENCE": "Photos were already added for this job"
     }
   },
   "mentor": {
@@ -396,7 +398,11 @@
         "notFound": "This list was not found. Reload the page.",
         "network": "Could not send. Check your connection and try again."
       }
-    }
+    },
+    "skills": "Skills and their trades",
+    "skillsHelp": "A finished job can get photos only if its skill has a trade.",
+    "noSkills": "No skills yet.",
+    "noTradeLinked": "No trade"
   },
   "assessor": {
     "intro": "Record the result of a practical test you ran. Choose the worker and the task first.",
@@ -584,5 +590,17 @@
       "network": "Could not reach HunarSetu. Try again with internet.",
       "failed": "Something went wrong. Try again later."
     }
+  },
+  "jobPhotos": {
+    "title": "Add photos from a finished job",
+    "pickJob": "Which job?",
+    "date": "Date: {date}",
+    "empty": "No finished job needs photos.",
+    "loadFailed": "Could not load your jobs. Connect to the internet and try again.",
+    "retry": "Try again",
+    "back": "Back to home",
+    "changeJob": "Change job",
+    "agreed": "The customer agreed to photos of this job",
+    "agreeFirst": "Ask the customer first, then tick the box."
   }
 }

@@ -39,6 +39,7 @@ function Home({ session: { userId, name } }: { session: Session }) {
   const tOutbox = useTranslations("outbox");
   const tPassport = useTranslations("passport");
   const tBookings = useTranslations("bookings");
+  const tJobPhotos = useTranslations("jobPhotos");
   const { locale } = useLocale();
   const { api } = useServices();
   const { items, activeId, unreadable } = useOutbox(userId);
@@ -88,6 +89,11 @@ function Home({ session: { userId, name } }: { session: Session }) {
       {bookingsEnabled() && (
         <Link href="/worker/bookings/" className="button">
           <span aria-hidden="true">📅</span> {tBookings("title")}
+        </Link>
+      )}
+      {bookingsEnabled() && (
+        <Link href="/worker/photos/" className="button">
+          <span aria-hidden="true">🧰</span> {tJobPhotos("title")}
         </Link>
       )}
       {passportsEnabled() && (

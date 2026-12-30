@@ -12,6 +12,9 @@ export interface OutboxItem {
   workerProfileId?: number; // set for assisted capture only
   taskId: number;
   note?: string;
+  /** The finished job the photos are of; then customerAgreedToPhotos is true. */
+  bookingId?: number;
+  customerAgreedToPhotos?: boolean;
   deviceCapturedAt: string; // ISO, from the phone's clock; resent unchanged
   photos: { mediaId: string; bytes: number; uploaded: boolean }[]; // blobs live in the photos store
   stage: Stage;
@@ -26,7 +29,7 @@ export interface OutboxItem {
   createdAt: number;
 }
 
-export type FailureCode = "WITHDRAWN" | "PHOTO_MISSING";
+export type FailureCode = "WITHDRAWN" | "PHOTO_MISSING" | "BOOKING_TOO_OLD" | "BOOKING_HAS_EVIDENCE";
 
 /** What subscribers are told: the item being sent right now, if any. */
 export type OutboxState = { activeId: string | null };
@@ -36,6 +39,8 @@ export type EnqueueInput = {
   workerProfileId?: number;
   taskId: number;
   note?: string;
+  bookingId?: number;
+  customerAgreedToPhotos?: boolean;
   photos: Blob[];
 };
 
@@ -293,8 +298,9 @@ export class Outbox {
 
     if (item.stage === "DRAFT_PENDING") {
       if (!(await signedIn())) return false;
-      const { workerProfileId, taskId, deviceCapturedAt, note } = item;
-      await this.api.request("PUT", path, { workerProfileId, taskId, deviceCapturedAt, note }, asOwner);
+      const { workerProfileId, taskId, deviceCapturedAt, note, bookingId, customerAgreedToPhotos } = item;
+      const draft = { workerProfileId, taskId, deviceCapturedAt, note, bookingId, customerAgreedToPhotos };
+      await this.api.request("PUT", path, draft, asOwner);
       await this.advance(item.id, "PHOTOS_PENDING");
       return true;
     }
@@ -408,8 +414,15 @@ function clearFailure(item: OutboxItem): void {
 
 function codeOf(e: unknown): FailureCode | undefined {
   if (e instanceof UnsendableError) return "PHOTO_MISSING";
-  if (e instanceof ApiError && e.status === 409 && messageOf(e) === "Evidence was withdrawn") return "WITHDRAWN";
+  if (e instanceof ApiError && e.status === 409) return CONFLICT_CODES[messageOf(e)];
 }
+
+/** The server's 409 messages the screen has its own words for. */
+const CONFLICT_CODES: Record<string, FailureCode> = {
+  "Evidence was withdrawn": "WITHDRAWN",
+  bookingTooOld: "BOOKING_TOO_OLD",
+  bookingAlreadyHasEvidence: "BOOKING_HAS_EVIDENCE",
+};
 
 /** The server's message where it sent one. */
 function messageOf(e: unknown): string {
