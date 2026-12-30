@@ -453,5 +453,50 @@
       "hint": "If the page opened without a passport, paste the passport code or the whole link here.",
       "submit": "Check"
     }
+  },
+  "passport": {
+    "title": "My passport",
+    "back": "Back to home",
+    "about": {
+      "title": "What a passport shows",
+      "shows": "Your skill passport shows your name and, for each trade, how many pieces of your work were assessed and by how many mentors. It shows counts only: no level and no score. A trade where your work must still be supervised is left off.",
+      "who": "Anyone you show it to can see it and check that it is genuine. You cannot take back a passport you have shared, but you can make it \"not current\": anyone who then checks it with internet is told it is no longer current."
+    },
+    "name": {
+      "legend": "Name on the passport",
+      "full": "Full name: {name}",
+      "first": "First name only: {name}"
+    },
+    "issue": "Get my passport",
+    "issueAgain": "Get a new passport",
+    "issueHint": "A new passport makes your earlier passports not current.",
+    "issuing": "Getting your passport…",
+    "qrLabel": "QR code of your skill passport",
+    "validUntil": "Valid until: {date}",
+    "share": "Share link",
+    "copied": "Link copied. Paste it into a message to share it.",
+    "copyFailed": "The link could not be copied. Copy it from here:",
+    "linkLabel": "Passport link",
+    "revoke": "Make my passports not current",
+    "confirm": {
+      "text": "Anyone who checks one of your passports with internet will be told it is no longer current. This cannot be undone, but you can get a new passport later.",
+      "yes": "Yes, make them not current",
+      "no": "Cancel"
+    },
+    "revoked": "Your passports are no longer current.",
+    "notCurrent": "Your last passport is no longer current. Get a new one to share.",
+    "expired": "Your last passport expired on {date}. Get a new one to share.",
+    "offline": {
+      "kept": "You are offline. This is the last passport saved on this phone, and it may be out of date. Getting a new passport or making it not current needs internet.",
+      "none": "You are offline. Getting a passport needs internet."
+    },
+    "error": {
+      "no_trades": "No work counted yet, or only work that must be supervised: there is nothing to show on a passport.",
+      "no_consent": "A passport can only be issued while you have agreed to take part in the pilot. Ask the pilot team.",
+      "no_keys": "Passports cannot be issued right now. Try again later.",
+      "not_available": "Passports are not available here yet.",
+      "network": "Could not reach HunarSetu. Try again with internet.",
+      "failed": "Something went wrong. Try again later."
+    }
   }
 }

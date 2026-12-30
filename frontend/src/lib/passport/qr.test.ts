@@ -70,4 +70,16 @@ describe("qrPath", () => {
 
     expect(qrPath(modules)).toBe("M0 0h2v1h-2zM3 0h1v1h-1zM1 2h3v1h-3z");
   });
+
+  // What the page draws, read back as a scanner would: the same link.
+  it("theDrawnPathOfTheLongestLinkReadsBack", () => {
+    const { modules } = passportQr(LONGEST_URL);
+    const drawn = modules.map((row) => row.map(() => false));
+    for (const [, x, y, run] of qrPath(modules).matchAll(/M(\d+) (\d+)h(\d+)v1h-\d+z/g)) {
+      for (let i = 0; i < Number(run); i++) drawn[Number(y)][Number(x) + i] = true;
+    }
+
+    expect(drawn).toEqual(modules);
+    expect(decodeQR(pixels(drawn))).toBe(LONGEST_URL);
+  });
 });

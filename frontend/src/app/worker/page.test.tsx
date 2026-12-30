@@ -72,4 +72,13 @@ describe("worker home", () => {
     expect(await screen.findByText(hi.results.empty)).toBeDefined();
     expect(screen.queryByRole("alert")).toBeNull();
   });
+
+  it("linksToMyPassport", async () => {
+    services.outbox.list.mockResolvedValue([]);
+
+    render(<WorkerPage />, { wrapper: I18nProvider });
+
+    const link = await screen.findByRole("link", { name: hi.passport.title });
+    expect(link.getAttribute("href")).toBe("/worker/passport/");
+  });
 });
