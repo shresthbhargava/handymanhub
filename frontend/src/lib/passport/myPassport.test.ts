@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/errors";
-import { failureOf, issuePassport, passportStatus, revokePassports } from "./myPassport";
+import { failureOf, issuePassport, passportNames, passportStatus, revokePassports } from "./myPassport";
 
 /** An API client whose every request answers with `answer`. */
 const answering = (answer: () => Promise<unknown>) =>
@@ -17,7 +17,8 @@ describe("failureOf", () => {
     expect(failureOf(new ApiError(404, null))).toBe("not_available");
     expect(failureOf(new TypeError("Failed to fetch"))).toBe("network");
     expect(failureOf(new ApiError(500, null))).toBe("failed");
-    expect(failureOf(new ApiError(400, null))).toBe("failed");
+    // PassportName refuses the name: only the pilot team can correct it.
+    expect(failureOf(new ApiError(400, null))).toBe("name");
   });
 });
 
@@ -67,5 +68,26 @@ describe("passportStatus", () => {
     expect(await passportStatus(answering(async () => ({ status: "maybe" })), "p")).toBeNull();
     expect(await passportStatus(answering(async () => Promise.reject(new TypeError("offline"))), "p")).toBeNull();
     expect(await passportStatus(answering(async () => ({ status: "current" })), "p")).toBe("current");
+  });
+});
+
+// As the backend's PassportName: NFC, words split on spaces, at most 30 code points.
+describe("passportNames", () => {
+  it("joinsTheWordsWithOneSpaceAndTakesTheFirstWord", () => {
+    expect(passportNames("  Asha\u00a0  Devi ")).toEqual({ full: "Asha Devi", first: "Asha", fullFits: true });
+  });
+
+  it("countsCodePointsAfterNfcAsTheServerDoes", () => {
+    // 33 code points.
+    expect(passportNames("Rameshwar Prasad Vishwakarma Raju").fullFits).toBe(false);
+    expect(passportNames("a".repeat(30)).fullFits).toBe(true);
+    expect(passportNames("a".repeat(31)).fullFits).toBe(false);
+    // One code point each, two UTF-16 units: 30 fit.
+    expect(passportNames("𝐀".repeat(30)).fullFits).toBe(true);
+    // "é" decomposed is two code points, one after NFC.
+    expect(passportNames("e\u0301".repeat(30)).fullFits).toBe(true);
+    // Devanagari marks are code points of their own: "सुनीता " is 7.
+    expect(passportNames("सुनीता ".repeat(4) + "सुन").fullFits).toBe(false);
+    expect(passportNames("सुनीता ".repeat(4) + "सु").fullFits).toBe(true);
   });
 });

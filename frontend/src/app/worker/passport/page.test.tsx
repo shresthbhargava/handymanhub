@@ -143,6 +143,44 @@ describe("My passport", () => {
     expect(services.api.request).toHaveBeenCalledWith("POST", "/api/v1/me/passport", { name: "FIRST" }, expect.anything());
   });
 
+  it("aFullNameOver30CharactersPreselectsTheFirstNameAndSaysWhy", async () => {
+    worker.name = "Rameshwar Prasad Vishwakarma Raju";
+    answers.set("POST /api/v1/me/passport", () => issued);
+    try {
+      await open();
+
+      const full = screen.getByLabelText(fill(hi.passport.name.full, { name: worker.name })) as HTMLInputElement;
+      const first = screen.getByLabelText(fill(hi.passport.name.first, { name: "Rameshwar" })) as HTMLInputElement;
+      expect(full.disabled).toBe(true);
+      expect(first.checked).toBe(true);
+      expect(screen.getByText(hi.passport.name.tooLong)).toBeDefined();
+
+      fireEvent.click(button(hi.passport.issue));
+      await screen.findByRole("img", { name: hi.passport.qrLabel });
+      expect(services.api.request).toHaveBeenCalledWith("POST", "/api/v1/me/passport", { name: "FIRST" }, expect.anything());
+    } finally {
+      worker.name = "Asha Devi";
+    }
+  });
+
+  it("aShortFullNameCanBeChosenAndSaysNothingAboutLength", async () => {
+    await open();
+
+    expect((screen.getByLabelText(fill(hi.passport.name.full, { name: "Asha Devi" })) as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByText(hi.passport.name.tooLong)).toBeNull();
+  });
+
+  it("a400AsksThePilotTeamToCheckTheName", async () => {
+    answers.set("POST /api/v1/me/passport", () => {
+      throw new ApiError(400, { message: "A passport name has at most 30 characters" });
+    });
+    await open();
+
+    fireEvent.click(button(hi.passport.issue));
+
+    expect((await screen.findByRole("alert")).textContent).toContain(hi.passport.error.name);
+  });
+
   for (const [status, failure] of [
     [409, "no_trades"],
     [403, "no_consent"],

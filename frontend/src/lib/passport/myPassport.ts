@@ -12,9 +12,18 @@ export type NameForm = "FULL" | "FIRST";
 /**
  * Why a passport could not be issued or made not current. no_trades: no
  * counted work, or only safety-capped trades. no_keys: the server has no
- * signing keys. not_available: passports are off on this server.
+ * signing keys. not_available: passports are off on this server. name: the
+ * server cannot put the account's name on a passport (400); only the pilot
+ * team can correct it.
  */
-export type PassportFailure = "no_trades" | "no_consent" | "no_keys" | "not_available" | "network" | "failed";
+export type PassportFailure =
+  | "no_trades"
+  | "no_consent"
+  | "no_keys"
+  | "not_available"
+  | "name"
+  | "network"
+  | "failed";
 
 type Api = Pick<ApiClient, "request">;
 
@@ -27,9 +36,27 @@ export function failureOf(e: unknown): PassportFailure {
     if (e.status === 403) return "no_consent";
     if (e.status === 503) return "no_keys";
     if (e.status === 404) return "not_available";
+    if (e.status === 400) return "name";
     return "failed";
   }
   return classify(e) === "network" ? "network" : "failed";
+}
+
+/** The backend's PassportName.MAX_LENGTH, in code points. */
+export const PASSPORT_NAME_MAX = 30;
+
+/**
+ * The name as the backend's PassportName would put it on a passport: NFC,
+ * spaces trimmed, words joined by one space; the first word alone for FIRST.
+ * fullFits: the full name is within the server's 30 code points.
+ */
+export function passportNames(accountName: string): { full: string; first: string; fullFits: boolean } {
+  const words = accountName
+    .normalize("NFC")
+    .replace(/^\p{Zs}+|\p{Zs}+$/gu, "")
+    .split(/\p{Zs}+/u);
+  const full = words.join(" ");
+  return { full, first: words[0], fullFits: [...full].length <= PASSPORT_NAME_MAX };
 }
 
 const isIssued = (value: unknown): value is IssuedPassport => {

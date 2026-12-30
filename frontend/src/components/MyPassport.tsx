@@ -8,6 +8,7 @@ import {
   failureOf,
   issuePassport,
   KEPT_PASSPORT,
+  passportNames,
   passportStatus,
   revokePassports,
   type IssuedPassport,
@@ -94,7 +95,9 @@ export function MyPassport({ session: { userId, name } }: { session: Session }) 
   const online = useOnline();
   const date = useDate();
   const [kept, setKept] = useState<IssuedPassport | null | undefined>(undefined);
-  const [form, setForm] = useState<NameForm>("FULL");
+  const names = passportNames(name);
+  // The server refuses a full name over 30 characters: offer the first name instead.
+  const [form, setForm] = useState<NameForm>(names.fullFits ? "FULL" : "FIRST");
   const [busy, setBusy] = useState<"issue" | "revoke" | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
@@ -193,7 +196,6 @@ export function MyPassport({ session: { userId, name } }: { session: Session }) 
     }
   }
 
-  const words = name.trim().split(/\s+/);
   const showing = kept && !expired ? kept : null;
   const link = showing ? passportLink(showing.token) : null;
   const disabled = !online || busy !== null;
@@ -250,13 +252,20 @@ export function MyPassport({ session: { userId, name } }: { session: Session }) 
           <fieldset className="checklist">
             <legend>{t("name.legend")}</legend>
             <label>
-              <input type="radio" name="passport-name" checked={form === "FULL"} onChange={() => setForm("FULL")} />
-              {t("name.full", { name: words.join(" ") })}
+              <input
+                type="radio"
+                name="passport-name"
+                checked={form === "FULL"}
+                disabled={!names.fullFits}
+                onChange={() => setForm("FULL")}
+              />
+              {t("name.full", { name: names.full })}
             </label>
             <label>
               <input type="radio" name="passport-name" checked={form === "FIRST"} onChange={() => setForm("FIRST")} />
-              {t("name.first", { name: words[0] })}
+              {t("name.first", { name: names.first })}
             </label>
+            {!names.fullFits && <p>{t("name.tooLong")}</p>}
           </fieldset>
           <button type="button" className="primary" disabled={disabled} onClick={() => void issue()}>
             <span aria-hidden="true">🪪</span> {showing ? t("issueAgain") : t("issue")}

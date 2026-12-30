@@ -465,7 +465,8 @@
     "name": {
       "legend": "Name on the passport",
       "full": "Full name: {name}",
-      "first": "First name only: {name}"
+      "first": "First name only: {name}",
+      "tooLong": "Your full name is longer than 30 letters, so only your first name can go on a passport."
     },
     "issue": "Get my passport",
     "issueAgain": "Get a new passport",
@@ -495,6 +496,7 @@
       "no_consent": "A passport can only be issued while you have agreed to take part in the pilot. Ask the pilot team.",
       "no_keys": "Passports cannot be issued right now. Try again later.",
       "not_available": "Passports are not available here yet.",
+      "name": "Your name cannot go on a passport as it is. Ask the pilot team to check your name.",
       "network": "Could not reach HunarSetu. Try again with internet.",
       "failed": "Something went wrong. Try again later."
     }
