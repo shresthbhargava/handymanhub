@@ -119,7 +119,7 @@ cd ~/handymanhub/deploy/vm && cp .env.home.example .env && chmod 600 .env && nan
 - `MEDIA_S3_PUBLIC_ENDPOINT` is filled in from `API_DOMAIN` automatically. Leave it as `https://${API_DOMAIN}`.
 - `APP_CORS_ALLOWED_ORIGINS` is your Vercel URL.
 - Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` for the first start.
-- **Save a copy of the finished `.env` in a password manager.** Losing `BACKUP_PASSPHRASE` makes backups unreadable. Losing `AUDIT_PSEUDONYM_KEY` or `PILOT_EXPORT_KEY` breaks the research data's continuity.
+- **Save a copy of the finished `.env` in a password manager.** Losing `BACKUP_PASSPHRASE` makes backups unreadable. Losing `AUDIT_PSEUDONYM_KEY` or `PILOT_EXPORT_KEY` breaks the research data's continuity. Once passports are on, keep `PASSPORT_SIGNING_KEY` and `PASSPORT_PUBLIC_KEY` there too: without them no passport can be signed with that key again (see [Passport keys](runbook.md#passport-keys)).
 
 ## 5. Deploy
 
@@ -157,6 +157,8 @@ In Vercel, set these for Production and Preview, then redeploy:
 | `NEXT_PUBLIC_VERIFY_ORIGIN` | The production app's origin, e.g. `https://<app-domain>`. Passport QR codes point here; use the production origin for Preview too. |
 
 See [Frontend on Vercel](runbook.md#frontend-on-vercel) for the rest of the Vercel settings.
+
+**`NEXT_PUBLIC_VERIFY_ORIGIN` must be listed in `APP_CORS_ALLOWED_ORIGINS` too**, or every passport scan shows "can't check yet": `/verify/` on that origin asks the backend for the keys and the status. It is normally the production app's URL, already listed; if it is another origin, add it, comma-separated.
 
 ## 7. Off-site backups to Google Drive (encrypted)
 

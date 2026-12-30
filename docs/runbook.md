@@ -207,6 +207,18 @@ Do this after every backend deploy, every `./scripts/deploy.sh` run included (`-
 
    On another host, run the `SELECT` in its MySQL console. A non-zero count means `db/pilot` did not run (the `pilot` profile is missing) or the demo seed did. A real customer could, rarely, share one of these numbers: check the names before deleting anything.
 
+6. **Passports are off** (404). Every passport endpoint answers 404 on the pilot; the keys endpoint needs no login:
+
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' "$API/api/v1/passport/keys"
+   ```
+
+   A `200` means `app.passport.enabled` is on: the `pilot` profile is missing or overridden. Fix it before anything else.
+
+7. **The frontend's passport switch is off.** In Vercel, Project → Settings → Environment Variables: `NEXT_PUBLIC_PASSPORT_ENABLED` must be **unset** for Production and Preview (only `true` turns it on, but leave it unset). `NEXT_PUBLIC_PASSPORT_ALLOW_TEST_KEY` must be unset too. After any change there, redeploy: the values are built in. On a worker's phone, the home screen then has no "My passport" link.
+
+`NEXT_PUBLIC_VERIFY_ORIGIN` must also be listed in the backend's `APP_CORS_ALLOWED_ORIGINS`, or every passport scan shows "can't check yet" once passports are on: `/verify/` calls the backend's keys and status endpoints from that origin.
+
 ## Rotating secrets
 
 | Secret | Effect |
