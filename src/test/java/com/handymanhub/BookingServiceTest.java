@@ -246,7 +246,7 @@ class BookingServiceTest {
                 .durationDays(1)
                 .build();
 
-        when(bookingRepository.findById(1L)).thenReturn(Optional.of(booking));
+        when(bookingRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(booking));
         when(bookingRepository.save(any(Booking.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -267,7 +267,7 @@ class BookingServiceTest {
                 .durationDays(1)
                 .build();
 
-        when(bookingRepository.findById(1L)).thenReturn(Optional.of(booking));
+        when(bookingRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(booking));
 
         IllegalArgumentException ex = assertThrows(
                 IllegalArgumentException.class,
@@ -290,7 +290,7 @@ class BookingServiceTest {
                 .durationDays(1)
                 .build();
 
-        when(bookingRepository.findById(1L)).thenReturn(Optional.of(booking));
+        when(bookingRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(booking));
         when(bookingRepository.save(any(Booking.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -310,7 +310,7 @@ class BookingServiceTest {
                 .durationDays(1)
                 .build();
 
-        when(bookingRepository.findById(1L)).thenReturn(Optional.of(booking));
+        when(bookingRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(booking));
 
         IllegalArgumentException ex = assertThrows(
                 IllegalArgumentException.class,
