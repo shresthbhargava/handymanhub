@@ -54,6 +54,8 @@ test("jsBudgetLoginAndWorker", async ({ page }) => {
   await expect(page).toHaveURL("/worker/");
 
   expect(await scriptBytes(page, "/worker/")).toBeLessThanOrEqual(BUDGET);
+  // Opened at a job site, perhaps on a slow network: the QR encoder is in its own chunk.
+  expect(await scriptBytes(page, "/worker/passport/")).toBeLessThanOrEqual(BUDGET);
 });
 
 test("jsBudgetVerify", async ({ page }) => {
