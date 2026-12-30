@@ -21,6 +21,9 @@ import com.handymanhub.support.PilotFixtures.TestWorker;
 import com.handymanhub.support.PilotFixtures.TradeRef;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.web.client.TestRestTemplate;
@@ -67,6 +70,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 // The skill passport (spec 5.5, counts only): issuing, status, keys, revoking.
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 class PassportIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ISSUE = "/api/v1/me/passport";
@@ -267,6 +271,23 @@ class PassportIntegrationTest extends AbstractIntegrationTest {
                     .andExpect(content("{\"status\":\"not_current\"}"));
         }
         assertEquals(audited, jdbc.queryForObject("SELECT COUNT(*) FROM audit_events", Long.class));
+    }
+
+    // Not even the SQL log (its parameters are "?") or an error log names a pid
+    // someone asked about.
+    @Test
+    void statusIsNotLogged(CapturedOutput output) throws Exception {
+        TestWorker worker = workerWithEvidence(1);
+        String pid = issued(worker, "FULL").get("pid").asText();
+        String unknown = "ZzZzZzZzZzZzZzZzZzZzZz";
+
+        assertEquals("current", statusOf(pid));
+        assertEquals("not_current", statusOf(unknown));
+        mvc.perform(post(STATUS).contentType(MediaType.APPLICATION_JSON).content(unknown + " not json"))
+                .andExpect(status().isOk());
+
+        assertFalse(output.getAll().contains(pid));
+        assertFalse(output.getAll().contains(unknown));
     }
 
     @Test

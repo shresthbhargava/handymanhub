@@ -211,6 +211,37 @@ Do this after every backend deploy, every `./scripts/deploy.sh` run included (`-
 | `AUDIT_PSEUDONYM_KEY` | Workers get new pseudonyms in audit rows from then on; old rows keep the old ones and can no longer be linked to new ones. Rotate only if it leaked, and record the date. |
 | `PILOT_EXPORT_KEY` | **Every** pseudonym in the research export changes, so earlier exports no longer join with later ones. Set it once (`openssl rand -hex 32`) and keep it for the whole study. A short or guessable key lets anyone holding a CSV work out who is who. |
 | R2 keys | Create a new token, update the two variables, restart, check an upload, then delete the old token. URLs signed with the old token stop working; the phone requests new ones. |
+| `PASSPORT_SIGNING_KEY` / `PASSPORT_PUBLIC_KEY` | See [Passport keys](#passport-keys): retire the old public key with a `not-after`, so passports already shown keep verifying. |
+
+## Passport keys
+
+A skill passport is signed with an Ed25519 key pair; anyone checks it against the public keys at `GET /api/v1/passport/keys`. The token itself is never stored, only whether each passport is still current.
+
+**Passports are off on the pilot server.** The `pilot` profile sets `app.passport.enabled: false`, and every passport endpoint answers 404 (the startup line says `passport enabled=false`). Turn it on there only once a consent version covers sharing a passport outside the pilot. That consent must say that the passport goes to anyone the worker shows it to, and that a shared passport cannot be recalled, only marked "not current" online. Consent v1 does not cover this: its "Who sees it" names only the pilot team, mentors and assessors. Writing that text is an owner/ethics item. The keys can be set before then; they do nothing while passports are off.
+
+**Generating the pair.** On a trusted machine, not the server:
+
+```bash
+openssl genpkey -algorithm ed25519 -out passport-key.pem
+openssl pkcs8 -topk8 -nocrypt -in passport-key.pem -outform DER | base64 -w0; echo   # PASSPORT_SIGNING_KEY
+openssl pkey -in passport-key.pem -pubout -outform DER | base64 -w0; echo             # PASSPORT_PUBLIC_KEY
+shred -u passport-key.pem
+```
+
+The first value is 64 characters (base64 PKCS#8), the second 60 (base64 X.509 SPKI). Both are needed: JDK 17 cannot work out the public key from the private one. Put them in `deploy/vm/.env` and redeploy (`./scripts/deploy.sh --no-pull --no-build`). Keep the signing key in the password manager; it is never logged. The startup log names the key by its `kid` (the first 8 characters of base64url(SHA-256(raw public key))): `Passport signing key kid=…`.
+
+**What a 503 means.** At startup the backend signs and checks a fixed probe. If either variable is missing, is not a valid Ed25519 key, or the two are not one pair, the app still starts but `POST /api/v1/me/passport` answers 503 with the reason (`PASSPORT_SIGNING_KEY or PASSPORT_PUBLIC_KEY is not configured`, `... is not a valid Ed25519 key`, or `PASSPORT_SIGNING_KEY and PASSPORT_PUBLIC_KEY are not one key pair`), and the log has a `Passports cannot be issued (503)` warning. Status and keys still answer. Fix the variables and redeploy.
+
+**Rotation.** Passports last 90 days. To rotate, generate a new pair, and add the **old public key** to the retired list with a `not-after` at least 90 days after the switch, so passports it signed keep verifying until they expire. In `deploy/vm/docker-compose.yml`, under the backend's `environment`, add:
+
+```yaml
+      APP_PASSPORT_RETIREDKEYS_0_PUBLICKEY: <old PASSPORT_PUBLIC_KEY>
+      APP_PASSPORT_RETIREDKEYS_0_NOTAFTER: 2027-07-01T00:00:00Z
+```
+
+(a second retired key is `_1_`, and so on), set the new pair in `.env`, and redeploy. `GET /api/v1/passport/keys` then lists the new key and the retired one with its `notAfter`; after that instant the retired key is dropped from the list and its passports can no longer be checked (they show as "can't check", never as "not genuine"). Phones cache the key list for a day, so for a day after a rotation a new passport may show "can't check" on a phone that checked one recently. **If the signing key leaked**, do not retire the old public key: drop it at once. Every passport it signed then shows "can't check"; ask workers to issue new ones.
+
+**Status.** `POST /api/v1/passport/status` with `{"pid":"…"}` answers only `current` or `not_current`. It is public, limited to 60 requests per 15 minutes per client IP, and neither logged nor audited. A withdrawal makes every passport of the worker `not_current` and removes the link from passport to worker.
 
 ## Reset a PIN, or a lost phone
 
@@ -232,7 +263,7 @@ So for a lost phone: reset the PIN, tell the worker that anything not yet sent f
 
 1. Confirm the request with the participant. **It cannot be undone.**
 2. `POST /api/v1/admin/workers/{workerProfileId}/consent-withdrawal` (204). To find the id: `SELECT wp.id FROM worker_profiles wp JOIN users u ON u.id = wp.user_id WHERE u.phone = '<phone>';` (do this first; the phone is erased).
-3. It removes their name, phone and PIN, hides their listing, revokes refresh tokens, withdraws their evidence and deletes its photos, cancels open assignments, and blanks assessment comments, rubric scores, practical-test notes and review comments. District, decisions, ratings and test scores remain, without a name.
+3. It removes their name, phone and PIN, hides their listing, revokes refresh tokens, withdraws their evidence and deletes its photos, cancels open assignments, makes every passport of theirs answer `not_current` (and unlinks it from them), and blanks assessment comments, rubric scores, practical-test notes and review comments. District, decisions, ratings and test scores remain, without a name.
 4. A **500 or 503 is safe to retry**: repeat the same call until it answers 204. Some photos may already be gone.
 5. Their access token is refused at once.
 6. After 10 minutes, repeat the call once more: it deletes any photo uploaded through a still-live upload URL.
