@@ -49,7 +49,15 @@ function minuteInZone(): string {
  * A time after the seeded list was frozen and before now. Tests cannot be dated
  * before the minute their list was frozen, and the list is frozen as the test starts.
  */
-const afterFreeze = (ms: number) => new Date(Date.parse(pilot.list.frozenAt) + ms).toISOString();
+// The minute the list was frozen, which the minute-precise rule accepts. Tests
+// put there tie with a form test in the same minute, and ties are ordered by id
+// (recording order) on the server and newest first on the page, so the order is
+// the same whichever minute the form test lands in.
+const freezeMinute = () => {
+  const at = new Date(pilot.list.frozenAt);
+  at.setUTCSeconds(0, 0);
+  return at.toISOString();
+};
 
 async function logIn(page: Page) {
   await page.goto("/login/");
@@ -133,7 +141,7 @@ test("assessorRecordsATestAndSeesItListed", async ({ page }) => {
   await api(
     "POST",
     "/api/v1/pilot/practical-tests",
-    { workerProfileId: pilot.worker.workerProfileId, taskId: pilot.task.id, listId: pilot.list.id, score: 41, conductedAt: afterFreeze(1), notes: "पहली जाँच" },
+    { workerProfileId: pilot.worker.workerProfileId, taskId: pilot.task.id, listId: pilot.list.id, score: 41, conductedAt: freezeMinute(), notes: "पहली जाँच" },
     await pinToken(pilot.assessor),
   );
   // Another assessor's test of the same worker and task: never shown here, or it would anchor this one.
@@ -141,7 +149,7 @@ test("assessorRecordsATestAndSeesItListed", async ({ page }) => {
   await api(
     "POST",
     "/api/v1/pilot/practical-tests",
-    { workerProfileId: pilot.worker.workerProfileId, taskId: pilot.task.id, listId: pilot.list.id, score: 59, conductedAt: afterFreeze(2), notes: otherNotes },
+    { workerProfileId: pilot.worker.workerProfileId, taskId: pilot.task.id, listId: pilot.list.id, score: 59, conductedAt: freezeMinute(), notes: otherNotes },
     await pinToken(await seedAssessor()),
   );
   // Held until released, so that the form can be seen locked and tapped again.
