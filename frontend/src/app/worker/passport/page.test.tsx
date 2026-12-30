@@ -66,16 +66,40 @@ async function open() {
 beforeEach(() => {
   answers.clear();
   answers.set("POST /api/v1/passport/status", () => ({ status: "current" }));
+  vi.stubEnv("NEXT_PUBLIC_PASSPORT_ENABLED", "true");
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-15T00:00:00Z") });
 });
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllEnvs();
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.clearAllMocks();
   services.session.loadSaved.mockImplementation(async () => undefined);
   localStorage.clear();
+});
+
+// Off on the pilot server until a consent version covers sharing a passport.
+describe("My passport when passports are off in this build", () => {
+  for (const value of [undefined, "", "false", "TRUE", "1"]) {
+    it(`saysTheyAreNotAvailableAndOffersNothingWhenTheSwitchIs${String(value)}`, async () => {
+      vi.stubEnv("NEXT_PUBLIC_PASSPORT_ENABLED", value);
+      services.session.loadSaved.mockImplementation(async () => issued);
+
+      render(<MyPassportPage />, { wrapper: I18nProvider });
+
+      expect(await screen.findByText(hi.passport.error.not_available)).toBeDefined();
+      expect(screen.getByRole("heading", { level: 1, name: hi.passport.title })).toBeDefined();
+      await act(async () => {});
+      expect(screen.queryByRole("button", { name: /पासपोर्ट/ })).toBeNull();
+      expect(screen.queryByText(hi.passport.about.who)).toBeNull();
+      expect(screen.queryByText(hi.passport.about.shows)).toBeNull();
+      expect(qr()).toBeNull();
+      expect(services.session.loadSaved).not.toHaveBeenCalled();
+      expect(services.api.request).not.toHaveBeenCalled();
+    });
+  }
 });
 
 describe("My passport", () => {

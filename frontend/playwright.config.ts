@@ -25,6 +25,8 @@ export default defineConfig({
       NEXT_PUBLIC_MEDIA_ORIGIN: "http://127.0.0.1:9000",
       // Where the passport QR codes point: this same app.
       NEXT_PUBLIC_VERIFY_ORIGIN: "http://localhost:3000",
+      // The worker's passport page; off unless exactly "true".
+      NEXT_PUBLIC_PASSPORT_ENABLED: "true",
     },
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,

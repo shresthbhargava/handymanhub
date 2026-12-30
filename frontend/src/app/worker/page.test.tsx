@@ -47,6 +47,7 @@ vi.mock("next/link", () => ({
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllEnvs();
   vi.clearAllMocks();
 });
 
@@ -73,12 +74,27 @@ describe("worker home", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("linksToMyPassport", async () => {
+  it("linksToMyPassportWhenPassportsAreOn", async () => {
+    vi.stubEnv("NEXT_PUBLIC_PASSPORT_ENABLED", "true");
     services.outbox.list.mockResolvedValue([]);
 
     render(<WorkerPage />, { wrapper: I18nProvider });
 
     const link = await screen.findByRole("link", { name: hi.passport.title });
     expect(link.getAttribute("href")).toBe("/worker/passport/");
+  });
+
+  // The pilot's build: no way in until a consent version covers passports.
+  it("hasNoPassportLinkWhenPassportsAreOff", async () => {
+    for (const value of [undefined, "false"]) {
+      vi.stubEnv("NEXT_PUBLIC_PASSPORT_ENABLED", value);
+      services.outbox.list.mockResolvedValue([]);
+
+      render(<WorkerPage />, { wrapper: I18nProvider });
+
+      expect(await screen.findByText(hi.outbox.allSent)).toBeDefined();
+      expect(screen.queryByRole("link", { name: hi.passport.title })).toBeNull();
+      cleanup();
+    }
   });
 });

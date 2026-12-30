@@ -11,6 +11,7 @@ import { RequireRole } from "@/components/RequireRole";
 import { SkillCard } from "@/components/SkillCard";
 import { applyPreferredLanguage, useLocale } from "@/i18n/I18nProvider";
 import type { MyEvidenceDto, MyProfile, SkillCardDto } from "@/lib/api/types";
+import { passportsEnabled } from "@/lib/passport/enabled";
 import { useServices, useStoredSession } from "@/lib/services";
 import type { Session } from "@/lib/session/session";
 import { loadTaskCatalogue, type CatalogueTask } from "@/lib/tasks";
@@ -82,9 +83,11 @@ function Home({ session: { userId, name } }: { session: Session }) {
       <Link href="/worker/capture/" className="button primary">
         <span aria-hidden="true">📷</span> {tCapture("title")}
       </Link>
-      <Link href="/worker/passport/" className="button">
-        <span aria-hidden="true">🪪</span> {tPassport("title")}
-      </Link>
+      {passportsEnabled() && (
+        <Link href="/worker/passport/" className="button">
+          <span aria-hidden="true">🪪</span> {tPassport("title")}
+        </Link>
+      )}
       {items && <OutboxStatus items={items} activeId={activeId} taskName={taskName} />}
       {!items && unreadable && (
         <p role="alert">

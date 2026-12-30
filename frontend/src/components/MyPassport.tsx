@@ -68,6 +68,20 @@ function QrCode({ text, label }: { text: string; label: string }) {
   );
 }
 
+/** This build offers no passports: nothing to issue, and nothing said about sharing one. */
+export function PassportsOff() {
+  const t = useTranslations("passport");
+  return (
+    <main className="passport-page">
+      <Link href="/worker/" className="button">
+        <span aria-hidden="true">🏠</span> {t("back")}
+      </Link>
+      <h1>{t("title")}</h1>
+      <p>{t("error.not_available")}</p>
+    </main>
+  );
+}
+
 /**
  * The worker's skill passport: issue one, show it as a QR code, share its
  * link, or make every passport not current. The last one issued is kept on
