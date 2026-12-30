@@ -22,6 +22,12 @@ public interface PracticalTestRepository extends JpaRepository<PracticalTest, Lo
 
     long countByCreatedAtGreaterThanEqualAndCreatedAtLessThan(Instant from, Instant to);
 
+    long countByListId(Long listId);
+
+    /** [list id, number of tests recorded under it], for the lists that have any. */
+    @Query("SELECT t.listId, COUNT(t) FROM PracticalTest t WHERE t.listId IN :listIds GROUP BY t.listId")
+    List<Object[]> countByListIds(@Param("listIds") Collection<Long> listIds);
+
     // A bulk update: the entity itself is never changed after it is written.
     @Modifying(flushAutomatically = true)
     @Query("UPDATE PracticalTest t SET t.notes = NULL WHERE t.workerProfileId = :workerProfileId")

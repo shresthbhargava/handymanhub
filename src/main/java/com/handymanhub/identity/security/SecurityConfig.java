@@ -171,6 +171,11 @@ public class SecurityConfig {
                         // worker, mentor or customer reads them, by any method.
                         .requestMatchers(HttpMethod.POST, "/api/v1/pilot/practical-tests").hasRole("ASSESSOR")
                         .requestMatchers("/api/v1/pilot/practical-tests").hasAnyRole("ADMIN", "ASSESSOR")
+                        // The tasks assessors test on: meant to be independent of evidence, so
+                        // no worker or mentor sees them. Every method. Made and frozen under
+                        // /api/v1/admin/practical-test-lists, by the admin rule above.
+                        .requestMatchers("/api/v1/pilot/practical-test-lists", "/api/v1/pilot/practical-test-lists/**")
+                                .hasAnyRole("ADMIN", "ASSESSOR")
 
                         // The research export names no one, but covers everyone.
                         .requestMatchers("/api/v1/pilot/export/**").hasRole("ADMIN")

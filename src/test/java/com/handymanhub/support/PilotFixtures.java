@@ -19,11 +19,15 @@ import com.handymanhub.identity.service.AuthService;
 import com.handymanhub.identity.service.OnboardingService;
 import com.handymanhub.identity.service.PinLoginService;
 import com.handymanhub.marketplace.service.WorkerService;
+import com.handymanhub.pilot.dto.PracticalTestListRequestDto;
+import com.handymanhub.pilot.service.PracticalTestListService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -55,6 +59,11 @@ public class PilotFixtures {
     @Autowired TaskRepository tasks;
     @Autowired UserRepository users;
     @Autowired PasswordEncoder passwordEncoder;
+    @Autowired PracticalTestListService practicalTestLists;
+    @Autowired MutableClock clock;
+
+    /** When fixtures freeze lists: before any test a test records. */
+    public static final Instant LIST_FROZEN_AT = Instant.parse("2000-01-01T00:00:00Z");
 
     public TradeRef trade() {
         Trade trade = new Trade();
@@ -75,6 +84,23 @@ public class PilotFixtures {
         task.setSafetyCritical(safetyCritical);
         task = tasks.save(task);
         return new TaskRef(task.getId(), task.getCode());
+    }
+
+    /**
+     * A new list of the trade, frozen at LIST_FROZEN_AT, so that it is the trade's
+     * current list and no test is dated before it. The clock is put back after.
+     */
+    public Long frozenList(Long tradeId, Long... taskIds) {
+        User admin = adminUser();
+        Instant now = clock.instant();
+        clock.set(LIST_FROZEN_AT);
+        try {
+            Long id = practicalTestLists.create(admin, new PracticalTestListRequestDto(tradeId, List.of(taskIds))).id();
+            practicalTestLists.freeze(admin, id, null);
+            return id;
+        } finally {
+            clock.set(now);
+        }
     }
 
     public TestStaff mentor(Long tradeId) {
