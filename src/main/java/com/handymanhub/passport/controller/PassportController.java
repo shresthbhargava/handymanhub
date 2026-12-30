@@ -20,6 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -27,8 +28,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Duration;
 
-// Roles by SecurityConfig: /me/passport/** is WORKER only; status and keys are
-// public. With app.passport.enabled=false (the pilot server) every one is a 404.
+// Roles by SecurityConfig: /me/passport/** is WORKER only, /admin/** ADMIN
+// only; status and keys are public. With app.passport.enabled=false (the pilot server) every one is a 404.
 @Tag(name = "Passport", description = "Signed skill passports: counts of assessed work, verifiable by anyone")
 @RestController
 @RequestMapping("/api/v1")
@@ -60,6 +61,15 @@ public class PassportController {
     public ResponseEntity<Void> revoke(@AuthenticationPrincipal User actor) {
         requireEnabled();
         passports.revokeOwn(actor);
+        return ResponseEntity.noContent().build();
+    }
+
+    // ADMIN only, by SecurityConfig's /api/v1/admin/** rule.
+    @Operation(summary = "A worker's passports stop being current (a lost phone)")
+    @PostMapping("/admin/workers/{workerProfileId}/passports/revoke")
+    public ResponseEntity<Void> revokeFor(@PathVariable Long workerProfileId, @AuthenticationPrincipal User actor) {
+        requireEnabled();
+        passports.revokeFor(actor, workerProfileId);
         return ResponseEntity.noContent().build();
     }
 

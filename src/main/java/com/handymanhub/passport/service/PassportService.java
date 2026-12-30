@@ -18,6 +18,7 @@ import com.handymanhub.passport.token.PassportSigner;
 import com.handymanhub.passport.token.PassportTrade;
 import com.handymanhub.scoring.Competency;
 import com.handymanhub.shared.ConflictException;
+import com.handymanhub.shared.ResourceNotFoundException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -120,6 +121,24 @@ public class PassportService {
             // As PASSPORT_ISSUED: by the system, a count only.
             audit.record(AuditActor.system(), "PASSPORT_REVOKED", AUDIT_ENTITY, AUDIT_ENTITY_ID,
                     Map.of("revoked", revoked));
+        }
+    }
+
+    /**
+     * For a lost phone: every current passport of the worker stops being
+     * current, as if they had revoked them. Recorded by the admin, who did
+     * it, with a count only: never the worker, their pseudonym or a pid.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void revokeFor(User admin, Long workerProfileId) {
+        WorkerRef worker = profiles.workerByProfileId(workerProfileId)
+                .orElseThrow(() -> new ResourceNotFoundException("Worker profile", workerProfileId));
+        consents.lockWorker(worker.userId());
+        int revoked = passports.endOpen(worker.workerProfileId(),
+                clock.instant().truncatedTo(ChronoUnit.MICROS), EndReason.REVOKED);
+        if (revoked > 0) {
+            audit.record(new AuditActor(admin.getId(), admin.getRole().name()), "PASSPORT_REVOKED",
+                    AUDIT_ENTITY, AUDIT_ENTITY_ID, Map.of("revoked", revoked));
         }
     }
 

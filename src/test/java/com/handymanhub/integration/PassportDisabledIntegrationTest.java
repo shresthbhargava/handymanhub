@@ -38,5 +38,8 @@ class PassportDisabledIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isNotFound());
         mvc.perform(get("/api/v1/passport/keys")).andExpect(status().isNotFound());
         mvc.perform(head("/api/v1/passport/keys")).andExpect(status().isNotFound());
+        mvc.perform(post("/api/v1/admin/workers/" + worker.workerProfileId() + "/passports/revoke")
+                        .header("Authorization", "Bearer " + fixtures.admin().token()))
+                .andExpect(status().isNotFound());
     }
 }

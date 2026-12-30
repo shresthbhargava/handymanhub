@@ -423,6 +423,65 @@ class PassportIntegrationTest extends AbstractIntegrationTest {
     // The rows are deleted, not ended: an ended row's issued_at (the token's
     // iat) and ended_at (next to CONSENT_WITHDRAWN's time) would link a pid
     // someone was shown to the worker. An unknown pid is not current anyway.
+    // A lost phone: an admin makes the worker's passports not current.
+    @Test
+    void anAdminCanRevokeAWorkersPassports() throws Exception {
+        TestWorker worker = workerWithEvidence(1);
+        String superseded = issued(worker, "FULL").get("pid").asText();
+        String current = issued(worker, "FULL").get("pid").asText();
+        TestWorker other = workerWithEvidence(1);
+        String others = issued(other, "FULL").get("pid").asText();
+        TestStaff admin = fixtures.admin();
+        long revokes = audits("PASSPORT_REVOKED");
+
+        mvc.perform(post(adminRevoke(worker)).header("Authorization", "Bearer " + admin.token()))
+                .andExpect(status().isNoContent());
+
+        assertEquals("not_current", statusOf(current));
+        assertEquals("not_current", statusOf(superseded));
+        assertEquals("current", statusOf(others));
+        assertEquals("REVOKED", jdbc.queryForObject("SELECT end_reason FROM passports WHERE pid = ?",
+                String.class, current));
+        assertEquals("SUPERSEDED", jdbc.queryForObject("SELECT end_reason FROM passports WHERE pid = ?",
+                String.class, superseded));
+        assertEquals(revokes + 1, audits("PASSPORT_REVOKED"));
+        // By the admin, who did it; never the worker, their pseudonym or a pid.
+        Map<String, Object> audit = latestAudit("PASSPORT_REVOKED");
+        assertEquals("ADMIN", audit.get("actor_role"));
+        assertEquals(admin.userId(), ((Number) audit.get("actor_user_id")).longValue());
+        assertEquals("passport", audit.get("entity_type"));
+        for (Object value : audit.values()) {
+            assertFalse(String.valueOf(value).contains(auditService.workerPseudonym(worker.userId())));
+            assertFalse(String.valueOf(value).contains(current));
+        }
+        assertNotEquals(String.valueOf(worker.workerProfileId()), audit.get("entity_id"));
+        assertEquals("{\"revoked\":1}", audit.get("details_json"));
+
+        // Nothing left to revoke: still a 204, and no audit row.
+        mvc.perform(post(adminRevoke(worker)).header("Authorization", "Bearer " + admin.token()))
+                .andExpect(status().isNoContent());
+        assertEquals(revokes + 1, audits("PASSPORT_REVOKED"));
+        // The worker can issue a new one, which is current.
+        assertEquals("current", statusOf(issued(worker, "FULL").get("pid").asText()));
+    }
+
+    @Test
+    void onlyAnAdminRevokesAWorkersPassports() throws Exception {
+        TestWorker worker = workerWithEvidence(1);
+        String pid = issued(worker, "FULL").get("pid").asText();
+
+        mvc.perform(post(adminRevoke(worker))).andExpect(status().isUnauthorized());
+        for (String token : List.of(worker.token(), mentor.token(), fixtures.customer().token(),
+                fixtures.assessor().token())) {
+            mvc.perform(post(adminRevoke(worker)).header("Authorization", "Bearer " + token))
+                    .andExpect(status().isForbidden());
+        }
+        assertEquals("current", statusOf(pid));
+        mvc.perform(post("/api/v1/admin/workers/999999999/passports/revoke")
+                        .header("Authorization", "Bearer " + fixtures.admin().token()))
+                .andExpect(status().isNotFound());
+    }
+
     @Test
     void withdrawalDeletesEveryPassportOfTheWorker() throws Exception {
         TestWorker worker = workerWithEvidence(1);
@@ -583,6 +642,10 @@ class PassportIntegrationTest extends AbstractIntegrationTest {
     private int passportRows(TestWorker worker) {
         return jdbc.queryForObject("SELECT COUNT(*) FROM passports WHERE worker_profile_id = ?", Integer.class,
                 worker.workerProfileId());
+    }
+
+    private static String adminRevoke(TestWorker worker) {
+        return "/api/v1/admin/workers/" + worker.workerProfileId() + "/passports/revoke";
     }
 
     private Map<String, Object> latestAudit(String action) {
