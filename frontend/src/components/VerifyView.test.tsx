@@ -25,7 +25,7 @@ const LANGUAGES = { hi, en } as const;
 type Messages = typeof hi;
 type State = CheckOutcome["state"];
 const GENUINE: State[] = ["current", "not_current", "expired", "status_unknown"];
-const OTHER: State[] = ["key_unknown", "browser", "not_genuine"];
+const OTHER: State[] = ["key_unknown", "not_issued_here", "browser", "not_genuine"];
 
 const outcome = (state: State): CheckOutcome =>
   GENUINE.includes(state)

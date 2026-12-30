@@ -114,6 +114,37 @@ describe("checkPassport", () => {
     expect(parseKeys(JSON.parse(store.get(KEYS_STORAGE_KEY)!))).toEqual([goldenKey]);
   });
 
+  it("keysThatAre404TwiceWithNoKeptKeyAreNotIssuedHereNeverNotGenuine", async () => {
+    const missing = () => new Response("", { status: 404 });
+    const { deps, calls } = setup({ keys: missing });
+
+    expect(await checkPassport(golden.token, deps)).toEqual({ state: "not_issued_here" });
+    expect(calls.filter((c) => c.url.endsWith("/keys")).map((c) => c.init?.cache)).toEqual(["default", "reload"]);
+
+    // A kept key of another kid doesn't help either.
+    const other = JSON.stringify({ keys: [{ ...KEYS.keys[0], kid: "other" }] });
+    expect(await checkPassport(golden.token, setup({ keys: missing, stored: other }).deps)).toEqual({
+      state: "not_issued_here",
+    });
+  });
+
+  it("a404AndThenNoAnswerIsOnlyKeyUnknown", async () => {
+    let answered = 0;
+    const keys: Answer = (call) => (answered++ === 0 ? new Response("", { status: 404 }) : offline(call));
+    expect(await checkPassport(golden.token, setup({ keys }).deps)).toEqual({ state: "key_unknown" });
+
+    answered = 0;
+    const flipped: Answer = (call) => (answered++ === 0 ? offline(call) : new Response("", { status: 404 }));
+    expect(await checkPassport(golden.token, setup({ keys: flipped }).deps)).toEqual({ state: "key_unknown" });
+  });
+
+  it("anUnknownVersionStaysKeyUnknownEvenWhereKeysAre404", async () => {
+    const stored = JSON.stringify(KEYS);
+    const { deps } = setup({ keys: () => new Response("", { status: 404 }), stored });
+
+    expect(await checkPassport(await withPayload({ v: 2 }), deps)).toEqual({ state: "key_unknown" });
+  });
+
   it("anUnknownPayloadVersionIsKeyUnknownNotNotGenuine", async () => {
     const { deps } = setup();
 

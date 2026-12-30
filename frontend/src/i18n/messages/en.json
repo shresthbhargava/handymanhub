@@ -435,6 +435,10 @@
         "title": "This phone cannot check this passport yet",
         "body": "This phone cannot check this passport yet. Connect to the internet and open it again; if that does not help, this page may need updating. This does not mean the passport is fake."
       },
+      "not_issued_here": {
+        "title": "Passports are not issued here",
+        "body": "Passports are not issued on this server. This does not mean the passport is fake."
+      },
       "browser": {
         "title": "This browser cannot check passports",
         "body": "This browser cannot check the signature: it needs a secure (https) page and an up-to-date browser. Open the link in Chrome or another current browser. This does not mean the passport is fake."

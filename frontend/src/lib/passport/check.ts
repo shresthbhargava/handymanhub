@@ -6,11 +6,13 @@ export const KEYS_STORAGE_KEY = "hunarsetu.passportKeys";
 /**
  * What /verify/ says. The first four are genuine passports. key_unknown: this
  * device can't check it yet (a key or format it doesn't know); never "not
- * genuine". browser: this browser has no secure context or crypto to check with.
+ * genuine". not_issued_here: the server answers 404 for keys (passports are
+ * off there) and no key kept here matched. browser: this browser has no
+ * secure context or crypto to check with.
  */
 export type CheckOutcome =
   | { state: "current" | "not_current" | "expired" | "status_unknown"; payload: PassportPayload }
-  | { state: "key_unknown" | "browser" | "not_genuine" };
+  | { state: "key_unknown" | "not_issued_here" | "browser" | "not_genuine" };
 
 export type CheckDeps = {
   apiBase: string;
@@ -49,10 +51,11 @@ function storedKeys(deps: CheckDeps): PassportKey[] | null {
 const request = (deps: CheckDeps, path: string, init: RequestInit) =>
   deps.fetch(`${deps.apiBase}${path}`, { ...init, credentials: "omit", signal: AbortSignal.timeout(TIMEOUT_MS) });
 
-/** The server's keys, kept on this device; null without a usable answer. */
-async function fetchKeys(deps: CheckDeps, cache: RequestCache): Promise<PassportKey[] | null> {
+/** The server's keys, kept on this device; "missing" for a 404; null without a usable answer. */
+async function fetchKeys(deps: CheckDeps, cache: RequestCache): Promise<PassportKey[] | "missing" | null> {
   try {
     const response = await request(deps, "/api/v1/passport/keys", { cache });
+    if (response.status === 404) return "missing";
     if (!response.ok) return null;
     const keys = parseKeys(await response.json());
     if (keys) {
@@ -91,18 +94,22 @@ export async function checkPassport(token: string, deps: CheckDeps): Promise<Che
   if (!deps.canVerify()) return { state: "browser" };
   try {
     // Fresh keys when online (the HTTP cache may answer); else those kept here.
-    const keys = (await fetchKeys(deps, "default")) ?? storedKeys(deps) ?? deps.bundled ?? [];
+    const fetched = await fetchKeys(deps, "default");
+    const keys = (Array.isArray(fetched) ? fetched : null) ?? storedKeys(deps) ?? deps.bundled ?? [];
     let result: Verification = await verifyPassport(token, keys, deps.now());
+    let missing = false;
     if (result.verdict === "cannot_check" && result.reason === "key") {
       // Perhaps a key newer than the cached answer: ask the server itself, once.
       const fresh = await fetchKeys(deps, "reload");
-      if (fresh) result = await verifyPassport(token, fresh, deps.now());
+      if (Array.isArray(fresh)) result = await verifyPassport(token, fresh, deps.now());
+      // This server has no passports at all, and nothing kept here matched.
+      missing = fetched === "missing" && fresh === "missing";
     }
     switch (result.verdict) {
       case "not_genuine":
         return { state: "not_genuine" };
       case "cannot_check":
-        return { state: "key_unknown" };
+        return { state: missing && result.reason === "key" ? "not_issued_here" : "key_unknown" };
       case "expired":
         return { state: "expired", payload: result.payload };
       case "genuine":
