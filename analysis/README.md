@@ -276,8 +276,8 @@ tested on the same tasks.
   has submitted or is known to be good at.
 - **Recorded (amended 2026-12-30, #19).** The list is kept in the app, not written down by
   hand: the admin makes it and freezes it before the first test, and the app keeps the trade,
-  the task codes, when it was frozen and by whom. At the first test, one line goes in the
-  deviations log: the list id, its version and the SHA-256 of its task codes. ~~Before the
+  the task codes, when it was frozen and by whom. At the first test under each list version of
+  each trade, one line goes in the deviations log: the list id, its version and the SHA-256 of its task codes. ~~Before the
   first test, record in the deviations log: the trade, the task codes on the list, the date the
   list was fixed, and who fixed it. That is version 1 of the list.~~
 - **Between cohorts the list may change.** A later cohort can use a revised list (version 2,
@@ -340,18 +340,19 @@ pilot data existed: no practical test had been held.
       the first practical test. A frozen list never changes. The trade's current list is its
       highest frozen version.
     - **Tests only against the current list.** An assessor can record a test only against
-      the trade's current list, for a task on it, and not dated before the list was frozen.
+      the trade's current list, for a task on it, and not dated before the minute the list was frozen.
       A trade with no frozen list cannot be tested.
     - **The version is in the export.** Each test row names its list. `competency.csv` has a
       new last column, `practical_test_list_version`, taken from the tested row's own list.
     - **The analysis checks it.** It refuses a tested row whose version is blank (a test
       recorded without the in-app list) and an untested row that has one. Results are only
       pooled within one version: a trade tested under more than one is refused unless
-      `version=` chooses one (`LIST_VERSION` in the notebook). Choosing one is a deviation,
+      `version=` chooses one, chosen per trade (`version={trade_code: version}`, `LIST_VERSION`
+      in the notebook); a trade left out must have exactly one. Choosing one is a deviation,
       logged with its reason. Only that version's tests are then kept.
     - **A new version ends a cohort.** Freezing a new version while tests exist under the
       current one needs a confirmation and a reason, and is audited.
-    - **One deviations-log line at the first test:** the list id, its version and the SHA-256
+    - **One deviations-log line at the first test under each list version of each trade:** the list id, its version and the SHA-256
       of its task codes. The admin's list screen and the `PRACTICAL_TEST_LIST_FROZEN` audit row
       show it as `taskCodesSha256`: the task codes sorted, joined by `\n`, as UTF-8. The trade,
       the codes, when the list was frozen and by whom are kept by the app and the audit row.

@@ -122,6 +122,41 @@ def test_a_chosen_version_must_be_one_each_tested_trade_has():
         phase2.load_competency(io.StringIO(plumb), version=2)
 
 
+# ELEC's cohort of interest is version 2; PLUMB's, also tested twice, is version 1.
+TWO_TRADES_CSV = MIXED_CSV + (
+    "cccccccccccccccc,PLUMB,PLUMB-A,1,false,,,,,0,50,2026-12-20T10:00:00Z,1\r\n"
+    "dddddddddddddddd,PLUMB,PLUMB-B,1,false,,,,,0,55,2027-01-20T10:00:00Z,3\r\n"
+)
+
+
+def tasks_tested(df):
+    return list(df.loc[df["practical_test_score"].notna(), "task_code"])
+
+
+def test_a_version_can_be_chosen_per_trade():
+    df = phase2.load_competency(io.StringIO(TWO_TRADES_CSV), version={"ELEC": 2, "PLUMB": 1})
+    assert tasks_tested(df) == ["ELEC-C", "ELEC-D", "PLUMB-A"]
+    other = phase2.load_competency(io.StringIO(TWO_TRADES_CSV), version={"ELEC": 1, "PLUMB": 3})
+    assert tasks_tested(other) == ["ELEC-A", "ELEC-B", "PLUMB-B"]
+
+
+def test_a_trade_left_out_of_the_choice_must_have_exactly_one_version():
+    with pytest.raises(ValueError, match=r"PLUMB.*\[1, 3\].*version="):
+        phase2.load_competency(io.StringIO(TWO_TRADES_CSV), version={"ELEC": 2})
+    one_plumb = MIXED_CSV + "cccccccccccccccc,PLUMB,PLUMB-A,1,false,,,,,0,50,2026-12-20T10:00:00Z,1\r\n"
+    df = phase2.load_competency(io.StringIO(one_plumb), version={"ELEC": 2})
+    assert tasks_tested(df) == ["ELEC-C", "ELEC-D", "PLUMB-A"]
+    # An empty choice is no choice.
+    with pytest.raises(ValueError, match=r"ELEC.*\[1, 2\]"):
+        phase2.load_competency(io.StringIO(MIXED_CSV), version={})
+
+
+@pytest.mark.parametrize("choice", [{"ELEC": 3}, {"ELEC": 2, "ELCE": 1}])
+def test_a_choice_must_name_a_tested_trade_and_one_of_its_versions(choice):
+    with pytest.raises(ValueError, match="no practical test under"):
+        phase2.load_competency(io.StringIO(MIXED_CSV), version=choice)
+
+
 def test_one_version_needs_no_choice_and_may_be_named():
     assert len(phase2.load_competency(io.StringIO(COMPETENCY_CSV))) == 2
     assert len(phase2.load_competency(io.StringIO(COMPETENCY_CSV), version=1)) == 2

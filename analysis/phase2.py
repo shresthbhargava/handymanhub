@@ -94,7 +94,7 @@ def find_exports(folder) -> tuple[Path, Path, Path] | None:
     return files
 
 
-def load_exports(paths, version: int | None = None) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+def load_exports(paths, version: int | dict[str, int] | None = None) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """(competency, ratings, bias model), as find_exports gives them, once check_same_run passes.
 
     version is the practical-test list version to analyse; see load_competency.
@@ -106,7 +106,7 @@ def load_exports(paths, version: int | None = None) -> tuple[pd.DataFrame, pd.Da
     return competency, load_ratings(ratings_path), model
 
 
-def load_competency(source, version: int | None = None) -> pd.DataFrame:
+def load_competency(source, version: int | dict[str, int] | None = None) -> pd.DataFrame:
     """competency.csv: one row per worker and task with submitted evidence or a practical test.
 
     A tested task without submitted evidence has empty task_score, task_score_raw,
@@ -114,9 +114,11 @@ def load_competency(source, version: int | None = None) -> pd.DataFrame:
 
     Every tested row names the practical-test list version it was recorded under
     (README amendment 19). Results are only pooled within one version: a trade
-    tested under more than one is refused unless ``version`` chooses one. Then
-    only that version's tests are kept; a row of another version keeps its
-    evidence and loses its test, and a row that was only that test is dropped.
+    tested under more than one is refused unless ``version`` chooses one, either
+    one number for every tested trade or {trade_code: version}, where a trade
+    left out must have exactly one. Then only the chosen version's tests are
+    kept; a row of another version keeps its evidence and loses its test, and a
+    row that was only that test is dropped.
     """
     df = _read(source, COMPETENCY_COLUMNS, "competency.csv")
     _booleans(df, "safety_critical")
@@ -146,23 +148,27 @@ def _list_versions(df: pd.DataFrame) -> None:
     df[_VERSION] = pd.to_numeric(cells).astype("Int64")
 
 
-def _one_list_version(df: pd.DataFrame, version: int | None) -> pd.DataFrame:
+def _one_list_version(df: pd.DataFrame, version: int | dict[str, int] | None) -> pd.DataFrame:
     tested = df[_VERSION].notna()
     by_trade = {trade: sorted(int(v) for v in versions.unique())
                 for trade, versions in df.loc[tested, _VERSION].groupby(df.loc[tested, "trade_code"])}
     if version is None:
-        mixed = {trade: versions for trade, versions in by_trade.items() if len(versions) > 1}
-        if mixed:
-            trades = "; ".join(f"{trade} under versions {versions}" for trade, versions in sorted(mixed.items()))
-            raise ValueError(f"{_VERSION}: practical tests are only pooled within one list version, but "
-                             f"{trades}. Choose one with version=")
+        version = {}
+    chosen = version if isinstance(version, dict) else dict.fromkeys(by_trade, version)
+    mixed = {trade: versions for trade, versions in by_trade.items() if trade not in chosen and len(versions) > 1}
+    if mixed:
+        trades = "; ".join(f"{trade} under versions {versions}" for trade, versions in sorted(mixed.items()))
+        raise ValueError(f"{_VERSION}: practical tests are only pooled within one list version, but "
+                         f"{trades}. Choose one per trade with version={{trade_code: version}}")
+    lacking = sorted(f"version {v} in {trade}" for trade, v in chosen.items() if v not in by_trade.get(trade, []))
+    if lacking or (not by_trade and version != {}):
+        raise ValueError(f"{_VERSION}: no practical test under list "
+                         f"{', '.join(lacking) or f'version {version} in this file'}")
+    if not chosen:
         return df
-    lacking = sorted(trade for trade, versions in by_trade.items() if version not in versions)
-    if lacking or not by_trade:
-        raise ValueError(f"{_VERSION}: no practical test under list version {version} in "
-                         f"{', '.join(lacking) or 'this file'}")
     df = df.copy()
-    other = tested & (df[_VERSION] != version)
+    wanted = df["trade_code"].map(chosen).astype("Int64")
+    other = (tested & wanted.notna() & (df[_VERSION] != wanted)).fillna(False).astype(bool)
     df.loc[other, _TEST] = pd.NA
     # A row that was only another version's test now has neither a score nor a test.
     df = df.loc[~(other & df["task_score"].isna())]
