@@ -413,7 +413,7 @@ These need the owner, not code:
 
 - Create the Vercel project ([Frontend on Vercel](#frontend-on-vercel)) and add the R2 CORS rule ([Photo storage](#photo-storage-cloudflare-r2)).
 - The ethics committee's answer, and the final approved consent text in Hindi and English, replacing the `DRAFT` line.
-- A native speaker's check of every Hindi string in the app (`frontend/src/i18n/messages/hi.json`), in particular `verify.countsAsOf` (what a passport does not show after its issue day, rewritten 2026-12-30).
+- A native speaker's check of every Hindi string in the app (`frontend/src/i18n/messages/hi.json`), in particular `verify.countsAsOf` (what a passport does not show after its issue day, rewritten 2026-12-30) and `bookings.unreachable` and `bookings.retry` (added 2026-12-30).
 - A trial on the pilot's real phones, including capture with no signal and the camera. The automated tests run desktop Chromium emulating a Pixel 7.
 - Recruit and onboard **at least two mentors per trade**.
 - The restore drill ([Backup and restore](#backup-and-restore)).

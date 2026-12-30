@@ -575,6 +575,8 @@
     "no": "No",
     "notYet": "You can start on {date}.",
     "sending": "Saving…",
+    "unreachable": "Could not reach HunarSetu. Try again.",
+    "retry": "Try again",
     "offline": "You are offline. These are the bookings last saved on this phone. Changing one needs internet.",
     "error": {
       "changed": "This booking has changed. Check it again.",

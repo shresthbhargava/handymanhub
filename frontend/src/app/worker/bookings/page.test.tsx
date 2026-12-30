@@ -159,6 +159,8 @@ describe("My bookings", () => {
     await open();
 
     expect(screen.getByText(hi.bookings.offline)).toBeDefined();
+    expect(screen.queryByText(hi.bookings.unreachable)).toBeNull();
+    expect(screen.queryByRole("button", { name: hi.bookings.retry })).toBeNull();
     expect(button(1, hi.bookings.accept).disabled).toBe(true);
     expect(button(1, hi.bookings.decline).disabled).toBe(true);
   });
@@ -244,14 +246,55 @@ describe("My bookings", () => {
     expect(button(1, hi.bookings.start).disabled).toBe(false);
   });
 
-  // The phone has a network, but HunarSetu does not answer.
-  it("disablesEveryActionWhenTheServerCannotBeReached", async () => {
+  // The phone has a network, but HunarSetu does not answer: no "online" event will follow.
+  it("saysItCouldNotReachTheServerAndTriesAgainOnATap", async () => {
+    let saved: unknown;
+    services.session.keepSaved.mockImplementation((async (_u: number, _p: string, data: unknown) => {
+      saved = data;
+    }) as () => Promise<void>);
+    services.session.loadSaved.mockImplementation(async () => saved);
+    answers.set(LIST, () => [booking(1, "PENDING"), booking(2, "PENDING")]);
+    answers.set(move(1), () => {
+      answers.delete(LIST);
+      return booking(1, "CONFIRMED");
+    });
+    await open();
+    expect(screen.queryByRole("button", { name: hi.bookings.retry })).toBeNull();
+
+    fireEvent.click(button(1, hi.bookings.accept));
+    await act(async () => {
+      fireEvent.click(button(1, hi.bookings.yes));
+    });
+
+    expect(await screen.findByText(hi.bookings.unreachable)).toBeDefined();
+    expect(screen.queryByText(hi.bookings.offline)).toBeNull();
+    expect(button(2, hi.bookings.accept).disabled).toBe(true);
+
+    answers.set(LIST, () => [booking(1, "CONFIRMED"), booking(2, "PENDING")]);
+    const gets = () => services.api.request.mock.calls.filter(([method]) => method === "GET").length;
+    const before = gets();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: hi.bookings.retry }));
+    });
+
+    expect(gets()).toBe(before + 1);
+    expect(screen.queryByText(hi.bookings.unreachable)).toBeNull();
+    expect(button(2, hi.bookings.accept).disabled).toBe(false);
+    expect(button(1, hi.bookings.start).disabled).toBe(false);
+  });
+
+  it("disablesEveryActionUntilTheFirstAnswer", async () => {
+    let release!: (list: MyBookingDto[]) => void;
     services.session.loadSaved.mockImplementation(async () => [booking(1, "PENDING")]);
+    answers.set(LIST, () => new Promise<MyBookingDto[]>((resolve) => (release = resolve)));
     await open();
 
-    expect(await screen.findByText(hi.bookings.offline)).toBeDefined();
     expect(button(1, hi.bookings.accept).disabled).toBe(true);
     expect(button(1, hi.bookings.decline).disabled).toBe(true);
+    expect(screen.queryByText(hi.bookings.sending)).toBeNull();
+
+    await act(async () => release([booking(1, "PENDING")]));
+    expect(button(1, hi.bookings.accept).disabled).toBe(false);
   });
 
   it("keepsNoAddressOnThePhoneOnceTheJobIsOver", async () => {

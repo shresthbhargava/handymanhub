@@ -88,9 +88,10 @@ export function MyBookings({ userId }: { userId: number }) {
     }
   }
 
-    // Until the reload after a move answers, a row may still offer what was just done.
-  const busy = sending || (reload > 0 && answeredKey !== reload);
-  const disabled = !online || offline || busy;
+    // Until the first load, and the reload after a move, have answered, a row may
+  // offer what is no longer possible.
+  const waiting = sending || answeredKey !== reload;
+  const disabled = !online || offline || waiting;
 
   return (
     <main>
@@ -98,12 +99,23 @@ export function MyBookings({ userId }: { userId: number }) {
         <span aria-hidden="true">🏠</span> {t("back")}
       </Link>
       <h1>{t("title")}</h1>
-      {(!online || offline) && (
+      {!online && (
         <p role="status">
           <span aria-hidden="true">📵</span> {data ? t("offline") : t("error.network")}
         </p>
       )}
-      <div aria-live="polite">{busy && <p>{t("sending")}</p>}</div>
+      {/* The phone has a network, so no "online" event will ask again: the worker does. */}
+      {online && offline && (
+        <>
+          <p role="status">
+            <span aria-hidden="true">📵</span> {t("unreachable")}
+          </p>
+          <button type="button" className="primary" disabled={waiting} onClick={() => setReload((n) => n + 1)}>
+            <span aria-hidden="true">🔁</span> {t("retry")}
+          </button>
+        </>
+      )}
+      <div aria-live="polite">{(sending || (reload > 0 && waiting)) && <p>{t("sending")}</p>}</div>
       {failure && (
         <p role="alert">
           <span aria-hidden="true">⚠️</span> {t(`error.${failure}`)}
