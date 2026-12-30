@@ -72,6 +72,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.clearAllMocks();
 });
 
@@ -116,4 +117,33 @@ describe("assessor page and the practical-test list", () => {
     expect(await screen.findByText(t.problems.listChanged, { exact: false })).toBeTruthy();
     await waitFor(() => expect(listGets()).toHaveLength(2));
   });
+
+  it("followsTheClockAgainAfterASaveWithATimeTheAssessorSet", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2027, 0, 15, 10, 30, 20) });
+    await fillForm();
+    const when = () => screen.getByLabelText(t.conductedAt) as HTMLInputElement;
+    fireEvent.change(when(), { target: { value: "2027-01-15T09:00" } });
+    // The server takes five minutes to answer.
+    server.post.mockImplementationOnce(async () => {
+      vi.setSystemTime(new Date(2027, 0, 15, 10, 35, 20));
+      return {};
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: t.submit }));
+    await waitFor(() => expect(when().value).toBe("2027-01-15T10:35"));
+    expect(server.post).toHaveBeenLastCalledWith(
+      expect.objectContaining({ conductedAt: new Date(2027, 0, 15, 9, 0).toISOString() }),
+    );
+
+    // No longer marked as set: the next save takes the time it is sent at.
+    vi.setSystemTime(new Date(2027, 0, 15, 11, 45, 40));
+    fireEvent.change(screen.getByLabelText(t.score), { target: { value: "60" } });
+    fireEvent.click(screen.getByRole("button", { name: t.submit }));
+    await waitFor(() => expect(server.post).toHaveBeenCalledTimes(2));
+    expect(server.post).toHaveBeenLastCalledWith(
+      expect.objectContaining({ conductedAt: new Date(2027, 0, 15, 11, 45).toISOString() }),
+    );
+    await waitFor(() => expect(when().value).toBe("2027-01-15T11:45"));
+  });
 });
+

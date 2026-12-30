@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/i18n/I18nProvider";
 import hi from "@/i18n/messages/hi.json";
+import { ApiError } from "@/lib/api/errors";
 import type { PracticalTestListDto, TaskResponse, TradeResponse } from "@/lib/api/types";
 import TestListsPage from "./page";
 
@@ -43,7 +44,11 @@ const list = (overrides: Partial<PracticalTestListDto>): PracticalTestListDto =>
   ...overrides,
 });
 
-const server = vi.hoisted(() => ({ lists: [] as unknown[], posted: [] as [string, unknown][] }));
+const server = vi.hoisted(() => ({
+  lists: [] as unknown[],
+  posted: [] as [string, unknown][],
+  refuseFreeze: null as null | (() => never),
+}));
 const services = vi.hoisted(() => ({
   api: {
     request: vi.fn(async (method: string, path: string, body?: unknown): Promise<unknown> => {
@@ -52,6 +57,7 @@ const services = vi.hoisted(() => ({
       if (method === "GET" && path === "/api/v1/pilot/practical-test-lists?tradeId=7") return server.lists;
       if (method === "POST" && path.endsWith("/freeze")) {
         server.posted.push([path, body]);
+        if (server.refuseFreeze) server.refuseFreeze();
         return { ...(server.lists[0] as object), frozenAt: "2026-12-30T06:00:00Z", frozenBy: 3, current: true };
       }
       throw new TypeError("Failed to fetch");
@@ -78,6 +84,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   server.posted = [];
+  server.refuseFreeze = null;
 });
 
 const l = hi.admin.lists;
@@ -135,5 +142,26 @@ describe("practical-test lists screen", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /ELEC_12/ }));
     expect(screen.getByText(l.unsaved)).toBeTruthy();
     expect((screen.getByRole("button", { name: fill(l.freeze, { version: 1 }) }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  // A test recorded since the lists were loaded: the screen knows of none under version 1.
+  it("asksForTheBoxAndAReasonAfterTheServerSaysTheyAreNeeded", async () => {
+    const draft = list({ id: 2, version: 2, frozenAt: null, frozenBy: null, current: false });
+    server.lists = [draft, list({ id: 1, version: 1, testCount: 0 })];
+    server.refuseFreeze = () => {
+      server.lists = [draft, list({ id: 1, version: 1, testCount: 1 })];
+      throw new ApiError(409, {
+        message: "1 practical tests are recorded under version 1: freezing version 2 ends that cohort. "
+          + "Send confirm=true and a reason",
+      });
+    };
+    await openTrade();
+    expect(screen.queryByLabelText(l.confirm)).toBeNull();
+
+    fireEvent.click(await screen.findByRole("button", { name: fill(l.freeze, { version: 2 }) }));
+
+    expect(await screen.findByLabelText(l.confirm)).toBeTruthy();
+    expect(screen.getByLabelText(l.reason)).toBeTruthy();
+    expect(screen.getByText(fill(l.cohortWarning, { count: 1, version: 1 }), { exact: false })).toBeTruthy();
   });
 });

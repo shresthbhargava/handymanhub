@@ -250,7 +250,7 @@ function DraftEditor({ userId, draft, tasks, lists, onSaved, onFrozen, onStale }
 
   function failed(found: ListProblem[]) {
     setProblems(found);
-    if (found.some((problem) => ["draftExists", "frozen", "conflict", "notFound"].includes(problem))) onStale();
+    if (found.some((problem) => ["draftExists", "frozen", "needsConfirm", "conflict", "notFound"].includes(problem))) onStale();
   }
 
   async function save() {
