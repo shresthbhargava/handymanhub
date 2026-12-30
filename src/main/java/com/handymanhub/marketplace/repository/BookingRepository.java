@@ -2,28 +2,49 @@ package com.handymanhub.marketplace.repository;
 
 import com.handymanhub.marketplace.model.Booking;
 import com.handymanhub.marketplace.model.Booking.Status;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     long countByStatus(Booking.Status status);
 
+    // SELECT ... FOR UPDATE on the booking row: every status change takes it, so
+    // that two of them can't both act on the same old status.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT b FROM Booking b WHERE b.id = :id")
+    Optional<Booking> findByIdForUpdate(@Param("id") Long id);
+
+    // The worker's bookings in these statuses, locked like findByIdForUpdate.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT b FROM Booking b WHERE b.worker.id = :workerId AND b.status IN :statuses")
+    List<Booking> findOfWorkerForUpdate(@Param("workerId") Long workerId,
+                                        @Param("statuses") Collection<Status> statuses);
+
+    boolean existsByIdAndWorkerId(Long id, Long workerId);
+
+    @Query("SELECT b FROM Booking b " +
+           "JOIN FETCH b.customer " +
+           "JOIN FETCH b.worker " +
+           "JOIN FETCH b.skill " +
+           "WHERE b.worker.id = :workerId " +
+           "ORDER BY b.scheduledDate DESC, b.id DESC")
+    List<Booking> findOwnOfWorker(@Param("workerId") Long workerId);
+
     // Old List methods
     List<Booking> findByCustomerId(Long customerId);
     List<Booking> findByWorkerId(Long workerId);
-
-
-
-
-
 
 
     // Non-cancelled bookings for a worker that START inside [from, to].
@@ -37,6 +58,16 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
                                                           @Param("from") LocalDate from,
                                                           @Param("to") LocalDate to,
                                                           @Param("cancelled") Status cancelled);
+
+    // The same for a contractor's bookings.
+    @Query("SELECT b FROM Booking b " +
+            "WHERE b.contractor.id = :contractorId " +
+            "AND b.status != :cancelled " +
+            "AND b.scheduledDate BETWEEN :from AND :to")
+    List<Booking> findActiveContractorBookingsStartingBetween(@Param("contractorId") Long contractorId,
+                                                              @Param("from") LocalDate from,
+                                                              @Param("to") LocalDate to,
+                                                              @Param("cancelled") Status cancelled);
 
     @Query("SELECT COALESCE(SUM(w.dailyRate * b.durationDays), 0) " +
             "FROM Booking b JOIN b.worker w " +

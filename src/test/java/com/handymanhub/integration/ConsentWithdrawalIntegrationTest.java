@@ -1,5 +1,8 @@
 package com.handymanhub.integration;
 
+import java.util.LinkedHashMap;
+import com.handymanhub.pilot.service.ConsentWithdrawalService;
+import com.handymanhub.identity.repository.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.handymanhub.AbstractIntegrationTest;
@@ -91,6 +94,8 @@ class ConsentWithdrawalIntegrationTest extends AbstractIntegrationTest {
     @Autowired BookingRepository bookings;
     @Autowired ReviewRepository reviews;
     @Autowired WorkerSkillService workerSkills;
+    @Autowired ConsentWithdrawalService withdrawals;
+    @Autowired UserRepository users;
 
     /** A supervised worker (so two raters) in a trade of its own. */
     private record Scenario(TradeRef trade, TaskRef task, TestStaff mentor, TestStaff second,
@@ -353,6 +358,86 @@ class ConsentWithdrawalIntegrationTest extends AbstractIntegrationTest {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    @Test
+    void withdrawalCancelsTheWorkersOpenBookingsOnly() throws Exception {
+        Scenario s = scenario();
+        TestWorker other = fixtures.worker(null);
+        Map<String, Long> mine = new LinkedHashMap<>();
+        for (String status : List.of("PENDING", "CONFIRMED", "IN_PROGRESS", "COMPLETED", "CANCELLED")) {
+            mine.put(status, booking(s.worker().workerListingId(), status));
+        }
+        long theirs = booking(other.workerListingId(), "CONFIRMED");
+
+        withdraw(s).andExpect(status().isNoContent());
+
+        for (String open : List.of("PENDING", "CONFIRMED", "IN_PROGRESS")) {
+            assertEquals("CANCELLED", bookingStatus(mine.get(open)), open);
+            assertEquals(clock.instant(), cancelledAt(mine.get(open)), open);
+        }
+        assertEquals("COMPLETED", bookingStatus(mine.get("COMPLETED")));
+        assertNull(cancelledAt(mine.get("COMPLETED")));
+        // Already cancelled: its own end time is left as it was.
+        assertNull(cancelledAt(mine.get("CANCELLED")));
+        assertEquals("CONFIRMED", bookingStatus(theirs));
+    }
+
+    // A booking made while the withdrawal is under way waits for it, then finds
+    // the listing unavailable: none is left open behind it.
+    @Test
+    void aBookingMadeDuringAWithdrawalWaitsAndIsRefused() throws Exception {
+        Scenario s = scenario();
+        Long listing = s.worker().workerListingId();
+        Long customerId = fixtures.customer().customerId();
+        Long skillId = skill();
+        var admin = users.findById(s.admin().userId()).orElseThrow();
+        TransactionTemplate held = new TransactionTemplate(transactionManager);
+        held.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(s.admin().token());
+        Map<String, Object> body = Map.of("customerId", customerId, "workerId", listing, "skillId", skillId,
+                "scheduledDate", LocalDate.now().plusDays(3).toString());
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            CompletableFuture<Integer> create = held.execute(tx -> {
+                withdrawals.withdraw(admin, s.worker().workerProfileId());
+                CompletableFuture<Integer> started = CompletableFuture.supplyAsync(
+                        () -> http.postForEntity("/api/v1/bookings", new HttpEntity<>(body, headers), String.class)
+                                .getStatusCode().value(), pool);
+                assertThrows(TimeoutException.class, () -> started.get(500, TimeUnit.MILLISECONDS),
+                        "the booking did not wait for the listing's row");
+                return started;
+            });
+            assertEquals(400, create.get(20, TimeUnit.SECONDS));
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM bookings WHERE worker_id = ?",
+                Integer.class, listing));
+    }
+
+    private Long skill() {
+        Skill skill = new Skill();
+        skill.setName("Withdrawal skill " + UUID.randomUUID());
+        skill.setCategory("Test");
+        return skills.save(skill).getId();
+    }
+
+    private long booking(Long listingId, String status) {
+        jdbc.update("INSERT INTO bookings (customer_id, worker_id, skill_id, scheduled_date, duration_days, status) "
+                        + "VALUES (?, ?, ?, ?, 1, ?)",
+                fixtures.customer().customerId(), listingId, skill(), LocalDate.now().plusDays(3), status);
+        return jdbc.queryForObject("SELECT MAX(id) FROM bookings WHERE worker_id = ?", Long.class, listingId);
+    }
+
+    private String bookingStatus(long id) {
+        return jdbc.queryForObject("SELECT status FROM bookings WHERE id = ?", String.class, id);
+    }
+
+    private Instant cancelledAt(long id) {
+        return jdbc.queryForObject("SELECT cancelled_at FROM bookings WHERE id = ?",
+                (row, n) -> row.getTimestamp(1) == null ? null : row.getTimestamp(1).toInstant(), id);
     }
 
     @Test
@@ -645,7 +730,7 @@ class ConsentWithdrawalIntegrationTest extends AbstractIntegrationTest {
 
     private Map<String, Object> practicalTestBody(Scenario s) {
         return Map.of("workerProfileId", s.worker().workerProfileId(), "taskId", s.task().taskId(),
-                "score", 72, "conductedAt", clock.instant().toString(), "notes", "lives next to the temple");
+                "listId", fixtures.listFor(s.task().taskId()), "score", 72, "conductedAt", clock.instant().toString(), "notes", "lives next to the temple");
     }
 
     private ResultActions practicalTest(TestStaff assessor, Scenario s) throws Exception {

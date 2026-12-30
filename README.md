@@ -28,7 +28,7 @@ It also holds the backend of the **HunarSetu pilot** (Phase 1A): workers photogr
 | Language | Java 17 |
 | Framework | Spring Boot 3.3.6 |
 | Security | Spring Security, JWT (JJWT 0.12.7), BCrypt |
-| Database | MySQL 8 (Flyway migrations, 24 so far) |
+| Database | MySQL 8 (Flyway migrations, 30 so far) |
 | ORM | Spring Data JPA / Hibernate |
 | Testing | JUnit 5, Mockito, MockMvc, H2 + real MySQL in CI |
 | Frontend | Next.js 16 static export, React 19, TypeScript, next-intl, IndexedDB (`idb`) |
@@ -88,7 +88,7 @@ Controller → Service → Repository → MySQL
 | `/customers/**` | `ADMIN` (contains other people's contact details) |
 | Create booking | Only for your own customer profile |
 | Read / list bookings | Customers see only their own; admins see all |
-| Booking status | Admin moves the lifecycle; a customer may only cancel their own |
+| Booking status | Admin moves the lifecycle; a customer may only cancel their own; a worker accepts, declines, starts and completes their own under `/me/bookings` |
 | Worker booking history | `ADMIN` (contains customer addresses) |
 | Review | Only the customer who made the (completed) booking |
 
@@ -103,11 +103,13 @@ A customer login is linked to its customer profile by email. That rule is in one
 
 ## Preventing double bookings
 
-A worker can never hold two overlapping bookings, even when requests arrive at the same moment.
+A worker or a contractor (one crew) can never be given two overlapping bookings, even when requests arrive at the same moment.
 
-1. `create()` locks the worker row (`SELECT … FOR UPDATE`). Requests for the same worker queue up; requests for different workers don't block each other.
+1. `create()` locks the worker's or the contractor's row (`SELECT … FOR UPDATE`). Requests for the same one queue up; requests for different ones don't block each other. Every status change locks the booking's row in the same way, so a customer's cancel and a worker's start can't both win.
 2. The method runs at `READ COMMITTED`, so after waiting on the lock the overlap check sees the booking the previous request just committed. With the lock alone, MySQL's default `REPEATABLE READ` reads an older snapshot: in testing, 8 concurrent requests still produced 8 bookings.
 3. It compares date ranges, not just start dates. Bookings overlap when `start1 ≤ end2` and `end1 ≥ start2`, so a 3-day job on the 10th blocks the 11th.
+
+An overlapping booking is answered 409, for a worker and a contractor alike, as is cancelling a booking that can no longer be cancelled.
 
 `BookingConcurrencyIntegrationTest` fires 8 parallel requests for the same slot and asserts exactly one succeeds. The race only reproduces on MySQL, which is why CI runs a MySQL job.
 
@@ -132,9 +134,11 @@ A worker can never hold two overlapping bookings, even when requests arrive at t
 | POST | `/api/v1/bookings` | Customer (own profile) |
 | PATCH | `/api/v1/bookings/{id}/status` · `/bookings/{id}/cancel` | See rules above |
 | GET | `/api/v1/bookings/worker/{workerId}` | Admin |
+| GET | `/api/v1/me/bookings` | Worker (their own) |
+| POST | `/api/v1/me/bookings/{id}/status` | Worker (their own): PENDING → CONFIRMED or CANCELLED, CONFIRMED → IN_PROGRESS (from the scheduled date), IN_PROGRESS → COMPLETED |
 | POST | `/api/v1/reviews` | Booking's customer |
 
-**On the pilot server (the `pilot` profile, e.g. `SPRING_PROFILES_ACTIVE=vm,pilot`) the marketplace is closed:** every "Public" `GET`/`HEAD` of `/skills/**`, `/workers/**`, `/contractors/verified` and `/reviews/**` above is admin-only, every method of `/bookings/**` and `/reviews/**` is admin-only, and `POST /api/v1/auth/register` answers 403 "Registration is closed" (accounts are made by an admin). `/trades/**` and `/consent/current` stay public. See [docs/runbook.md](docs/runbook.md#real-participants-only-on-a-pilot-deployment).
+**On the pilot server (the `pilot` profile, e.g. `SPRING_PROFILES_ACTIVE=vm,pilot`) the marketplace is closed:** every "Public" `GET`/`HEAD` of `/skills/**`, `/workers/**`, `/contractors/verified` and `/reviews/**` above is admin-only, every method of `/bookings/**` and `/reviews/**` is admin-only (`/me/bookings` stays open to a worker, for their own bookings only), and `POST /api/v1/auth/register` answers 403 "Registration is closed" (accounts are made by an admin). `/trades/**` and `/consent/current` stay public. See [docs/runbook.md](docs/runbook.md#real-participants-only-on-a-pilot-deployment).
 
 ### HunarSetu pilot endpoints
 
@@ -157,8 +161,11 @@ A worker can never hold two overlapping bookings, even when requests arrive at t
 | GET | `/api/v1/me/evidence` · `/me/skill-card` | Worker |
 | GET | `/api/v1/workers/{workerId}/competency` | That worker or an admin; not mentors, who must not see other raters' ratings |
 | GET | `/api/v1/admin/assessment-backlog` | Admin |
-| POST | `/api/v1/pilot/practical-tests` | Assessor |
+| POST | `/api/v1/pilot/practical-tests` | Assessor; needs `listId`, the trade's current practical-test list, with the task on it |
 | GET | `/api/v1/pilot/practical-tests?workerProfileId=` | Admin or assessor |
+| GET | `/api/v1/pilot/practical-test-lists?tradeId=` · `/pilot/practical-test-lists/current` | Admin or assessor; not workers or mentors |
+| POST | `/api/v1/admin/practical-test-lists` · `/admin/practical-test-lists/{id}/freeze` | Admin; one draft per trade; freezing over tests under the current list needs `confirm` and a `reason` |
+| PUT | `/api/v1/admin/practical-test-lists/{id}/tasks` | Admin; a draft only |
 | GET | `/api/v1/pilot/export/competency.csv` · `/pilot/export/ratings.csv` · `/pilot/export/bias_model.csv` | Admin; pseudonymised |
 | POST | `/api/v1/admin/workers/{workerProfileId}/consent-withdrawal` | Admin; irreversible |
 | POST | `/api/v1/me/passport` | Worker; issues a signed skill passport (`{"name":"FULL"}` or `"FIRST"`), earlier ones stop being current |
@@ -260,8 +267,8 @@ What's covered:
 
 - **Workers**: log in with phone and PIN, capture a task with photos, see results and the skill card.
 - **Mentors**: the review queue, and assisted capture for a worker.
-- **Assessors**: blinded practical tests.
-- **The coordinator** (admin, email login): onboarding, workers (PIN reset, supervisor, withdrawal, competency), the task catalogue, the assessment backlog and the research export.
+- **Assessors**: blinded practical tests, on the tasks of each trade's current practical-test list.
+- **The coordinator** (admin, email login): onboarding, workers (PIN reset, supervisor, withdrawal, competency), the task catalogue, the practical-test lists, the assessment backlog and the research export.
 
 Customer screens are not part of it; customers who log in see a notice. Every score or level it shows carries the label "Experimental — not a certification".
 
@@ -307,6 +314,7 @@ All of these are read at build time; see [`frontend/.env.example`](frontend/.env
 | `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:8081` | The backend, no trailing slash. |
 | `NEXT_PUBLIC_MEDIA_ORIGIN` | none | The origin of the backend's presigned photo URLs (for R2, `https://<account-id>.r2.cloudflarestorage.com`). It goes into the Content-Security-Policy; the build refuses to run without it for production or a non-local API. |
 | `NEXT_PUBLIC_PASSPORT_ENABLED` | off | `true` shows workers "My passport"; anything else is off. Keep it off until a consent version covers passports. |
+| `NEXT_PUBLIC_BOOKINGS_ENABLED` | off | `true` shows workers the "My bookings" link; anything else is off. Leave it off for the pilot. |
 | `NEXT_PUBLIC_VERIFY_ORIGIN` | this page's origin (local builds only) | The production app's origin, where passport QR codes point (`<origin>/verify/#<passport>`). The build refuses to run without it for production or a non-local API. |
 | `NEXT_PUBLIC_PASSPORT_KEYS` | none | Optional: the `/api/v1/passport/keys` JSON, built into `/verify/` for a phone that has never fetched the keys. |
 | `NEXT_PUBLIC_PASSPORT_ALLOW_TEST_KEY` | off | Only the e2e build sets `true`: a production build otherwise ignores the public RFC 8032 test key. Never set it on Vercel. |
@@ -362,7 +370,7 @@ src/main/java/com/handymanhub/
 ├── assessment/     Mentor assignments and assessments
 ├── scoring/        VCI competency scores, levels and their explanation
 └── pilot/          Blinded practical tests and the pseudonymised research export
-src/main/resources/db/migration/   Flyway V1–V24
+src/main/resources/db/migration/   Flyway V1–V30
 .github/workflows/ci.yml           H2 + MySQL test jobs
 docs/runbook.md                    Operating the pilot
 docs/deploy-oracle.md              Deploying the backend on a cloud VM (Oracle Always Free or a VPS)
@@ -400,8 +408,9 @@ Older Railway deployments had their schema created by Hibernate (`ddl-auto: upda
 
 These are known and deliberate gaps, not hidden ones:
 
+- **A contractor's crew and its members are checked separately.** A contractor's own member workers can still be booked individually on a day their crew is booked.
+- **A booking keeps a withdrawn worker linked to their kept records.** The customer knows who they hired; the booking row links that person, through the listing and profile, to the scores and ratings kept after withdrawal, for anyone with database access. A consent version that covers the marketplace must address it.
 - **Login ↔ customer link is by email**, not a foreign key. Worker logins are linked by foreign key.
-- **Contractor bookings are not checked for overlaps**; only individual workers are.
 - **The rate limiter is in-memory**, so it is per instance. Running several instances needs a shared store (e.g. Redis + Bucket4j).
 - **Access tokens last 15 minutes.** Consent withdrawal is effective immediately. A PIN reset revokes refresh tokens, but an access token already issued works until it expires.
 - **The real R2 adapter is tested only when `MEDIA_S3_*` secrets are configured.** Without them CI checks its offline presigning, not real storage calls.
@@ -409,7 +418,6 @@ These are known and deliberate gaps, not hidden ones:
 - **Worker listings are public**, including pilot workers' names, until they withdraw. Phone numbers are returned only to an admin (a listing's phone is that worker's login id). A pincode is public if the listing has one.
 - **Mentors cannot read a worker's competency** in Phase 1A: it would show them other raters' ratings.
 - **Unassigned evidence is not reassigned.** It happens when a trade has no eligible mentor; see the runbook.
-- **Workers can't act on bookings** through the API; an admin moves them through the lifecycle.
 - **Reviews are customer ratings**, separate from the mentor assessments behind the skill card.
 
 **The pilot app (frontend):**

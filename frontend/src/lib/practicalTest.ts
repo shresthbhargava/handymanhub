@@ -52,6 +52,8 @@ export function localMinute(date: Date): string {
 export type PracticalFields = {
   workerProfileId: string;
   taskId: string;
+  /** The current list the chosen task is on; "" when it is on none. */
+  listId: string;
   score: string;
   conductedAt: string;
   notes: string;
@@ -64,7 +66,7 @@ export function checkPracticalTest(
 ): { request: PracticalTestRequest } | { problems: AssessorProblem[] } {
   const problems: AssessorProblem[] = [];
   if (!/^\d+$/.test(fields.workerProfileId)) problems.push("worker");
-  if (!/^\d+$/.test(fields.taskId)) problems.push("task");
+  if (!/^\d+$/.test(fields.taskId) || !/^\d+$/.test(fields.listId)) problems.push("task");
   const score = parseScore(fields.score);
   if ("problem" in score) problems.push(score.problem);
   const conductedAt = toInstant(fields.conductedAt);
@@ -79,6 +81,7 @@ export function checkPracticalTest(
     request: {
       workerProfileId: Number(fields.workerProfileId),
       taskId: Number(fields.taskId),
+      listId: Number(fields.listId),
       score: score.score,
       conductedAt,
       notes: notes === "" ? null : notes,
@@ -89,6 +92,7 @@ export function checkPracticalTest(
 const FIELDS: Record<string, AssessorProblem> = {
   workerProfileId: "worker",
   taskId: "task",
+  listId: "listChanged",
   score: "scoreRange",
   conductedAt: "when",
   notes: "notesLong",
@@ -100,6 +104,11 @@ const MESSAGES: [RegExp, AssessorProblem][] = [
   [/^Unknown worker$/, "unknownWorker"],
   [/^Unknown task$/, "unknownTask"],
   [/^Worker has no active consent$/, "noConsent"],
+  // The practical-test list changed after the page loaded it.
+  [/^Practical test list .*: reload$|^Task is not on the practical test list: reload$/, "listChanged"],
+  [/^Practical test list is not frozen/, "listChanged"],
+  [/^Unknown practical test list$/, "listChanged"],
+  [/^conductedAt is before the practical test list was frozen$/, "beforeList"],
 ];
 
 /**

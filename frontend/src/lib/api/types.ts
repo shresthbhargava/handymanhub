@@ -234,6 +234,8 @@ export type OpsReportDto = {
 export type PracticalTestRequest = {
   workerProfileId: number;
   taskId: number;
+  /** The trade's current practical-test list, as the form showed it. */
+  listId: number;
   /** 0–100 */
   score: number;
   conductedAt: string;
@@ -244,6 +246,8 @@ export type PracticalTestDto = {
   id: number;
   workerProfileId: number;
   taskId: number;
+  /** Null only for a test recorded before the lists existed. */
+  listId: number | null;
   assessorUserId: number;
   /** 0–100: the assessor's own marks, not the competency score. */
   score: number;
@@ -256,4 +260,52 @@ export type ConsentText = {
   version: string;
   language: "hi" | "en";
   text: string;
+};
+
+/** One version of a trade's practical-test list. A draft has frozenAt and frozenBy null. */
+export type PracticalTestListDto = {
+  id: number;
+  tradeId: number;
+  tradeCode: string;
+  version: number;
+  createdAt: string;
+  createdBy: number;
+  frozenAt: string | null;
+  frozenBy: number | null;
+  /** The trade's highest frozen version: the only one tests are recorded against. */
+  current: boolean;
+  /** Tests recorded under this list. */
+  testCount: number;
+  /** SHA-256 of the task codes, sorted, one per line: for the deviations log. */
+  taskCodesSha256: string;
+  /** Codes of the trade's safety-critical tasks that are not on it. */
+  missingSafetyCritical: string[];
+  /** Easiest first, then by code. */
+  tasks: {
+    taskId: number;
+    code: string;
+    nameEn: string;
+    nameHi: string;
+    difficulty: number;
+    safetyCritical: boolean;
+  }[];
+};
+
+export type BookingStatus = "PENDING" | "CONFIRMED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
+
+/**
+ * One of the signed-in worker's own bookings (GET /api/v1/me/bookings). The server
+ * sends exactly these fields, and lists a completed or cancelled one for 30 days.
+ */
+export type MyBookingDto = {
+  id: number;
+  customerName: string;
+  skillName: string;
+  /** A date in India, as YYYY-MM-DD. */
+  scheduledDate: string;
+  durationDays: number;
+  /** address and notes are null once the booking is completed or cancelled. */
+  address: string | null;
+  notes: string | null;
+  status: BookingStatus;
 };

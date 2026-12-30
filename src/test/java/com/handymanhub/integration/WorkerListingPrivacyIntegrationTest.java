@@ -288,6 +288,12 @@ class WorkerListingPrivacyIntegrationTest extends AbstractIntegrationTest {
                     .getStatusCode());
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM bookings WHERE worker_id = ?",
                     Integer.class, pending));
+            // A worker's own bookings stay theirs to see; the marketplace routes do not.
+            TestWorker worker = ownFixtures.worker(null);
+            assertEquals(HttpStatus.FORBIDDEN, send(HttpMethod.GET,
+                    "/api/v1/bookings/worker/" + worker.workerListingId(), worker.token()).getStatusCode());
+            assertEquals(HttpStatus.OK, send(HttpMethod.GET, "/api/v1/me/bookings", worker.token())
+                    .getStatusCode());
             assertEquals(HttpStatus.OK, send(HttpMethod.GET, "/api/v1/bookings", ownFixtures.admin().token())
                     .getStatusCode());
         }

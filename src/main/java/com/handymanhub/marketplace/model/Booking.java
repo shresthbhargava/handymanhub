@@ -7,6 +7,7 @@ import com.handymanhub.marketplace.model.Worker;
 
 import jakarta.persistence.*;
 import org.hibernate.annotations.CreationTimestamp;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -62,6 +63,12 @@ public class Booking {
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 
+    @Column(name = "completed_at")
+    private Instant completedAt;
+
+    @Column(name = "cancelled_at")
+    private Instant cancelledAt;
+
     public Booking() {}
 
     public Long getId()                        { return id; }
@@ -95,6 +102,12 @@ public class Booking {
     public void setNotes(String notes)         { this.notes = notes; }
 
     public LocalDateTime getCreatedAt()        { return createdAt; }
+
+    public Instant getCompletedAt()            { return completedAt; }
+    public void setCompletedAt(Instant at)     { this.completedAt = at; }
+
+    public Instant getCancelledAt()            { return cancelledAt; }
+    public void setCancelledAt(Instant at)     { this.cancelledAt = at; }
 
     public static Builder builder()            { return new Builder(); }
 

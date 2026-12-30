@@ -11,6 +11,7 @@ import { RequireRole } from "@/components/RequireRole";
 import { SkillCard } from "@/components/SkillCard";
 import { applyPreferredLanguage, useLocale } from "@/i18n/I18nProvider";
 import type { MyEvidenceDto, MyProfile, SkillCardDto } from "@/lib/api/types";
+import { bookingsEnabled } from "@/lib/bookingsEnabled";
 import { passportsEnabled } from "@/lib/passport/enabled";
 import { useServices, useStoredSession } from "@/lib/services";
 import type { Session } from "@/lib/session/session";
@@ -37,6 +38,7 @@ function Home({ session: { userId, name } }: { session: Session }) {
   const tResults = useTranslations("results");
   const tOutbox = useTranslations("outbox");
   const tPassport = useTranslations("passport");
+  const tBookings = useTranslations("bookings");
   const { locale } = useLocale();
   const { api } = useServices();
   const { items, activeId, unreadable } = useOutbox(userId);
@@ -83,6 +85,11 @@ function Home({ session: { userId, name } }: { session: Session }) {
       <Link href="/worker/capture/" className="button primary">
         <span aria-hidden="true">📷</span> {tCapture("title")}
       </Link>
+      {bookingsEnabled() && (
+        <Link href="/worker/bookings/" className="button">
+          <span aria-hidden="true">📅</span> {tBookings("title")}
+        </Link>
+      )}
       {passportsEnabled() && (
         <Link href="/worker/passport/" className="button">
           <span aria-hidden="true">🪪</span> {tPassport("title")}

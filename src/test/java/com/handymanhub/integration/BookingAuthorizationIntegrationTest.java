@@ -9,6 +9,7 @@ import com.handymanhub.marketplace.model.Worker;
 import com.handymanhub.marketplace.repository.SkillRepository;
 import com.handymanhub.identity.repository.UserRepository;
 import com.handymanhub.marketplace.repository.WorkerRepository;
+import com.handymanhub.support.PilotFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,7 +32,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Object-level authorization for bookings (OWASP API1: Broken Object Level Authorization).
  * Being logged in is not enough: a customer may only see and change their own bookings.
- * Workers have no accounts yet, so lifecycle transitions other than cancel are ADMIN-only.
+ * On these endpoints, lifecycle transitions other than cancel are ADMIN-only. A worker moves
+ * their own bookings under /me/bookings (MyBookingsIntegrationTest).
  */
 @AutoConfigureMockMvc
 class BookingAuthorizationIntegrationTest extends AbstractIntegrationTest {
@@ -42,6 +44,7 @@ class BookingAuthorizationIntegrationTest extends AbstractIntegrationTest {
     @Autowired SkillRepository skillRepository;
     @Autowired WorkerRepository workerRepository;
     @Autowired PasswordEncoder passwordEncoder;
+    @Autowired PilotFixtures fixtures;
 
     private Session alice;
     private Session bob;
@@ -152,6 +155,19 @@ class BookingAuthorizationIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
+    // Spring MVC answers HEAD with the GET handler, so HEAD must close with GET.
+    @Test
+    void workerBookingHistoryIsClosedToHeadToo() throws Exception {
+        createBooking(alice, LocalDate.now().plusDays(7));
+        PilotFixtures.TestWorker otherWorker = fixtures.worker(null);
+
+        for (String token : new String[]{bob.token(), otherWorker.token()}) {
+            mvc.perform(head("/api/v1/bookings/worker/" + workerId)
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isForbidden());
+        }
+    }
+
     // ── status changes ───────────────────────────────────────────
 
     @Test
@@ -180,6 +196,25 @@ class BookingAuthorizationIntegrationTest extends AbstractIntegrationTest {
         mvc.perform(patch("/api/v1/bookings/" + id + "/status?status=CONFIRMED")
                         .header("Authorization", "Bearer " + alice.token()))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void customerCannotStartOrCompleteTheirOwnBooking() throws Exception {
+        long id = createBooking(alice, LocalDate.now().plusDays(14));
+        mvc.perform(patch("/api/v1/bookings/" + id + "/status?status=CONFIRMED")
+                        .header("Authorization", "Bearer " + admin.token()))
+                .andExpect(status().isOk());
+
+        for (String next : new String[]{"IN_PROGRESS", "COMPLETED"}) {
+            mvc.perform(patch("/api/v1/bookings/" + id + "/status?status=" + next)
+                            .header("Authorization", "Bearer " + alice.token()))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post("/api/v1/me/bookings/" + id + "/status")
+                            .header("Authorization", "Bearer " + alice.token())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsString(Map.of("next", next))))
+                    .andExpect(status().isForbidden());
+        }
     }
 
     @Test

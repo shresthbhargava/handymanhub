@@ -57,7 +57,8 @@ class PracticalTestsRecordedBetweenIntegrationTest extends AbstractIntegrationTe
                         .header("Authorization", "Bearer " + assessor.token())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of("workerProfileId", worker.workerProfileId(),
-                                "taskId", taskId, "score", 70, "conductedAt", conductedAt.toString()))))
+                                "taskId", taskId, "listId", fixtures.listFor(taskId), "score", 70,
+                                "conductedAt", conductedAt.toString()))))
                 .andExpect(status().isCreated());
     }
 }

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocale } from "@/i18n/I18nProvider";
 import {
   failureOf,
@@ -18,23 +18,12 @@ import {
 import { passportQr, qrPath } from "@/lib/passport/qr";
 import { passportLink } from "@/lib/passport/verifyOrigin";
 import { useServices } from "@/lib/services";
+import { useIsOnline } from "@/lib/useIsOnline";
 import type { Session } from "@/lib/session/session";
 import { ExperimentalLabel } from "./ExperimentalLabel";
 
 type Info = "revoked" | "notCurrent" | "copied" | "copyFailed";
 type Notice = { error: PassportFailure } | { info: Info } | null;
-
-function subscribe(listener: () => void) {
-  window.addEventListener("online", listener);
-  window.addEventListener("offline", listener);
-  return () => {
-    window.removeEventListener("online", listener);
-    window.removeEventListener("offline", listener);
-  };
-}
-
-/** False only when the browser knows it has no network. */
-const useOnline = () => useSyncExternalStore(subscribe, () => navigator.onLine, () => true);
 
 const keptFrom = (value: unknown): IssuedPassport | null => {
   const { token, pid, expiresAt } = (value ?? {}) as Record<string, unknown>;
@@ -95,7 +84,7 @@ export function MyPassport({ session: { userId, name } }: { session: Session }) 
   const t = useTranslations("passport");
   const tError = useTranslations("passport.error");
   const { api, session } = useServices();
-  const online = useOnline();
+  const online = useIsOnline();
   const date = useDate();
   const [kept, setKept] = useState<IssuedPassport | null | undefined>(undefined);
   const names = passportNames(name);

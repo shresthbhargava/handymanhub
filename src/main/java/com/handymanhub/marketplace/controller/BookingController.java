@@ -119,14 +119,15 @@ public class BookingController {
             Rules:
             - Provide workerId OR contractorId — never both, never neither
             - Worker must be available
-            - Worker must not already be booked on that date
-            - Contractor must be verified
+            - Worker must not already be booked on that date (409)
+            - Contractor must be verified and not already booked on that date (409)
             - Scheduled date cannot be in the past
             """
     )
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Booking created with status PENDING"),
             @ApiResponse(responseCode = "400", description = "Business rule violation"),
+            @ApiResponse(responseCode = "409", description = "Already booked on those dates"),
             @ApiResponse(responseCode = "404", description = "Customer, worker, contractor or skill not found")
     })
     @PostMapping

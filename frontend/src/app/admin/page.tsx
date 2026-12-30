@@ -17,6 +17,7 @@ const SCREENS = [
   { href: "/admin/onboard/", icon: "➕", label: "onboard" },
   { href: "/admin/workers/", icon: "👷", label: "workers" },
   { href: "/admin/catalogue/", icon: "🧰", label: "catalogue" },
+  { href: "/admin/test-lists/", icon: "📋", label: "testLists" },
   { href: "/admin/export/", icon: "📤", label: "export" },
   { href: "/admin/report/", icon: "📈", label: "report" },
 ] as const;

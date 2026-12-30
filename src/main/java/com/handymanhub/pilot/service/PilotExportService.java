@@ -85,13 +85,15 @@ public class PilotExportService {
      * A tested task with no submitted evidence has a row too: its task_score,
      * task_score_raw, bias_model and n_eff are empty and counted_evidence is 0.
      * Each worker's rows are in trade code, then task code, order.
+     * practical_test_list_version is the version of the list the test was
+     * recorded under, from the tested row's own list.
      */
     @Transactional
     public String competencyCsv(User admin) {
         pseudonymiser.requireKey();
         Csv csv = new Csv("worker_pid", "trade_code", "task_code", "difficulty", "safety_critical",
                 "task_score", "task_score_raw", "bias_model", "n_eff", "counted_evidence",
-                "practical_test_score", "practical_test_date");
+                "practical_test_score", "practical_test_date", "practical_test_list_version");
         BiasModel model = biasModels.current();
         Map<Long, String> workers = consentingWorkers();
         Map<Long, Map<Long, PracticalTestResult>> tests = practicalTests.latestFor(workers.keySet());
@@ -123,7 +125,8 @@ public class PilotExportService {
                 csv.row(worker.getValue(), row.tradeCode(), row.taskCode(), row.difficulty(), row.safetyCritical(),
                         row.score(), row.rawScore(), row.biasModel(), row.nEff(), row.countedEvidence(),
                         row.test() == null ? null : row.test().score(),
-                        row.test() == null ? null : row.test().conductedAt());
+                        row.test() == null ? null : row.test().conductedAt(),
+                        row.test() == null ? null : row.test().listVersion());
             }
         });
         return downloaded(admin, "competency.csv", csv);

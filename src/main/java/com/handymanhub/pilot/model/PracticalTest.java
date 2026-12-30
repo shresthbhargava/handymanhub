@@ -35,13 +35,19 @@ public class PracticalTest {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    // The practical-test list it was recorded under. Null only on rows recorded
+    // before V28; every new row has one.
+    @Column(name = "list_id", updatable = false)
+    private Long listId;
+
     protected PracticalTest() {}
 
     /** notes may be null. */
-    public PracticalTest(Long workerProfileId, Long taskId, Long assessorUserId, int score,
+    public PracticalTest(Long workerProfileId, Long taskId, Long listId, Long assessorUserId, int score,
                          Instant conductedAt, String notes, Instant createdAt) {
         this.workerProfileId = workerProfileId;
         this.taskId = taskId;
+        this.listId = listId;
         this.assessorUserId = assessorUserId;
         this.score = score;
         this.conductedAt = conductedAt;
@@ -57,4 +63,5 @@ public class PracticalTest {
     public Instant getConductedAt() { return conductedAt; }
     public String getNotes() { return notes; }
     public Instant getCreatedAt() { return createdAt; }
+    public Long getListId() { return listId; }
 }

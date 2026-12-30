@@ -136,6 +136,8 @@ public class SecurityConfig {
                         // scores is checked in SkillCardService.
                         .requestMatchers("/api/v1/workers/*/competency").hasAnyRole("WORKER", "ADMIN")
                         .requestMatchers("/api/v1/me/skill-card").hasRole("WORKER")
+                        // A worker's own bookings: list and move. Every method.
+                        .requestMatchers("/api/v1/me/bookings/**").hasRole("WORKER")
                         // A worker's own passport: issue and revoke. Every method.
                         .requestMatchers("/api/v1/me/passport", "/api/v1/me/passport/**").hasRole("WORKER")
 
@@ -156,8 +158,9 @@ public class SecurityConfig {
                         // Admin-only endpoints
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         // A worker's booking history includes customer names and home
-                        // addresses. Workers have no accounts yet, so admin-only for now.
-                        .requestMatchers(HttpMethod.GET, "/api/v1/bookings/worker/**").hasRole("ADMIN")
+                        // addresses, so by listing id it is admin-only. A worker reads
+                        // their own under /me/bookings. Every method: HEAD runs the GET handler.
+                        .requestMatchers("/api/v1/bookings/worker/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/contractors/*/verify").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/**").hasRole("ADMIN")
 
@@ -171,6 +174,11 @@ public class SecurityConfig {
                         // worker, mentor or customer reads them, by any method.
                         .requestMatchers(HttpMethod.POST, "/api/v1/pilot/practical-tests").hasRole("ASSESSOR")
                         .requestMatchers("/api/v1/pilot/practical-tests").hasAnyRole("ADMIN", "ASSESSOR")
+                        // The tasks assessors test on: meant to be independent of evidence, so
+                        // no worker or mentor sees them. Every method. Made and frozen under
+                        // /api/v1/admin/practical-test-lists, by the admin rule above.
+                        .requestMatchers("/api/v1/pilot/practical-test-lists", "/api/v1/pilot/practical-test-lists/**")
+                                .hasAnyRole("ADMIN", "ASSESSOR")
 
                         // The research export names no one, but covers everyone.
                         .requestMatchers("/api/v1/pilot/export/**").hasRole("ADMIN")

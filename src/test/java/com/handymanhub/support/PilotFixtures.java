@@ -19,11 +19,20 @@ import com.handymanhub.identity.service.AuthService;
 import com.handymanhub.identity.service.OnboardingService;
 import com.handymanhub.identity.service.PinLoginService;
 import com.handymanhub.marketplace.service.WorkerService;
+import com.handymanhub.pilot.dto.PracticalTestListDto;
+import com.handymanhub.pilot.dto.PracticalTestListFreezeDto;
+import com.handymanhub.pilot.dto.PracticalTestListRequestDto;
+import com.handymanhub.pilot.service.PracticalTestListService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -55,6 +64,11 @@ public class PilotFixtures {
     @Autowired TaskRepository tasks;
     @Autowired UserRepository users;
     @Autowired PasswordEncoder passwordEncoder;
+    @Autowired PracticalTestListService practicalTestLists;
+    @Autowired MutableClock clock;
+
+    /** When fixtures freeze lists: before any test a test records. */
+    public static final Instant LIST_FROZEN_AT = Instant.parse("2000-01-01T00:00:00Z");
 
     public TradeRef trade() {
         Trade trade = new Trade();
@@ -75,6 +89,49 @@ public class PilotFixtures {
         task.setSafetyCritical(safetyCritical);
         task = tasks.save(task);
         return new TaskRef(task.getId(), task.getCode());
+    }
+
+    /**
+     * A new list of the trade, frozen at LIST_FROZEN_AT, so that it is the trade's
+     * current list and no test is dated before it. The clock is put back after.
+     */
+    public Long frozenList(Long tradeId, Long... taskIds) {
+        return freeze(tradeId, List.of(taskIds), null);
+    }
+
+    /**
+     * A list a test of the task can be recorded under: the trade's current list if
+     * the task is on it, otherwise a new version of it with the task added, frozen
+     * as frozenList does (confirmed, if tests are under the current one).
+     */
+    public Long listFor(Long taskId) {
+        Long tradeId = tasks.findById(taskId).orElseThrow().getTradeId();
+        Optional<PracticalTestListDto> current = practicalTestLists.ofTrade(tradeId).stream()
+                .filter(PracticalTestListDto::current).findFirst();
+        Set<Long> taskIds = new LinkedHashSet<>();
+        if (current.isPresent()) {
+            current.get().tasks().forEach(task -> taskIds.add(task.taskId()));
+            if (taskIds.contains(taskId)) {
+                return current.get().id();
+            }
+        }
+        taskIds.add(taskId);
+        boolean overTests = current.isPresent() && current.get().testCount() > 0;
+        return freeze(tradeId, List.copyOf(taskIds),
+                overTests ? new PracticalTestListFreezeDto(true, "Test fixture: adds a task") : null);
+    }
+
+    private Long freeze(Long tradeId, List<Long> taskIds, PracticalTestListFreezeDto confirm) {
+        User admin = adminUser();
+        Instant now = clock.instant();
+        clock.set(LIST_FROZEN_AT);
+        try {
+            Long id = practicalTestLists.create(admin, new PracticalTestListRequestDto(tradeId, taskIds)).id();
+            practicalTestLists.freeze(admin, id, confirm);
+            return id;
+        } finally {
+            clock.set(now);
+        }
     }
 
     public TestStaff mentor(Long tradeId) {

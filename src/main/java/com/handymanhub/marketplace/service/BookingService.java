@@ -2,6 +2,7 @@ package com.handymanhub.marketplace.service;
 
 
 import com.handymanhub.marketplace.dto.response.BookingResponseDto;
+import com.handymanhub.marketplace.dto.response.MyBookingResponseDto;
 import com.handymanhub.shared.ResourceNotFoundException;
 import com.handymanhub.marketplace.model.Booking;
 import com.handymanhub.marketplace.model.Booking.Status;
@@ -14,7 +15,10 @@ import com.handymanhub.marketplace.repository.ContractorRepository;
 import com.handymanhub.marketplace.repository.CustomerRepository;
 import com.handymanhub.marketplace.repository.SkillRepository;
 import com.handymanhub.marketplace.repository.WorkerRepository;
+import com.handymanhub.identity.ProfileDirectory;
 import com.handymanhub.identity.User;
+import com.handymanhub.identity.WorkerRef;
+import com.handymanhub.shared.ConflictException;
 import org.springframework.security.access.AccessDeniedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,8 +28,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 
 import static com.handymanhub.marketplace.service.Ownership.isAdmin;
 import static com.handymanhub.marketplace.service.Ownership.owns;
@@ -41,19 +51,31 @@ public class BookingService {
     private final ContractorRepository contractorRepository;
     private final SkillRepository skillRepository;
     private final ListingVisibility visibility;
+    private final ProfileDirectory profiles;
+    private final Clock clock;
+
+    // How long a worker's list keeps a completed or cancelled job.
+    private static final Duration FINISHED_LISTED_FOR = Duration.ofDays(30);
+
+    // The pilot's calendar: a job's scheduled date is a date in India.
+    private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
 
     public BookingService(BookingRepository bookingRepository,
                           CustomerRepository customerRepository,
                           WorkerRepository workerRepository,
                           ContractorRepository contractorRepository,
                           SkillRepository skillRepository,
-                          ListingVisibility visibility) {
+                          ListingVisibility visibility,
+                          ProfileDirectory profiles,
+                          Clock clock) {
         this.bookingRepository = bookingRepository;
         this.customerRepository = customerRepository;
         this.workerRepository = workerRepository;
         this.contractorRepository = contractorRepository;
         this.skillRepository = skillRepository;
         this.visibility = visibility;
+        this.profiles = profiles;
+        this.clock = clock;
     }
 
     // ─── Single-resource operations ────────────────────────────
@@ -70,7 +92,7 @@ public class BookingService {
     // booking can only overlap a new one if it started within this many days.
     private static final int MAX_DURATION_DAYS = 365;
 
-    // READ_COMMITTED: after waiting on the worker lock, the overlap query must
+    // READ_COMMITTED: after waiting on the worker or contractor lock, the overlap query must
     // see the booking the previous holder just committed. Under MySQL's default
     // REPEATABLE READ it could read an older snapshot and miss it.
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -123,33 +145,33 @@ public class BookingService {
                         "Worker id=" + workerId + " is not available");
             }
 
-            int days = durationDays != null ? durationDays : 1;
-            LocalDate newEnd = scheduledDate.plusDays(days - 1);
+            LocalDate newEnd = lastDay(scheduledDate, durationDays);
             List<Booking> nearby = bookingRepository.findActiveWorkerBookingsStartingBetween(
                     workerId, scheduledDate.minusDays(MAX_DURATION_DAYS - 1), newEnd, Status.CANCELLED);
-
-            // Two date ranges overlap when each one starts before the other ends.
-            for (Booking existing : nearby) {
-                LocalDate existingStart = existing.getScheduledDate();
-                LocalDate existingEnd = existingStart.plusDays(existing.getDurationDays() - 1);
-                boolean overlaps = !existingStart.isAfter(newEnd) && !existingEnd.isBefore(scheduledDate);
-                if (overlaps) {
-                    LocalDate clashDay = existingStart.isAfter(scheduledDate) ? existingStart : scheduledDate;
-                    throw new IllegalArgumentException(
-                            "Worker id=" + workerId + " is already booked on " + clashDay);
-                }
-            }
+            firstClash(nearby, scheduledDate, newEnd).ifPresent(clashDay -> {
+                throw new ConflictException(
+                        "Worker id=" + workerId + " is already booked on " + clashDay);
+            });
         }
 
         Contractor contractor = null;
         if (contractorId != null) {
-            contractor = contractorRepository.findById(contractorId)
+            // Locked like the worker above: a contractor is one crew.
+            contractor = contractorRepository.findByIdForUpdate(contractorId)
                     .orElseThrow(() -> new ResourceNotFoundException("Contractor", contractorId));
 
             if (!contractor.getVerified()) {
                 throw new IllegalArgumentException(
                         "Contractor id=" + contractorId + " is not verified yet");
             }
+
+            LocalDate newEnd = lastDay(scheduledDate, durationDays);
+            List<Booking> nearby = bookingRepository.findActiveContractorBookingsStartingBetween(
+                    contractorId, scheduledDate.minusDays(MAX_DURATION_DAYS - 1), newEnd, Status.CANCELLED);
+            firstClash(nearby, scheduledDate, newEnd).ifPresent(clashDay -> {
+                throw new ConflictException(
+                        "Contractor id=" + contractorId + " is already booked on " + clashDay);
+            });
         }
 
         Booking booking = Booking.builder()
@@ -169,49 +191,148 @@ public class BookingService {
         return saved;
     }
 
+    private static LocalDate lastDay(LocalDate first, Integer durationDays) {
+        return first.plusDays((durationDays != null ? durationDays : 1) - 1);
+    }
+
+    /** The first day of from..to that one of the bookings already takes, if any does. */
+    private static Optional<LocalDate> firstClash(List<Booking> bookings, LocalDate from, LocalDate to) {
+        for (Booking existing : bookings) {
+            LocalDate start = existing.getScheduledDate();
+            LocalDate end = lastDay(start, existing.getDurationDays());
+            // Two date ranges overlap when each one starts before the other ends.
+            if (!start.isAfter(to) && !end.isBefore(from)) {
+                return Optional.of(start.isAfter(from) ? start : from);
+            }
+        }
+        return Optional.empty();
+    }
+
     @Transactional
     public Booking updateStatus(Long id, Status newStatus, User actor) {
-        Booking booking = bookingRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Booking", id));
+        Booking booking = lockedBooking(id);
 
-        // Workers have no accounts yet, so only an admin can confirm, start or
-        // complete a booking. A customer may only cancel their own. Otherwise a
-        // customer could mark their own booking COMPLETED and review it.
+        // On this endpoint only an admin confirms, starts or completes; a customer
+        // may only cancel their own booking. Otherwise a customer could mark their
+        // own booking COMPLETED and review it. Workers move their own jobs with
+        // moveAsWorker.
         if (!isAdmin(actor)) {
             requireOwnerOrAdmin(booking, actor);
             if (newStatus != Status.CANCELLED) {
-                throw new AccessDeniedException("Customers can only cancel bookings");
+                throw new AccessDeniedException("Only cancelling is allowed here");
             }
         }
 
-        Status current = booking.getStatus();
-        validateStatusTransition(current, newStatus);
-
-        booking.setStatus(newStatus);
-        Booking saved = bookingRepository.save(booking);
-        log.info("Booking id={} status changed: {} -> {}", id, current, newStatus);
-        return saved;
+        if (newStatus == Status.CANCELLED && !isValidTransition(booking.getStatus(), newStatus)) {
+            throw new ConflictException("Cannot cancel a booking that is " + booking.getStatus());
+        }
+        validateStatusTransition(booking.getStatus(), newStatus);
+        return changeStatus(booking, newStatus);
     }
 
     @Transactional
     public Booking cancel(Long id, User actor) {
-        Booking booking = bookingRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Booking", id));
+        Booking booking = lockedBooking(id);
         requireOwnerOrAdmin(booking, actor);
 
         if (booking.getStatus() == Status.IN_PROGRESS ||
                 booking.getStatus() == Status.COMPLETED) {
-            throw new IllegalArgumentException(
+            throw new ConflictException(
                     "Cannot cancel a booking that is " + booking.getStatus());
         }
 
         if (booking.getStatus() == Status.CANCELLED) {
-            throw new IllegalArgumentException("Booking is already cancelled");
+            throw new ConflictException("Booking is already cancelled");
         }
 
-        booking.setStatus(Status.CANCELLED);
+        return changeStatus(booking, Status.CANCELLED);
+    }
+
+    // ─── The worker's own bookings ─────────────────────────────
+
+    @Transactional(readOnly = true)
+    public List<MyBookingResponseDto> getOwnAsWorker(User actor) {
+        Instant oldest = clock.instant().minus(FINISHED_LISTED_FOR);
+        return listingOf(actor)
+                .map(listing -> bookingRepository.findOwnOfWorker(listing).stream()
+                        .filter(booking -> !isOver(booking.getStatus()) || !endedBefore(booking, oldest))
+                        .map(BookingService::toOwnDto).toList())
+                .orElseGet(List::of);
+    }
+
+    /**
+     * Accept (CONFIRMED) or decline (CANCELLED) a PENDING job, start a CONFIRMED
+     * one from its scheduled date, or complete one in progress. Only the job's own
+     * worker.
+     */
+    @Transactional
+    public MyBookingResponseDto moveAsWorker(Long id, Status next, User actor) {
+        // Whose it is, before locking: a booking that isn't theirs is never locked.
+        // A booking's worker never changes. Counted, not loaded, so that the locked
+        // read below sees the row as it then is.
+        Long listing = listingOf(actor).orElse(null);
+        if (listing == null || !bookingRepository.existsByIdAndWorkerId(id, listing)) {
+            if (!bookingRepository.existsById(id)) {
+                throw new ResourceNotFoundException("Booking", id);
+            }
+            throw new AccessDeniedException("Not your booking");
+        }
+        Booking booking = lockedBooking(id);
+
+        Status current = booking.getStatus();
+        // A worker declines a request; a job already accepted is not theirs to cancel.
+        boolean cancellingAccepted = next == Status.CANCELLED && current != Status.PENDING;
+        if (cancellingAccepted || !isValidTransition(current, next)) {
+            throw new ConflictException("Invalid status transition: " + current + " -> " + next);
+        }
+        if (next == Status.IN_PROGRESS
+                && LocalDate.now(clock.withZone(INDIA)).isBefore(booking.getScheduledDate())) {
+            throw new ConflictException("This job can't start before " + booking.getScheduledDate());
+        }
+        return toOwnDto(changeStatus(booking, next));
+    }
+
+    private static boolean isOver(Status status) {
+        return status == Status.COMPLETED || status == Status.CANCELLED;
+    }
+
+    // A job that ended before its end time was recorded counts from its scheduled date.
+    private static boolean endedBefore(Booking booking, Instant oldest) {
+        Instant ended = booking.getStatus() == Status.COMPLETED
+                ? booking.getCompletedAt() : booking.getCancelledAt();
+        return ended != null
+                ? ended.isBefore(oldest)
+                : booking.getScheduledDate().isBefore(LocalDate.ofInstant(oldest, INDIA));
+    }
+
+    private static MyBookingResponseDto toOwnDto(Booking b) {
+        boolean over = isOver(b.getStatus());
+        return new MyBookingResponseDto(b.getId(), b.getCustomer().getName(), b.getSkill().getName(),
+                b.getScheduledDate(), b.getDurationDays(), over ? null : b.getAddress(),
+                over ? null : b.getNotes(), b.getStatus());
+    }
+
+    private Optional<Long> listingOf(User actor) {
+        return profiles.workerByUserId(actor.getId()).map(WorkerRef::workerListingId);
+    }
+
+    private Booking lockedBooking(Long id) {
+        return bookingRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking", id));
+    }
+
+    private Booking changeStatus(Booking booking, Status next) {
+        Status current = booking.getStatus();
+        booking.setStatus(next);
+        // Microseconds, the precision of the DATETIME(6) columns.
+        if (next == Status.COMPLETED) {
+            booking.setCompletedAt(clock.instant().truncatedTo(ChronoUnit.MICROS));
+        }
+        if (next == Status.CANCELLED) {
+            booking.setCancelledAt(clock.instant().truncatedTo(ChronoUnit.MICROS));
+        }
         Booking saved = bookingRepository.save(booking);
-        log.info("Booking id={} cancelled", id);
+        log.info("Booking id={} status changed: {} -> {}", booking.getId(), current, next);
         return saved;
     }
 
@@ -272,17 +393,18 @@ public class BookingService {
     // ─── Status machine ────────────────────────────────────────
 
     private void validateStatusTransition(Status current, Status next) {
-        boolean valid = switch (current) {
-            case PENDING     -> next == Status.CONFIRMED || next == Status.CANCELLED;
-            case CONFIRMED   -> next == Status.IN_PROGRESS || next == Status.CANCELLED;
-            case IN_PROGRESS  -> next == Status.COMPLETED;
-            case COMPLETED    -> false;
-            case CANCELLED    -> false;
-        };
-
-        if (!valid) {
+        if (!isValidTransition(current, next)) {
             throw new IllegalArgumentException(
                     "Invalid status transition: " + current + " -> " + next);
         }
+    }
+
+    private boolean isValidTransition(Status current, Status next) {
+        return switch (current) {
+            case PENDING     -> next == Status.CONFIRMED || next == Status.CANCELLED;
+            case CONFIRMED   -> next == Status.IN_PROGRESS || next == Status.CANCELLED;
+            case IN_PROGRESS -> next == Status.COMPLETED;
+            case COMPLETED, CANCELLED -> false;
+        };
     }
 }

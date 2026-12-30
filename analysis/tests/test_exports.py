@@ -28,11 +28,11 @@ def test_columns_match_the_java_export():
 
 COMPETENCY_CSV = (
     "worker_pid,trade_code,task_code,difficulty,safety_critical,task_score,task_score_raw,bias_model,"
-    "n_eff,counted_evidence,practical_test_score,practical_test_date\r\n"
+    "n_eff,counted_evidence,practical_test_score,practical_test_date,practical_test_list_version\r\n"
     "4b72bbcbe6a34994,ELEC,ELEC-EARTH,3,true,0.750003,0.781250,dev-shrink-1 run 7,"
-    "3.000000,4,72,2026-12-20T10:15:30Z\r\n"
+    "3.000000,4,72,2026-12-20T10:15:30Z,1\r\n"
     "4b72bbcbe6a34994,ELEC,ELEC-MCB,2,false,0.500000,0.500000,dev-shrink-1 run 7,"
-    "0.000000,0,,\r\n"
+    "0.000000,0,,,\r\n"
 )
 
 RATINGS_CSV = (
@@ -59,6 +59,114 @@ def test_competency_cells_get_their_types():
     assert pd.isna(second["practical_test_score"])
     assert first["practical_test_date"] == pd.Timestamp("2026-12-20T10:15:30Z")
     assert pd.isna(second["practical_test_date"])
+    assert first["practical_test_list_version"] == 1
+    assert pd.isna(second["practical_test_list_version"])
+
+
+def test_a_tested_row_without_a_list_version_is_refused():
+    # A test recorded before the in-app list existed: which list it was is unknown.
+    blank = COMPETENCY_CSV.replace("2026-12-20T10:15:30Z,1\r\n", "2026-12-20T10:15:30Z,\r\n", 1)
+    with pytest.raises(ValueError, match="practical_test_list_version"):
+        phase2.load_competency(io.StringIO(blank))
+
+
+def test_a_list_version_on_an_untested_row_is_refused():
+    stray = COMPETENCY_CSV.replace("0.000000,0,,,\r\n", "0.000000,0,,,1\r\n", 1)
+    with pytest.raises(ValueError, match="practical_test_list_version"):
+        phase2.load_competency(io.StringIO(stray))
+
+
+@pytest.mark.parametrize("cell", ["0", "1.5", "x", "-1"])
+def test_a_list_version_must_be_a_whole_number_from_one(cell):
+    odd = COMPETENCY_CSV.replace("2026-12-20T10:15:30Z,1\r\n", f"2026-12-20T10:15:30Z,{cell}\r\n", 1)
+    with pytest.raises(ValueError, match="practical_test_list_version"):
+        phase2.load_competency(io.StringIO(odd))
+
+
+# ELEC tested under list version 1 on two tasks and version 2 on two others; one
+# task of each version has no submitted evidence. PLUMB only under version 1.
+MIXED_CSV = (
+    ",".join(phase2.COMPETENCY_COLUMNS) + "\r\n"
+    "aaaaaaaaaaaaaaaa,ELEC,ELEC-A,1,false,0.600000,0.600000,dev-shrink-1 run 7,2.000000,2,70,2026-12-20T10:00:00Z,1\r\n"
+    "aaaaaaaaaaaaaaaa,ELEC,ELEC-B,2,false,,,,,0,65,2026-12-20T10:00:00Z,1\r\n"
+    "bbbbbbbbbbbbbbbb,ELEC,ELEC-C,3,true,0.700000,0.700000,dev-shrink-1 run 7,2.000000,2,80,2027-01-20T10:00:00Z,2\r\n"
+    "bbbbbbbbbbbbbbbb,ELEC,ELEC-D,3,false,,,,,0,75,2027-01-20T10:00:00Z,2\r\n"
+)
+
+
+def test_mixed_list_versions_in_a_trade_are_refused_unless_the_newest_is_chosen():
+    with pytest.raises(ValueError, match=r"ELEC.*\[1, 2\].*version="):
+        phase2.load_competency(io.StringIO(MIXED_CSV))
+
+    v2 = phase2.load_competency(io.StringIO(MIXED_CSV), version=2)
+    tested = v2.loc[v2["practical_test_score"].notna()]
+    assert list(tested["task_code"]) == ["ELEC-C", "ELEC-D"]
+    assert set(tested["practical_test_list_version"]) == {2}
+    # The version 1 row with evidence stays, untested; the one that was only a test goes.
+    assert list(v2["task_code"]) == ["ELEC-A", "ELEC-C", "ELEC-D"]
+    untested = v2.loc[v2["task_code"] == "ELEC-A"].iloc[0]
+    assert pd.isna(untested["practical_test_score"])
+    assert pd.isna(untested["practical_test_date"])
+    assert pd.isna(untested["practical_test_list_version"])
+
+
+# The export keeps only the latest test of a (worker, task): once a later version
+# has tests, a pair tested again is no longer in the file under the earlier one.
+@pytest.mark.parametrize("choice", [1, {"ELEC": 1}])
+def test_an_older_version_than_the_file_holds_is_refused(choice):
+    with pytest.raises(ValueError, match="tests for ELEC are under v2; a cohort's analysis file must be "
+                                         "downloaded before the next version's first test"):
+        phase2.load_competency(io.StringIO(MIXED_CSV), version=choice)
+
+
+def test_a_chosen_version_must_be_one_each_tested_trade_has():
+    with pytest.raises(ValueError, match="version 3"):
+        phase2.load_competency(io.StringIO(MIXED_CSV), version=3)
+    plumb = MIXED_CSV + ("cccccccccccccccc,PLUMB,PLUMB-A,1,false,,,,,0,50,2026-12-20T10:00:00Z,1\r\n")
+    with pytest.raises(ValueError, match="version 2 in PLUMB"):
+        phase2.load_competency(io.StringIO(plumb), version=2)
+
+
+# ELEC's cohort of interest is version 2; PLUMB's, also tested twice, is version 1.
+TWO_TRADES_CSV = MIXED_CSV + (
+    "cccccccccccccccc,PLUMB,PLUMB-A,1,false,,,,,0,50,2026-12-20T10:00:00Z,1\r\n"
+    "dddddddddddddddd,PLUMB,PLUMB-B,1,false,,,,,0,55,2027-01-20T10:00:00Z,3\r\n"
+)
+
+
+def tasks_tested(df):
+    return list(df.loc[df["practical_test_score"].notna(), "task_code"])
+
+
+def test_a_version_can_be_chosen_per_trade():
+    df = phase2.load_competency(io.StringIO(TWO_TRADES_CSV), version={"ELEC": 2, "PLUMB": 3})
+    assert tasks_tested(df) == ["ELEC-C", "ELEC-D", "PLUMB-B"]
+    with pytest.raises(ValueError, match="tests for PLUMB are under v3"):
+        phase2.load_competency(io.StringIO(TWO_TRADES_CSV), version={"ELEC": 2, "PLUMB": 1})
+
+
+def test_a_trade_left_out_of_the_choice_must_have_only_one_version():
+    with pytest.raises(ValueError, match=r"PLUMB.*\[1, 3\].*version="):
+        phase2.load_competency(io.StringIO(TWO_TRADES_CSV), version={"ELEC": 2})
+    one_plumb = MIXED_CSV + "cccccccccccccccc,PLUMB,PLUMB-A,1,false,,,,,0,50,2026-12-20T10:00:00Z,1\r\n"
+    df = phase2.load_competency(io.StringIO(one_plumb), version={"ELEC": 2})
+    assert tasks_tested(df) == ["ELEC-C", "ELEC-D", "PLUMB-A"]
+    # An empty choice is no choice.
+    with pytest.raises(ValueError, match=r"ELEC.*\[1, 2\]"):
+        phase2.load_competency(io.StringIO(MIXED_CSV), version={})
+
+
+@pytest.mark.parametrize("choice", [{"ELEC": 3}, {"ELEC": 2, "ELCE": 1}])
+def test_a_choice_must_name_a_tested_trade_and_one_of_its_versions(choice):
+    with pytest.raises(ValueError, match="no practical test under"):
+        phase2.load_competency(io.StringIO(MIXED_CSV), version=choice)
+
+
+def test_one_version_needs_no_choice_and_may_be_named():
+    assert len(phase2.load_competency(io.StringIO(COMPETENCY_CSV))) == 2
+    assert len(phase2.load_competency(io.StringIO(COMPETENCY_CSV), version=1)) == 2
+    with pytest.raises(ValueError, match="version 2"):
+        phase2.load_competency(io.StringIO(COMPETENCY_CSV), version=2)
 
 
 def test_ratings_cells_get_their_types():
@@ -231,13 +339,13 @@ def test_a_bias_model_file_of_two_runs_is_refused():
 
 def test_rows_without_evidence_name_no_model():
     # A tested pair with no submitted evidence has an empty bias_model; only scored rows name the run.
-    unscored = COMPETENCY_CSV + "4b72bbcbe6a34994,ELEC,ELEC-RCD,2,true,,,,,0,61,2026-12-20T10:15:30Z\r\n"
+    unscored = COMPETENCY_CSV + "4b72bbcbe6a34994,ELEC,ELEC-RCD,2,true,,,,,0,61,2026-12-20T10:15:30Z,1\r\n"
     df = phase2.load_competency(io.StringIO(unscored))
     assert phase2.bias_model(df) == "dev-shrink-1 run 7"
     phase2.check_same_run(df, bias_model_file(7))
     only_unscored = phase2.load_competency(io.StringIO(
         ",".join(phase2.COMPETENCY_COLUMNS) + "\r\n"
-        "4b72bbcbe6a34994,ELEC,ELEC-RCD,2,true,,,,,0,61,2026-12-20T10:15:30Z\r\n"))
+        "4b72bbcbe6a34994,ELEC,ELEC-RCD,2,true,,,,,0,61,2026-12-20T10:15:30Z,1\r\n"))
     assert phase2.bias_model(only_unscored) == phase2.NO_ROWS
 
 
@@ -255,3 +363,15 @@ def test_load_exports_refuses_a_set_from_two_runs(tmp_path):
         else:
             competency, ratings, model = phase2.load_exports(paths)
             assert (len(competency), len(ratings), len(model)) == (2, 2, 1)
+
+
+def test_load_exports_passes_the_chosen_version_on(tmp_path):
+    header = ",".join(phase2.BIAS_MODEL_COLUMNS) + "\r\n"
+    model = header + "7,dev-shrink-1,2026-12-20T19:30:00Z,12,aa00aa00aa00aa00,3,0.5000,0.1875\r\n"
+    for name, text in zip(("competency.csv", "ratings.csv", "bias_model.csv"), (MIXED_CSV, RATINGS_CSV, model)):
+        (tmp_path / name).write_text(text, encoding="utf-8", newline="")
+    paths = phase2.find_exports(tmp_path)
+    with pytest.raises(ValueError, match="version="):
+        phase2.load_exports(paths)
+    competency, _, _ = phase2.load_exports(paths, version=2)
+    assert set(competency["practical_test_list_version"].dropna()) == {2}

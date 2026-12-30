@@ -40,7 +40,11 @@ export async function pinToken({ phone, pin }: Pick<Person, "phone" | "pin">) {
   return (await api<{ token: string }>("POST", "/api/v1/auth/pin-login", { phone, pin })).token;
 }
 
-/** A new trade with one task, two mentors, an assessor and a consenting worker. */
+/**
+ * A new trade with one task on a frozen practical-test list, two mentors, an
+ * assessor and a consenting worker. A practical test can be recorded only
+ * against the trade's current list, dated from the minute of list.frozenAt on.
+ */
 export async function seedPilot() {
   const { token } = await api<{ token: string }>("POST", "/api/v1/auth/login", ADMIN);
   const admin = <T>(path: string, body: unknown) => api<T>("POST", path, body, token);
@@ -64,6 +68,15 @@ export async function seedPilot() {
       { id: "r2", textEn: "Neat finish", textHi: "साफ़ फिनिश" },
     ]),
   });
+  // Frozen first, so that as much time as possible lies between it and the tests.
+  const draft = await admin<{ id: number }>("/api/v1/admin/practical-test-lists", {
+    tradeId: trade.id,
+    taskIds: [task.id],
+  });
+  const list = await admin<{ id: number; version: number; frozenAt: string }>(
+    `/api/v1/admin/practical-test-lists/${draft.id}/freeze`,
+    {},
+  );
 
   const mentor = async () => {
     const who = person("Mentor");
@@ -98,6 +111,7 @@ export async function seedPilot() {
   return {
     trade,
     task: { ...task, nameHi: taskNameHi },
+    list,
     mentors,
     assessor,
     worker: {
@@ -107,6 +121,36 @@ export async function seedPilot() {
       workerListingId: listing.id,
     },
   };
+}
+
+/** A booking of this listing for today in India, made by the admin for a new customer. */
+export async function bookWorker(workerListingId: number, customerName: string) {
+  const { token } = await api<{ token: string }>("POST", "/api/v1/auth/login", ADMIN);
+  const suffix = randomUUID();
+  const customer = await api<{ customerId: number }>("POST", "/api/v1/auth/register", {
+    name: customerName,
+    email: `customer-${suffix}@e2e.local`,
+    password: `E2e-${suffix}`,
+  });
+  const skill = await api<{ id: number }>(
+    "POST",
+    "/api/v1/skills",
+    { name: `E2E skill ${suffix}`, category: "E2E" },
+    token,
+  );
+  return api<{ id: number }>(
+    "POST",
+    "/api/v1/bookings",
+    {
+      customerId: customer.customerId,
+      workerId: workerListingId,
+      skillId: skill.id,
+      // A job can't start before its date, which the server reads in India.
+      scheduledDate: new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date()),
+      address: "7 Arera Colony, Bhopal",
+    },
+    token,
+  );
 }
 
 /** One more assessor, for tests that need two. */

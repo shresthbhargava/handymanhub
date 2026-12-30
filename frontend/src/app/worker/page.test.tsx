@@ -97,4 +97,28 @@ describe("worker home", () => {
       cleanup();
     }
   });
+
+  it("linksToMyBookingsWhenBookingsAreOn", async () => {
+    vi.stubEnv("NEXT_PUBLIC_BOOKINGS_ENABLED", "true");
+    services.outbox.list.mockResolvedValue([]);
+
+    render(<WorkerPage />, { wrapper: I18nProvider });
+
+    const link = await screen.findByRole("link", { name: hi.bookings.title });
+    expect(link.getAttribute("href")).toBe("/worker/bookings/");
+  });
+
+  // The pilot's build: its bookings are only ever created by an admin.
+  it("hasNoBookingsLinkWhenBookingsAreOff", async () => {
+    for (const value of [undefined, "", "false", "TRUE", "1"]) {
+      vi.stubEnv("NEXT_PUBLIC_BOOKINGS_ENABLED", value);
+      services.outbox.list.mockResolvedValue([]);
+
+      render(<WorkerPage />, { wrapper: I18nProvider });
+
+      expect(await screen.findByText(hi.outbox.allSent)).toBeDefined();
+      expect(screen.queryByRole("link", { name: hi.bookings.title }), String(value)).toBeNull();
+      cleanup();
+    }
+  });
 });

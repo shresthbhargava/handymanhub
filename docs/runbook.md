@@ -14,6 +14,7 @@ For the person operating the pilot: the backend, the app in `frontend/` (served 
 ## Before the dry run
 
 - Create the photo bucket, apply the database grant and pass the restore drill (below).
+- Freeze each trade's version-1 [practical-test list](#practical-test-lists).
 - Onboard **at least two mentors per trade**, then the workers. A mentor never assesses their own capture, so with one mentor some items get no assessor.
 - Onboard a worker in two calls: `POST /api/v1/workers` (the listing), then `POST /api/v1/admin/workers` (login, consent, supervisor). Write down the `userId` and `workerProfileId` in the reply. On a `pilot` server the marketplace is closed, so only an admin can read any listing. The listing's name (and pincode, if it has one) is publicly readable only on a server whose marketplace is public, and there only while the listing is still pending its link (between the two calls, or after an onboarding that failed halfway); a linked listing is shown to admins only. Still create pilot listings **without a pincode**, in case a listing is left pending on such a server.
 - Logins are limited to 5 requests per 15 minutes per IP address. Phones behind one Wi-Fi or hotspot share that limit; raise `RATE_LIMIT_MAX_REQUESTS` for a group session (see [Backend deployment checklist](#backend-deployment-checklist)).
@@ -96,6 +97,7 @@ Leave the build, output and install fields alone: `vercel.json` overrides them.
 | `NEXT_PUBLIC_API_BASE_URL` | The backend's URL, e.g. `https://<backend-host>`, with no trailing slash. |
 | `NEXT_PUBLIC_MEDIA_ORIGIN` | The origin of the presigned photo URLs: the origin of `MEDIA_S3_ENDPOINT`, `https://<account-id>.r2.cloudflarestorage.com`. The backend signs path-style URLs, so the bucket name is not in the host. |
 | `NEXT_PUBLIC_PASSPORT_ENABLED` | Leave unset (off) for the pilot. Only `true` shows workers the "My passport" link and page; any other value is off. **Keep it off until a consent version covers sharing a passport outside the pilot**, and turn it on together with the backend's `app.passport.enabled`. |
+| `NEXT_PUBLIC_BOOKINGS_ENABLED` | Leave unset (off) for the pilot. Only `true` shows workers the "My bookings" link on their home screen; any other value is off. |
 | `NEXT_PUBLIC_VERIFY_ORIGIN` | The **production** app's origin, e.g. `https://<app-domain>`, with no path and no trailing slash. Every passport QR code points at `<this>/verify/#<passport>`. Use the production origin for Preview too, never a preview URL: a printed or shared QR code must still open after the preview is gone. |
 | `NEXT_PUBLIC_PASSPORT_KEYS` | Optional; leave unset for the pilot. The JSON that `GET /api/v1/passport/keys` answers, built into `/verify/` so that a phone that has never been online with the app can still check a passport's signature offline. Phones fetch and keep the keys anyway, so without it only a first, offline check shows "can't check yet". After a key rotation, update it and redeploy. A production build ignores the public RFC 8032 test key (kid `If4x36FU`) in it, as in every key list. |
 | `NEXT_PUBLIC_PASSPORT_ALLOW_TEST_KEY` | **Never set it on Vercel.** Only the e2e build (`frontend/playwright.config.ts`) sets it to `true`, so that its production build trusts the e2e stack's public RFC 8032 test key. |
@@ -262,6 +264,24 @@ then `./scripts/deploy.sh --no-pull --no-build`. `GET /api/v1/passport/keys` the
 
 **Status.** `POST /api/v1/passport/status` with `{"pid":"…"}` answers only `current` or `not_current`. It is public, limited to 60 requests per 15 minutes per client IP, and neither logged nor audited. A withdrawal **deletes** every passports row of the worker, so each of their passports answers `not_current`, as an unknown pid does (a verifier sees no difference). The rows are deleted rather than ended because an ended row keeps its `issued_at` (the token's `iat`) and its `ended_at` (next to the withdrawal's audit row), and joining on those times would link a passport someone was shown to the worker. The audit log records issuing and revoking (`PASSPORT_ISSUED`, `PASSPORT_REVOKED`) by the system actor, with counts only: no worker id, no pseudonym and no pid. So after a withdrawal no row names the passport together with the worker. That does not make an already-shown passport anonymous: someone with database access could still match it loosely, by its issue date and its per-trade counts, against the ratings that remain (without a name) after the withdrawal. The consent text that covers passports must say that withdrawing does not make a passport already shown anonymous.
 
+## Practical-test lists
+
+The tasks every worker in a trade is tested on ([analysis/README.md](../analysis/README.md#practical-test-task-selection), amendments 19 and 20). The admin's **practical-test lists** screen makes and freezes them; a trade with no frozen list cannot be tested.
+
+1. Make one list per trade. Put every safety-critical task of the trade on it. Freezing without one only warns: if you leave one out, log it in the deviations log with the reason.
+2. Freeze it before the first practical test. A frozen list never changes.
+3. At the first test of each list version of each trade, copy into the deviations log: the list id, its version and `taskCodesSha256` (all on the screen).
+4. Hold the next version's first test until the cohort's pinned analysis file (the first export pair after 02:00 IST on the day after its last test; [analysis/README.md](../analysis/README.md), amendment 1) **has been downloaded and logged**. The export keeps only the latest test of a worker on a task, so a later file can analyse only the newest version.
+5. Before freezing version N+1, **enter every test already held under version N**: none can be entered afterwards. Then freeze it, ticking the confirmation and giving a reason.
+
+## Workers' own bookings
+
+A worker sees their bookings under **My bookings**: they accept or decline a new one, start it from its scheduled date (the date in India) and mark it finished. An admin can still move any booking.
+
+This only matters once bookings exist. A pilot worker's listing is linked, so on a public server customers can't book it (404), and on the pilot server `/api/v1/bookings/**` is admin-only: every booking a pilot worker acts on was created by an admin through the API, and a worker with none sees an empty list. The end-to-end test (`frontend/e2e/bookings.spec.ts`) runs without the pilot profile.
+
+The list on the worker's phone keeps a completed or cancelled job for 30 days, without its address or notes.
+
 ## Reset a PIN, or a lost phone
 
 `POST /api/v1/admin/users/{userId}/pin` with `{"pin":"<6 digits>"}`. It sets the PIN, clears a lockout (5 wrong PINs lock for 15 minutes) and revokes the user's refresh tokens. To find a `userId`: `SELECT id, role FROM users WHERE phone = '<phone>';`.
@@ -290,6 +310,8 @@ So for a lost phone: reset the PIN, tell the worker that anything not yet sent f
 6. After 10 minutes, repeat the call once more: it deletes any photo uploaded through a still-live upload URL.
 7. Add it to the withdrawal list kept for restores. Older backups and downloaded CSV exports still hold their data.
 8. **Home set-up only:** if the worker had more than a handful of photos, the next nightly backup may refuse to sync photos because so many disappeared at once; the backup alert fires. Run `BACKUP_ACCEPT_DELETIONS=1 ./scripts/backup.sh` once, in `deploy/vm`. The deleted photos leave the off-site copy at most 31 days later.
+
+Withdrawal also cancels the worker's open bookings (pending, accepted or in progress). Completed ones stay, and every booking row keeps its link to the listing. The customer knows who they hired, so for anyone with database access the row links that person, through the listing and profile, to the records kept after withdrawal. A consent version that covers the marketplace must address this before customers can book participants.
 
 ## Assessment backlog
 
@@ -405,7 +427,8 @@ These need the owner, not code:
 
 - Create the Vercel project ([Frontend on Vercel](#frontend-on-vercel)) and add the R2 CORS rule ([Photo storage](#photo-storage-cloudflare-r2)).
 - The ethics committee's answer, and the final approved consent text in Hindi and English, replacing the `DRAFT` line.
-- A native speaker's check of every Hindi string in the app (`frontend/src/i18n/messages/hi.json`), in particular `verify.countsAsOf` (what a passport does not show after its issue day, rewritten 2026-12-30).
+- A native speaker's check of every Hindi string in the app (`frontend/src/i18n/messages/hi.json`), in particular the practical-test list strings (`admin.lists.*` and the assessor's list messages), `bookings.*`, `verify.countsAsOf` (what a passport does not show after its issue day, rewritten 2026-12-30).
 - A trial on the pilot's real phones, including capture with no signal and the camera. The automated tests run desktop Chromium emulating a Pixel 7.
 - Recruit and onboard **at least two mentors per trade**.
+- Choose each trade's tasks and freeze its version-1 [practical-test list](#practical-test-lists).
 - The restore drill ([Backup and restore](#backup-and-restore)).

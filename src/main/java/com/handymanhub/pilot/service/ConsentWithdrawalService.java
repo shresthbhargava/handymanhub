@@ -56,7 +56,7 @@ public class ConsentWithdrawalService {
 
     /** All of it or none of it. Repeating it is safe and changes nothing more. */
     // Locks, in this order: the worker's users row, their evidence, its
-    // assignments. READ_COMMITTED so that what follows the first lock sees what
+    // assignments, their listing, its open bookings. READ_COMMITTED so that what follows the first lock sees what
     // its previous holder committed.
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void withdraw(User admin, Long workerProfileId) {
@@ -74,6 +74,7 @@ public class ConsentWithdrawalService {
         practicalTests.eraseNotes(workerProfileId);
         consents.withdraw(worker.userId());
         boolean erased = accounts.erase(worker.userId());
+        listings.cancelOpenBookings(worker.workerListingId());
         listings.anonymise(worker.workerListingId());
 
         if (consented || erased || !withdrawn.isEmpty() || cancelled > 0) {
