@@ -41,6 +41,9 @@ services:
      # Without it issuing a passport answers 503; the pilot profile has passports off.
      PASSPORT_SIGNING_KEY: ${PASSPORT_SIGNING_KEY:-}
      PASSPORT_PUBLIC_KEY: ${PASSPORT_PUBLIC_KEY:-}
+     # One retired key, for rotation; empty is no key.
+     APP_PASSPORT_RETIREDKEYS_0_PUBLICKEY: ${PASSPORT_RETIRED_PUBLIC_KEY:-}
+     APP_PASSPORT_RETIREDKEYS_0_NOTAFTER: ${PASSPORT_RETIRED_NOT_AFTER:-}
     depends_on:
       mysql:
         condition: service_healthy

@@ -23,8 +23,10 @@ public class Passports {
     }
 
     /**
-     * Every passport of the worker answers not_current from now on, and no row
-     * names the worker any more. In the withdrawal's transaction, after it has
+     * Every passport of the worker answers not_current from now on, and no
+     * passports row names the worker any more. Audit rows never hold a pid
+     * (PASSPORT_ISSUED is recorded by the worker's pseudonym), so nothing then
+     * links a passport someone was shown to the worker. In the withdrawal's transaction, after it has
      * taken the worker's lock ({@code ConsentRegistry.lockWorker}). Returns how
      * many were still current.
      */

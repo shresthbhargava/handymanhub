@@ -97,7 +97,10 @@ public class PassportService {
         int superseded = passports.endOpen(worker.workerProfileId(), issuedAt, EndReason.SUPERSEDED);
         String pid = newPid();
         passports.save(new Passport(pid, worker.workerProfileId(), signer.kid(), issuedAt, expiresAt));
-        audit.record(new AuditActor(actor.getId(), actor.getRole().name()), "PASSPORT_ISSUED", "passport", pid,
+        // By the worker's pseudonym, never the pid: after a withdrawal no row may
+        // link a passport someone was shown to the worker.
+        audit.record(new AuditActor(actor.getId(), actor.getRole().name()), "PASSPORT_ISSUED",
+                "user", audit.workerPseudonym(worker.userId()),
                 Map.of("kid", signer.kid(), "trades", trades.size(), "nameForm", form.name(),
                         "superseded", superseded));
         String token = signer.sign(new PassportPayload(PassportPayload.VERSION, pid, name, trades,
@@ -139,6 +142,11 @@ public class PassportService {
                 .map(key -> new PassportKeysDto.Key(key.kid(), "OKP", "Ed25519", key.x(),
                         key.notAfter() == null ? null : key.notAfter().getEpochSecond()))
                 .toList());
+    }
+
+    /** Whether the key pair passed the startup probe, so a current key is published. */
+    public boolean hasCurrentKey() {
+        return keys.current().isPresent();
     }
 
     private WorkerRef ownProfile(User actor) {

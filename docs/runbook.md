@@ -230,18 +230,21 @@ shred -u passport-key.pem
 
 The first value is 64 characters (base64 PKCS#8), the second 60 (base64 X.509 SPKI). Both are needed: JDK 17 cannot work out the public key from the private one. Put them in `deploy/vm/.env` and redeploy (`./scripts/deploy.sh --no-pull --no-build`). Keep the signing key in the password manager; it is never logged. The startup log names the key by its `kid` (the first 8 characters of base64url(SHA-256(raw public key))): `Passport signing key kid=…`.
 
-**What a 503 means.** At startup the backend signs and checks a fixed probe. If either variable is missing, is not a valid Ed25519 key, or the two are not one pair, the app still starts but `POST /api/v1/me/passport` answers 503 with the reason (`PASSPORT_SIGNING_KEY or PASSPORT_PUBLIC_KEY is not configured`, `... is not a valid Ed25519 key`, or `PASSPORT_SIGNING_KEY and PASSPORT_PUBLIC_KEY are not one key pair`), and the log has a `Passports cannot be issued (503)` warning. Status and keys still answer. Fix the variables and redeploy.
+**What a 503 means.** At startup the backend signs and checks a fixed probe. If either variable is missing, is not a valid Ed25519 key, or the two are not one pair, the app still starts but `POST /api/v1/me/passport` answers 503 with the reason (`PASSPORT_SIGNING_KEY or PASSPORT_PUBLIC_KEY is not configured`, `... is not a valid Ed25519 key`, or `PASSPORT_SIGNING_KEY and PASSPORT_PUBLIC_KEY are not one key pair`), and the log has a `Passports cannot be issued (503)` warning (where passports are off, as on the pilot server, it only says `Passports are off`). Status and keys still answer. Fix the variables and redeploy.
 
-**Rotation.** Passports last 90 days. To rotate, generate a new pair, and add the **old public key** to the retired list with a `not-after` at least 90 days after the switch, so passports it signed keep verifying until they expire. In `deploy/vm/docker-compose.yml`, under the backend's `environment`, add:
+**Rotation.** Passports last 90 days. To rotate, generate a new pair and keep the **old public key** trusted, with a `not-after` at least 90 days after the switch, so passports it signed keep verifying until they expire. Everything goes in `deploy/vm/.env` (never edit the tracked `docker-compose.yml`: `deploy.sh` pulls with `git pull --ff-only`, and a local edit would stop it). The compose file passes one retired-key slot through:
 
-```yaml
-      APP_PASSPORT_RETIREDKEYS_0_PUBLICKEY: <old PASSPORT_PUBLIC_KEY>
-      APP_PASSPORT_RETIREDKEYS_0_NOTAFTER: 2027-07-01T00:00:00Z
+```bash
+# deploy/vm/.env
+PASSPORT_RETIRED_PUBLIC_KEY=<the old PASSPORT_PUBLIC_KEY>
+PASSPORT_RETIRED_NOT_AFTER=2027-07-01T00:00:00Z
+PASSPORT_SIGNING_KEY=<new>
+PASSPORT_PUBLIC_KEY=<new>
 ```
 
-(a second retired key is `_1_`, and so on), set the new pair in `.env`, and redeploy. `GET /api/v1/passport/keys` then lists the new key and the retired one with its `notAfter`; after that instant the retired key is dropped from the list and its passports can no longer be checked (they show as "can't check", never as "not genuine"). Phones cache the key list for a day, so for a day after a rotation a new passport may show "can't check" on a phone that checked one recently. **If the signing key leaked**, do not retire the old public key: drop it at once. Every passport it signed then shows "can't check"; ask workers to issue new ones.
+then `./scripts/deploy.sh --no-pull --no-build`. `GET /api/v1/passport/keys` then lists the new key and the retired one with its `notAfter`; after that instant the retired key is dropped from the list and its passports can no longer be checked (they show as "can't check", never as "not genuine"). Empty slot lines are ignored. One slot is enough as long as rotations are at least 90 days apart: by the next rotation the previous retired key's passports have all expired, so its lines are simply replaced. Two retired keys at once would need a second slot (`APP_PASSPORT_RETIREDKEYS_1_PUBLICKEY` and `_NOTAFTER`) added to the compose file in a commit on main. Phones cache the key list for a day (not at all while no current key is published), so for a day after a rotation a new passport may show "can't check" on a phone that checked one recently. **If the signing key leaked**, do not retire the old public key: drop it at once. Every passport it signed then shows "can't check"; ask workers to issue new ones.
 
-**Status.** `POST /api/v1/passport/status` with `{"pid":"…"}` answers only `current` or `not_current`. It is public, limited to 60 requests per 15 minutes per client IP, and neither logged nor audited. A withdrawal makes every passport of the worker `not_current` and removes the link from passport to worker.
+**Status.** `POST /api/v1/passport/status` with `{"pid":"…"}` answers only `current` or `not_current`. It is public, limited to 60 requests per 15 minutes per client IP, and neither logged nor audited. A withdrawal makes every passport of the worker `not_current` and removes the link from passport to worker. The audit log records issuing by the worker's pseudonym and never a pid, so after a withdrawal no row links a passport someone was shown to the worker.
 
 ## Reset a PIN, or a lost phone
 

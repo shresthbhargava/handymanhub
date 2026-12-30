@@ -22,6 +22,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -52,8 +53,10 @@ class PassportKeyMismatchIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.message").value(
                         "PASSPORT_SIGNING_KEY and PASSPORT_PUBLIC_KEY are not one key pair"));
+        // Not cached for a day: once the keys are fixed, phones must see them.
         mvc.perform(get("/api/v1/passport/keys"))
                 .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-cache"))
                 .andExpect(jsonPath("$.keys.length()").value(0));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM passports WHERE worker_profile_id = ?",
                 Integer.class, worker.workerProfileId()));

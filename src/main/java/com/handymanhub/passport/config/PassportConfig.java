@@ -13,6 +13,7 @@ public class PassportConfig {
     // running and issuing answering 503.
     @Bean
     public PassportKeys passportKeys(PassportProperties properties) {
-        return new PassportKeys(properties.signingKey(), properties.publicKey(), properties.retiredKeys());
+        return new PassportKeys(properties.signingKey(), properties.publicKey(), properties.retiredKeys(),
+                properties.enabled());
     }
 }

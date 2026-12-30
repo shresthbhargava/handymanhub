@@ -4,7 +4,15 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.handymanhub.AbstractIntegrationTest;
 import com.handymanhub.evidence.media.MediaStore;
+import com.handymanhub.audit.AuditService;
 import com.handymanhub.identity.AccountErasure;
+import com.handymanhub.identity.User;
+import com.handymanhub.identity.UserDirectory;
+import com.handymanhub.passport.service.PassportName;
+import com.handymanhub.passport.service.PassportService;
+import com.handymanhub.pilot.service.ConsentWithdrawalService;
+import org.springframework.boot.logging.LogLevel;
+import org.springframework.boot.logging.LoggingSystem;
 import com.handymanhub.identity.ConsentRegistry;
 import com.handymanhub.passport.token.PassportKey;
 import com.handymanhub.passport.token.PassportKeys;
@@ -91,6 +99,11 @@ class PassportIntegrationTest extends AbstractIntegrationTest {
     @Autowired ConsentRegistry consents;
     @Autowired AccountErasure accounts;
     @Autowired PlatformTransactionManager transactionManager;
+    @Autowired AuditService auditService;
+    @Autowired LoggingSystem loggingSystem;
+    @Autowired PassportService passportService;
+    @Autowired ConsentWithdrawalService withdrawals;
+    @Autowired UserDirectory users;
 
     private EvidenceFlows flows;
     private TradeRef trade;
@@ -143,8 +156,15 @@ class PassportIntegrationTest extends AbstractIntegrationTest {
         assertEquals(checked.payload().pid(), row.get("PID"));
         assertEquals(publishedKeys().get(0).kid(), row.get("KID"));
         assertEquals(audits + 1, audits("PASSPORT_ISSUED"));
-        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM audit_events WHERE action = 'PASSPORT_ISSUED' "
-                + "AND entity_id = ?", Integer.class, pid));
+        // By the worker's pseudonym: no audit row holds a pid, so nothing links a
+        // passport to the worker once a withdrawal has unlinked the passports row.
+        Map<String, Object> audit = jdbc.queryForMap("SELECT entity_type, entity_id, details_json FROM audit_events "
+                + "WHERE action = 'PASSPORT_ISSUED' ORDER BY id DESC LIMIT 1");
+        assertEquals("user", audit.get("entity_type"));
+        assertEquals(auditService.workerPseudonym(worker.userId()), audit.get("entity_id"));
+        assertFalse(audit.get("details_json").toString().contains(pid), audit.toString());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM audit_events WHERE entity_id = ? "
+                + "OR details_json LIKE ?", Integer.class, pid, "%" + pid + "%"));
         assertEquals("current", statusOf(pid));
     }
 
@@ -290,14 +310,52 @@ class PassportIntegrationTest extends AbstractIntegrationTest {
         TestWorker worker = workerWithEvidence(1);
         String pid = issued(worker, "FULL").get("pid").asText();
         String unknown = "ZzZzZzZzZzZzZzZzZzZzZz";
-
-        assertEquals("current", statusOf(pid));
-        assertEquals("not_current", statusOf(unknown));
-        mvc.perform(post(STATUS).contentType(MediaType.APPLICATION_JSON).content(unknown + " not json"))
-                .andExpect(status().isOk());
+        // So that a debug or trace line in the module would be caught too.
+        loggingSystem.setLogLevel("com.handymanhub.passport", LogLevel.TRACE);
+        try {
+            assertEquals("current", statusOf(pid));
+            assertEquals("not_current", statusOf(unknown));
+            mvc.perform(post(STATUS).contentType(MediaType.APPLICATION_JSON).content(unknown + " not json"))
+                    .andExpect(status().isOk());
+        } finally {
+            loggingSystem.setLogLevel("com.handymanhub.passport", null);
+        }
 
         assertFalse(output.getAll().contains(pid));
         assertFalse(output.getAll().contains(unknown));
+    }
+
+    // The other direction: an issue holds the worker's lock, and the withdrawal
+    // waits for it; once it gets it, the new passport is revoked with the rest.
+    @Test
+    void aWithdrawalWaitsForAnIssueInProgressAndRevokesIt() throws Exception {
+        TestWorker worker = workerWithEvidence(1);
+        User workerUser = users.byIds(List.of(worker.userId())).get(worker.userId());
+        User admin = users.byIds(List.of(fixtures.admin().userId())).values().iterator().next();
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            TransactionTemplate issuing = new TransactionTemplate(transactionManager);
+            issuing.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+            CompletableFuture<Void> withdrawal = new CompletableFuture<>();
+            String pid = issuing.execute(tx -> {
+                String issuedPid = passportService.issue(workerUser, PassportName.Form.FULL).pid();
+                withdrawal.completeAsync(() -> {
+                    withdrawals.withdraw(admin, worker.workerProfileId());
+                    return null;
+                }, pool);
+                assertThrows(TimeoutException.class, () -> withdrawal.get(500, TimeUnit.MILLISECONDS),
+                        "the withdrawal did not wait for the issue's lock");
+                return issuedPid;
+            });
+            withdrawal.get(20, TimeUnit.SECONDS);
+
+            assertEquals("not_current", statusOf(pid));
+            assertEquals("WITHDRAWN", jdbc.queryForObject("SELECT end_reason FROM passports WHERE pid = ?",
+                    String.class, pid));
+            assertEquals(0, passportRows(worker));
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     // pid is base64url, so case matters. On MySQL a case-insensitive collation

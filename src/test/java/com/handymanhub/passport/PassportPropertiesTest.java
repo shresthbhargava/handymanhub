@@ -18,6 +18,31 @@ import static org.assertj.core.api.Assertions.assertThat;
 // they must bind to app.passport.*, retired keys included.
 class PassportPropertiesTest {
 
+    // deploy/vm/docker-compose.yml passes PASSPORT_RETIRED_PUBLIC_KEY and
+    // PASSPORT_RETIRED_NOT_AFTER through as the first slot, empty when unset:
+    // the app must still start, with no retired key.
+    @Test
+    void anEmptyRetiredSlotStillStarts() {
+        new ApplicationContextRunner(() -> context(Map.of(
+                        "APP_PASSPORT_RETIREDKEYS_0_PUBLICKEY", "",
+                        "APP_PASSPORT_RETIREDKEYS_0_NOTAFTER", "")))
+                .withUserConfiguration(PassportConfig.class)
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context.getBean(PassportKeys.class).published(Instant.now())).isEmpty();
+                });
+    }
+
+    private static org.springframework.context.annotation.AnnotationConfigApplicationContext context(
+            Map<String, Object> variables) {
+        var context = new org.springframework.context.annotation.AnnotationConfigApplicationContext();
+        StandardEnvironment env = new StandardEnvironment();
+        env.getPropertySources().addFirst(new SystemEnvironmentPropertySource(
+                "test-" + StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME, variables));
+        context.setEnvironment(env);
+        return context;
+    }
+
     @Test
     void environmentVariablesAsTheRunbookWritesThem() {
         new ApplicationContextRunner(() -> {

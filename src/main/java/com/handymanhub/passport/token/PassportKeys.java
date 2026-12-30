@@ -34,7 +34,16 @@ public class PassportKeys {
     private final List<PassportKey> retired;
     private final String problem;
 
+    /** As where passports are enabled. */
     public PassportKeys(String signingKey, String publicKey, List<Retired> retiredKeys) {
+        this(signingKey, publicKey, retiredKeys, true);
+    }
+
+    /**
+     * {@code enabled} only changes the startup log: where passports are off
+     * (the pilot server) missing keys are expected, so no 503 warning.
+     */
+    public PassportKeys(String signingKey, String publicKey, List<Retired> retiredKeys, boolean enabled) {
         PassportSigner readySigner = null;
         PassportKey readyKey = null;
         String trouble = null;
@@ -60,7 +69,9 @@ public class PassportKeys {
         this.current = readyKey;
         this.problem = trouble;
         this.retired = retired(retiredKeys);
-        if (trouble != null) {
+        if (!enabled) {
+            log.info("Passports are off (app.passport.enabled=false)");
+        } else if (trouble != null) {
             log.warn("Passports cannot be issued (503): {}", trouble);
         } else {
             log.info("Passport signing key kid={}, {} retired key(s)", current.kid(), retired.size());
@@ -94,6 +105,10 @@ public class PassportKeys {
     private static List<PassportKey> retired(List<Retired> configured) {
         List<PassportKey> keys = new ArrayList<>();
         for (Retired entry : configured == null ? List.<Retired>of() : configured) {
+            // An empty slot (the compose file passes one through, empty when unset).
+            if (entry == null || blank(entry.publicKey()) && entry.notAfter() == null) {
+                continue;
+            }
             try {
                 if (entry.notAfter() == null) {
                     throw new IllegalArgumentException("no notAfter");

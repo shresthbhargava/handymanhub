@@ -75,7 +75,11 @@ public class PassportController {
     @GetMapping("/passport/keys")
     public ResponseEntity<PassportKeysDto> keys() {
         requireEnabled();
-        return ResponseEntity.ok().cacheControl(KEYS_CACHE).body(passports.keys());
+        PassportKeysDto keys = passports.keys();
+        // Without a current key (missing or broken pair) phones must not keep
+        // that answer for a day: they check again once the keys are fixed.
+        return ResponseEntity.ok().cacheControl(passports.hasCurrentKey() ? KEYS_CACHE : CacheControl.noCache())
+                .body(keys);
     }
 
     // Read here, not by the message converter: a body that fails to parse is
