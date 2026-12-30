@@ -1,0 +1,125 @@
+import { verifyPassport, type PassportKey, type PassportPayload, type Verification } from "./verify";
+
+/** Where this device keeps the keys it last fetched, so it can check offline later. */
+export const KEYS_STORAGE_KEY = "hunarsetu.passportKeys";
+
+/**
+ * What /verify/ says. The first four are genuine passports. key_unknown: this
+ * device can't check it yet (a key or format it doesn't know); never "not
+ * genuine". browser: this browser has no secure context or crypto to check with.
+ */
+export type CheckOutcome =
+  | { state: "current" | "not_current" | "expired" | "status_unknown"; payload: PassportPayload }
+  | { state: "key_unknown" | "browser" | "not_genuine" };
+
+export type CheckDeps = {
+  apiBase: string;
+  /** Plain fetch: these calls are public, and must never send a login. */
+  fetch: typeof fetch;
+  storage: Pick<Storage, "getItem" | "setItem"> | null;
+  now: () => number;
+  canVerify: () => boolean;
+  /** Keys built into the page, for a device that has never fetched any. */
+  bundled?: PassportKey[];
+};
+
+const TIMEOUT_MS = 10_000;
+
+/** The keys in a /api/v1/passport/keys answer (JWKs), or null if it is not one. */
+export function parseKeys(body: unknown): PassportKey[] | null {
+  const keys = (body as { keys?: unknown } | null)?.keys;
+  if (!Array.isArray(keys)) return null;
+  return keys.flatMap((key): PassportKey[] => {
+    const { kid, kty, crv, x, notAfter } = (key ?? {}) as Record<string, unknown>;
+    if (kty !== "OKP" || crv !== "Ed25519" || typeof kid !== "string" || typeof x !== "string") return [];
+    if (notAfter !== null && notAfter !== undefined && !Number.isSafeInteger(notAfter)) return [];
+    return [{ kid, x, notAfter: (notAfter as number | null | undefined) ?? null }];
+  });
+}
+
+function storedKeys(deps: CheckDeps): PassportKey[] | null {
+  try {
+    const stored = deps.storage?.getItem(KEYS_STORAGE_KEY);
+    return stored ? parseKeys(JSON.parse(stored)) : null;
+  } catch {
+    return null;
+  }
+}
+
+const request = (deps: CheckDeps, path: string, init: RequestInit) =>
+  deps.fetch(`${deps.apiBase}${path}`, { ...init, credentials: "omit", signal: AbortSignal.timeout(TIMEOUT_MS) });
+
+/** The server's keys, kept on this device; null without a usable answer. */
+async function fetchKeys(deps: CheckDeps, cache: RequestCache): Promise<PassportKey[] | null> {
+  try {
+    const response = await request(deps, "/api/v1/passport/keys", { cache });
+    if (!response.ok) return null;
+    const keys = parseKeys(await response.json());
+    if (keys) {
+      try {
+        // Kept as the server sent them, minus what this page can't use.
+        const jwks = keys.map((key) => ({ ...key, kty: "OKP", crv: "Ed25519" }));
+        deps.storage?.setItem(KEYS_STORAGE_KEY, JSON.stringify({ keys: jwks }));
+      } catch {
+        // Storage full or blocked: this check still works.
+      }
+    }
+    return keys;
+  } catch {
+    return null;
+  }
+}
+
+async function status(deps: CheckDeps, pid: string): Promise<"current" | "not_current" | "status_unknown"> {
+  try {
+    const response = await request(deps, "/api/v1/passport/status", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      // The pid only: the passport itself never leaves this device.
+      body: JSON.stringify({ pid }),
+      cache: "no-store",
+    });
+    if (!response.ok) return "status_unknown";
+    const answer = ((await response.json()) as { status?: unknown } | null)?.status;
+    return answer === "current" || answer === "not_current" ? answer : "status_unknown";
+  } catch {
+    return "status_unknown";
+  }
+}
+
+export async function checkPassport(token: string, deps: CheckDeps): Promise<CheckOutcome> {
+  if (!deps.canVerify()) return { state: "browser" };
+  try {
+    // Fresh keys when online (the HTTP cache may answer); else those kept here.
+    const keys = (await fetchKeys(deps, "default")) ?? storedKeys(deps) ?? deps.bundled ?? [];
+    let result: Verification = await verifyPassport(token, keys, deps.now());
+    if (result.verdict === "cannot_check" && result.reason === "key") {
+      // Perhaps a key newer than the cached answer: ask the server itself, once.
+      const fresh = await fetchKeys(deps, "reload");
+      if (fresh) result = await verifyPassport(token, fresh, deps.now());
+    }
+    switch (result.verdict) {
+      case "not_genuine":
+        return { state: "not_genuine" };
+      case "cannot_check":
+        return { state: "key_unknown" };
+      case "expired":
+        return { state: "expired", payload: result.payload };
+      case "genuine":
+        return { state: await status(deps, result.payload.pid), payload: result.payload };
+    }
+  } catch {
+    // The crypto failed to run: this browser can't check, which says nothing about the passport.
+    return { state: "browser" };
+  }
+}
+
+/** Whether this browser can check a signature: WebCrypto needs a secure context. */
+export function browserCanVerify(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    window.isSecureContext === true &&
+    typeof globalThis.crypto?.subtle?.digest === "function" &&
+    typeof TextDecoder === "function"
+  );
+}
