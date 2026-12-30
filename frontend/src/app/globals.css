@@ -449,3 +449,39 @@ table.terms {
 .rows .notes {
   white-space: pre-wrap;
 }
+
+/* Verify */
+.fields textarea {
+  display: block;
+  width: 100%;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+
+.verify-result {
+  margin-block: 1rem;
+  padding: 0.5rem 1rem;
+  border: 3px solid;
+  border-radius: 0.5rem;
+}
+
+.verify-current {
+  border-color: #15803d;
+}
+
+.verify-not_genuine {
+  border-color: #b91c1c;
+}
+
+.passport-trades {
+  padding: 0;
+  list-style: none;
+}
+
+.passport-trades h3 {
+  margin-block-end: 0;
+}
+
+.passport-trades p {
+  margin-block: 0.25rem;
+}
