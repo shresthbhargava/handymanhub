@@ -62,7 +62,7 @@ public class PracticalTestService {
         if (!consents.hasActiveConsent(worker.userId())) {
             throw new ConflictException("Worker has no active consent");
         }
-        PracticalTest test = tests.save(new PracticalTest(request.workerProfileId(), request.taskId(),
+        PracticalTest test = tests.save(new PracticalTest(request.workerProfileId(), request.taskId(), null,
                 assessor.getId(), request.score(), conductedAt, request.notes(), now));
         audit.record(new AuditActor(assessor.getId(), assessor.getRole().name()), "PRACTICAL_TEST_RECORDED",
                 "practical_test", String.valueOf(test.getId()),
