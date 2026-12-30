@@ -120,7 +120,7 @@ public class BookingController {
             - Provide workerId OR contractorId — never both, never neither
             - Worker must be available
             - Worker must not already be booked on that date
-            - Contractor must be verified
+            - Contractor must be verified and not already booked on that date (409)
             - Scheduled date cannot be in the past
             """
     )

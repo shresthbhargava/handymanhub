@@ -85,7 +85,7 @@ public class BookingService {
     // booking can only overlap a new one if it started within this many days.
     private static final int MAX_DURATION_DAYS = 365;
 
-    // READ_COMMITTED: after waiting on the worker lock, the overlap query must
+    // READ_COMMITTED: after waiting on the worker or contractor lock, the overlap query must
     // see the booking the previous holder just committed. Under MySQL's default
     // REPEATABLE READ it could read an older snapshot and miss it.
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -138,33 +138,33 @@ public class BookingService {
                         "Worker id=" + workerId + " is not available");
             }
 
-            int days = durationDays != null ? durationDays : 1;
-            LocalDate newEnd = scheduledDate.plusDays(days - 1);
+            LocalDate newEnd = lastDay(scheduledDate, durationDays);
             List<Booking> nearby = bookingRepository.findActiveWorkerBookingsStartingBetween(
                     workerId, scheduledDate.minusDays(MAX_DURATION_DAYS - 1), newEnd, Status.CANCELLED);
-
-            // Two date ranges overlap when each one starts before the other ends.
-            for (Booking existing : nearby) {
-                LocalDate existingStart = existing.getScheduledDate();
-                LocalDate existingEnd = existingStart.plusDays(existing.getDurationDays() - 1);
-                boolean overlaps = !existingStart.isAfter(newEnd) && !existingEnd.isBefore(scheduledDate);
-                if (overlaps) {
-                    LocalDate clashDay = existingStart.isAfter(scheduledDate) ? existingStart : scheduledDate;
-                    throw new IllegalArgumentException(
-                            "Worker id=" + workerId + " is already booked on " + clashDay);
-                }
-            }
+            firstClash(nearby, scheduledDate, newEnd).ifPresent(clashDay -> {
+                throw new IllegalArgumentException(
+                        "Worker id=" + workerId + " is already booked on " + clashDay);
+            });
         }
 
         Contractor contractor = null;
         if (contractorId != null) {
-            contractor = contractorRepository.findById(contractorId)
+            // Locked like the worker above: a contractor is one crew.
+            contractor = contractorRepository.findByIdForUpdate(contractorId)
                     .orElseThrow(() -> new ResourceNotFoundException("Contractor", contractorId));
 
             if (!contractor.getVerified()) {
                 throw new IllegalArgumentException(
                         "Contractor id=" + contractorId + " is not verified yet");
             }
+
+            LocalDate newEnd = lastDay(scheduledDate, durationDays);
+            List<Booking> nearby = bookingRepository.findActiveContractorBookingsStartingBetween(
+                    contractorId, scheduledDate.minusDays(MAX_DURATION_DAYS - 1), newEnd, Status.CANCELLED);
+            firstClash(nearby, scheduledDate, newEnd).ifPresent(clashDay -> {
+                throw new ConflictException(
+                        "Contractor id=" + contractorId + " is already booked on " + clashDay);
+            });
         }
 
         Booking booking = Booking.builder()
@@ -182,6 +182,23 @@ public class BookingService {
         Booking saved = bookingRepository.save(booking);
         log.info("Booking created id={} status=PENDING", saved.getId());
         return saved;
+    }
+
+    private static LocalDate lastDay(LocalDate first, Integer durationDays) {
+        return first.plusDays((durationDays != null ? durationDays : 1) - 1);
+    }
+
+    /** The first day of from..to that one of the bookings already takes, if any does. */
+    private static Optional<LocalDate> firstClash(List<Booking> bookings, LocalDate from, LocalDate to) {
+        for (Booking existing : bookings) {
+            LocalDate start = existing.getScheduledDate();
+            LocalDate end = lastDay(start, existing.getDurationDays());
+            // Two date ranges overlap when each one starts before the other ends.
+            if (!start.isAfter(to) && !end.isBefore(from)) {
+                return Optional.of(start.isAfter(from) ? start : from);
+            }
+        }
+        return Optional.empty();
     }
 
     @Transactional

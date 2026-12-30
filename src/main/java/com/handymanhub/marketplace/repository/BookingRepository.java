@@ -50,6 +50,16 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
                                                           @Param("to") LocalDate to,
                                                           @Param("cancelled") Status cancelled);
 
+    // The same for a contractor's bookings.
+    @Query("SELECT b FROM Booking b " +
+            "WHERE b.contractor.id = :contractorId " +
+            "AND b.status != :cancelled " +
+            "AND b.scheduledDate BETWEEN :from AND :to")
+    List<Booking> findActiveContractorBookingsStartingBetween(@Param("contractorId") Long contractorId,
+                                                              @Param("from") LocalDate from,
+                                                              @Param("to") LocalDate to,
+                                                              @Param("cancelled") Status cancelled);
+
     @Query("SELECT COALESCE(SUM(w.dailyRate * b.durationDays), 0) " +
             "FROM Booking b JOIN b.worker w " +
             "WHERE b.status = 'COMPLETED'")

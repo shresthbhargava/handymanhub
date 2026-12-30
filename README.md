@@ -88,7 +88,7 @@ Controller → Service → Repository → MySQL
 | `/customers/**` | `ADMIN` (contains other people's contact details) |
 | Create booking | Only for your own customer profile |
 | Read / list bookings | Customers see only their own; admins see all |
-| Booking status | Admin moves the lifecycle; a customer may only cancel their own |
+| Booking status | Admin moves the lifecycle; a customer may only cancel their own; a worker accepts, declines, starts and completes their own under `/me/bookings` |
 | Worker booking history | `ADMIN` (contains customer addresses) |
 | Review | Only the customer who made the (completed) booking |
 
@@ -103,9 +103,9 @@ A customer login is linked to its customer profile by email. That rule is in one
 
 ## Preventing double bookings
 
-A worker can never hold two overlapping bookings, even when requests arrive at the same moment.
+A worker or a contractor (one crew) can never be given two overlapping bookings, even when requests arrive at the same moment.
 
-1. `create()` locks the worker row (`SELECT … FOR UPDATE`). Requests for the same worker queue up; requests for different workers don't block each other.
+1. `create()` locks the worker's or the contractor's row (`SELECT … FOR UPDATE`). Requests for the same one queue up; requests for different ones don't block each other. Every status change locks the booking's row in the same way, so a customer's cancel and a worker's start can't both win.
 2. The method runs at `READ COMMITTED`, so after waiting on the lock the overlap check sees the booking the previous request just committed. With the lock alone, MySQL's default `REPEATABLE READ` reads an older snapshot: in testing, 8 concurrent requests still produced 8 bookings.
 3. It compares date ranges, not just start dates. Bookings overlap when `start1 ≤ end2` and `end1 ≥ start2`, so a 3-day job on the 10th blocks the 11th.
 
@@ -132,6 +132,8 @@ A worker can never hold two overlapping bookings, even when requests arrive at t
 | POST | `/api/v1/bookings` | Customer (own profile) |
 | PATCH | `/api/v1/bookings/{id}/status` · `/bookings/{id}/cancel` | See rules above |
 | GET | `/api/v1/bookings/worker/{workerId}` | Admin |
+| GET | `/api/v1/me/bookings` | Worker (their own) |
+| POST | `/api/v1/me/bookings/{id}/status` | Worker (their own): PENDING → CONFIRMED or CANCELLED, CONFIRMED → IN_PROGRESS (from the scheduled date), IN_PROGRESS → COMPLETED |
 | POST | `/api/v1/reviews` | Booking's customer |
 
 **On the pilot server (the `pilot` profile, e.g. `SPRING_PROFILES_ACTIVE=vm,pilot`) the marketplace is closed:** every "Public" `GET`/`HEAD` of `/skills/**`, `/workers/**`, `/contractors/verified` and `/reviews/**` above is admin-only, every method of `/bookings/**` and `/reviews/**` is admin-only, and `POST /api/v1/auth/register` answers 403 "Registration is closed" (accounts are made by an admin). `/trades/**` and `/consent/current` stay public. See [docs/runbook.md](docs/runbook.md#real-participants-only-on-a-pilot-deployment).
@@ -404,7 +406,6 @@ Older Railway deployments had their schema created by Hibernate (`ddl-auto: upda
 These are known and deliberate gaps, not hidden ones:
 
 - **Login ↔ customer link is by email**, not a foreign key. Worker logins are linked by foreign key.
-- **Contractor bookings are not checked for overlaps**; only individual workers are.
 - **The rate limiter is in-memory**, so it is per instance. Running several instances needs a shared store (e.g. Redis + Bucket4j).
 - **Access tokens last 15 minutes.** Consent withdrawal is effective immediately. A PIN reset revokes refresh tokens, but an access token already issued works until it expires.
 - **The real R2 adapter is tested only when `MEDIA_S3_*` secrets are configured.** Without them CI checks its offline presigning, not real storage calls.
@@ -412,7 +413,6 @@ These are known and deliberate gaps, not hidden ones:
 - **Worker listings are public**, including pilot workers' names, until they withdraw. Phone numbers are returned only to an admin (a listing's phone is that worker's login id). A pincode is public if the listing has one.
 - **Mentors cannot read a worker's competency** in Phase 1A: it would show them other raters' ratings.
 - **Unassigned evidence is not reassigned.** It happens when a trade has no eligible mentor; see the runbook.
-- **Workers can't act on bookings** through the API; an admin moves them through the lifecycle.
 - **Reviews are customer ratings**, separate from the mentor assessments behind the skill card.
 
 **The pilot app (frontend):**

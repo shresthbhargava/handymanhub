@@ -122,7 +122,7 @@ class BookingServiceTest {
     void createBooking_withContractor_success() {
         when(customerRepository.findById(1L)).thenReturn(Optional.of(customer));
         when(skillRepository.findById(1L)).thenReturn(Optional.of(skill));
-        when(contractorRepository.findById(1L)).thenReturn(Optional.of(contractor));
+        when(contractorRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(contractor));
         when(bookingRepository.save(any(Booking.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -224,7 +224,7 @@ class BookingServiceTest {
 
         when(customerRepository.findById(1L)).thenReturn(Optional.of(customer));
         when(skillRepository.findById(1L)).thenReturn(Optional.of(skill));
-        when(contractorRepository.findById(1L)).thenReturn(Optional.of(contractor));
+        when(contractorRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(contractor));
 
         IllegalArgumentException ex = assertThrows(
                 IllegalArgumentException.class,
