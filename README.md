@@ -292,12 +292,13 @@ scripts/e2e-stack.sh down
 
 ### Environment
 
-Both are read at build time; see [`frontend/.env.example`](frontend/.env.example).
+All three are read at build time; see [`frontend/.env.example`](frontend/.env.example).
 
 | Variable | Default | What it is |
 |---|---|---|
 | `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:8081` | The backend, no trailing slash. |
 | `NEXT_PUBLIC_MEDIA_ORIGIN` | none | The origin of the backend's presigned photo URLs (for R2, `https://<account-id>.r2.cloudflarestorage.com`). It goes into the Content-Security-Policy; the build refuses to run without it for production or a non-local API. |
+| `NEXT_PUBLIC_VERIFY_ORIGIN` | this page's origin (local builds only) | The production app's origin, where passport QR codes point (`<origin>/verify/#<passport>`). The build refuses to run without it for production or a non-local API. |
 
 The backend must list the app's origin in `APP_CORS_ALLOWED_ORIGINS`. Vercel's build settings and headers are in [`frontend/vercel.json`](frontend/vercel.json). Deploying on Vercel, the R2 CORS rule and the post-deploy smoke test: [docs/runbook.md](docs/runbook.md#frontend-on-vercel).
 

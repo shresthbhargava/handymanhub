@@ -95,8 +95,9 @@ Leave the build, output and install fields alone: `vercel.json` overrides them.
 |---|---|
 | `NEXT_PUBLIC_API_BASE_URL` | The backend's URL, e.g. `https://<backend-host>`, with no trailing slash. |
 | `NEXT_PUBLIC_MEDIA_ORIGIN` | The origin of the presigned photo URLs: the origin of `MEDIA_S3_ENDPOINT`, `https://<account-id>.r2.cloudflarestorage.com`. The backend signs path-style URLs, so the bucket name is not in the host. |
+| `NEXT_PUBLIC_VERIFY_ORIGIN` | The **production** app's origin, e.g. `https://<app-domain>`, with no path and no trailing slash. Every passport QR code points at `<this>/verify/#<passport>`. Use the production origin for Preview too, never a preview URL: a printed or shared QR code must still open after the preview is gone. |
 
-The build refuses to run without `NEXT_PUBLIC_MEDIA_ORIGIN` when it is a production build (`VERCEL_ENV=production`) or the API is not on `localhost`. Without it the page's Content-Security-Policy would block every photo upload and preview, and the phones would keep the photos waiting as if offline.
+The build refuses to run without `NEXT_PUBLIC_MEDIA_ORIGIN` or `NEXT_PUBLIC_VERIFY_ORIGIN` when it is a production build (`VERCEL_ENV=production`) or the API is not on `localhost`. Without the media origin the page's Content-Security-Policy would block every photo upload and preview, and the phones would keep the photos waiting as if offline. Without the verify origin each passport link would point at whatever address the worker opened the app on. The build also refuses a verify origin that has a path, query or fragment.
 
 **Headers**, from `frontend/vercel.json`:
 

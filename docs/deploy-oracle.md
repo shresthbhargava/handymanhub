@@ -144,7 +144,7 @@ It must answer `{"status":"UP"}`. Then delete the `ADMIN_EMAIL` and `ADMIN_PASSW
 
 ## 9. Connect the frontend
 
-1. In Vercel, set `NEXT_PUBLIC_API_BASE_URL=https://hunarsetu-api.duckdns.org` and `NEXT_PUBLIC_MEDIA_ORIGIN=https://<account-id>.r2.cloudflarestorage.com`, for Production and Preview. Then redeploy. See [Frontend on Vercel](runbook.md#frontend-on-vercel).
+1. In Vercel, set `NEXT_PUBLIC_API_BASE_URL=https://hunarsetu-api.duckdns.org`, `NEXT_PUBLIC_MEDIA_ORIGIN=https://<account-id>.r2.cloudflarestorage.com` and `NEXT_PUBLIC_VERIFY_ORIGIN=<the production app's origin>`, for Production and Preview. Then redeploy. See [Frontend on Vercel](runbook.md#frontend-on-vercel).
 2. Put the Vercel production URL in `.env` as `APP_CORS_ALLOWED_ORIGINS`, and the same URL in the R2 evidence bucket's CORS rule.
 3. Apply the new `.env`: `./scripts/deploy.sh --no-pull --no-build`.
 

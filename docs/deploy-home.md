@@ -154,6 +154,7 @@ In Vercel, set these for Production and Preview, then redeploy:
 |---|---|
 | `NEXT_PUBLIC_API_BASE_URL` | `https://<API_DOMAIN>` |
 | `NEXT_PUBLIC_MEDIA_ORIGIN` | `https://<API_DOMAIN>`. Photos are served from the same address here. |
+| `NEXT_PUBLIC_VERIFY_ORIGIN` | The production app's origin, e.g. `https://<app-domain>`. Passport QR codes point here; use the production origin for Preview too. |
 
 See [Frontend on Vercel](runbook.md#frontend-on-vercel) for the rest of the Vercel settings.
 
