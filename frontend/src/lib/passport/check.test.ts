@@ -51,6 +51,8 @@ describe("checkPassport", () => {
     const [status] = statusCalls(calls);
     expect(status.init?.method).toBe("POST");
     expect(status.init?.body).toBe(JSON.stringify({ pid: golden.payload.pid }));
+    // Asked afresh every time: a cached "current" could hide a revocation.
+    expect(status.init?.cache).toBe("no-store");
     for (const call of calls) {
       expect(call.url + String(call.init?.body ?? "")).not.toContain(golden.token.split(".")[2]);
       expect(new Headers(call.init?.headers).has("Authorization")).toBe(false);

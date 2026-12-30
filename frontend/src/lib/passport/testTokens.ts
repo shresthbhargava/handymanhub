@@ -1,17 +1,15 @@
-import { readFileSync } from "node:fs";
 import { signAsync } from "@noble/ed25519";
+// The backend's golden passport (RFC 8032 TEST 1 key), the file JUnit reads.
+import fixture from "../../../../src/test/resources/passport/golden-token.json" with { type: "json" };
 import type { PassportKey } from "./verify";
 
-/** The backend's golden passport (RFC 8032 TEST 1 key), read where JUnit reads it. */
 export const golden: {
   signingKeyPkcs8: string;
   publicKeyRaw: string;
   kid: string;
   payload: Record<string, unknown>;
   token: string;
-} = JSON.parse(
-  readFileSync(new URL("../../../../src/test/resources/passport/golden-token.json", import.meta.url), "utf8"),
-);
+} = fixture;
 
 export const goldenKey: PassportKey = { kid: golden.kid, x: golden.publicKeyRaw, notAfter: null };
 
