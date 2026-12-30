@@ -4,6 +4,7 @@ import com.handymanhub.assessment.AssessmentQueries;
 import com.handymanhub.assessment.RecordedRating;
 import com.handymanhub.audit.AuditActor;
 import com.handymanhub.audit.AuditService;
+import com.handymanhub.catalogue.TaskInfo;
 import com.handymanhub.catalogue.TradeCatalogue;
 import com.handymanhub.evidence.EvidenceQueries;
 import com.handymanhub.evidence.EvidenceSummary;
@@ -25,9 +26,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -70,6 +73,10 @@ public class PilotExportService {
      * One row per worker and task on their skill card. task_score is corrected by
      * the current bias model, named in bias_model ("none" before the first run);
      * task_score_raw is the same score uncorrected. One model for the whole file.
+     * <p>
+     * A tested task with no submitted evidence has a row too: its task_score,
+     * task_score_raw, bias_model and n_eff are empty and counted_evidence is 0.
+     * Each worker's rows are in trade code, then task code, order.
      */
     @Transactional
     public String competencyCsv(User admin) {
@@ -80,19 +87,44 @@ public class PilotExportService {
         BiasModel model = biasModels.current();
         Map<Long, String> workers = consentingWorkers();
         Map<Long, Map<Long, PracticalTestResult>> tests = practicalTests.latestFor(workers.keySet());
+        Map<Long, String> tradeCodes = new HashMap<>();
         workers.entrySet().stream().sorted(Map.Entry.comparingByValue()).forEach(worker -> {
+            Map<Long, PracticalTestResult> tested = tests.getOrDefault(worker.getKey(), Map.of());
+            List<CompetencyRow> rows = new ArrayList<>();
+            Set<Long> withEvidence = new HashSet<>();
             for (TradeCompetency trade : competency.forWorker(worker.getKey(), model)) {
                 for (TaskScore task : trade.tasks()) {
-                    PracticalTestResult test = tests.getOrDefault(worker.getKey(), Map.of()).get(task.taskId());
-                    csv.row(worker.getValue(), trade.tradeCode(), task.code(), task.difficulty(),
+                    withEvidence.add(task.taskId());
+                    rows.add(new CompetencyRow(trade.tradeCode(), task.code(), task.difficulty(),
                             task.safetyCritical(), task.score(), VciCalculator.rawScore(task), model.label(),
-                            task.nEff(), task.countedEvidence(),
-                            test == null ? null : test.score(), test == null ? null : test.conductedAt());
+                            task.nEff(), task.countedEvidence(), tested.get(task.taskId())));
                 }
+            }
+            tested.forEach((taskId, test) -> {
+                if (!withEvidence.contains(taskId)) {
+                    // A tested task exists: practical_tests has the foreign key.
+                    TaskInfo task = catalogue.findTask(taskId).orElseThrow();
+                    String tradeCode = tradeCodes.computeIfAbsent(task.tradeId(),
+                            id -> catalogue.findTrade(id).orElseThrow().code());
+                    rows.add(new CompetencyRow(tradeCode, task.code(), task.difficulty(), task.safetyCritical(),
+                            null, null, null, null, 0, test));
+                }
+            });
+            rows.sort(Comparator.comparing(CompetencyRow::tradeCode).thenComparing(CompetencyRow::taskCode));
+            for (CompetencyRow row : rows) {
+                csv.row(worker.getValue(), row.tradeCode(), row.taskCode(), row.difficulty(), row.safetyCritical(),
+                        row.score(), row.rawScore(), row.biasModel(), row.nEff(), row.countedEvidence(),
+                        row.test() == null ? null : row.test().score(),
+                        row.test() == null ? null : row.test().conductedAt());
             }
         });
         return downloaded(admin, "competency.csv", csv);
     }
+
+    /** A row of competency.csv; the scores, bias_model and n_eff are null for a task without evidence. */
+    private record CompetencyRow(String tradeCode, String taskCode, int difficulty, boolean safetyCritical,
+                                 Double score, Double rawScore, String biasModel, Double nEff,
+                                 int countedEvidence, PracticalTestResult test) {}
 
     /** One row per assessment, superseded ones too, of submitted evidence. */
     @Transactional

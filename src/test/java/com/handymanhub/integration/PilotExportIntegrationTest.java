@@ -37,6 +37,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -206,6 +207,59 @@ class PilotExportIntegrationTest extends AbstractIntegrationTest {
         assertEquals("dev-shrink-1 run " + biasModels.current().runId(), scores.get(0).get("bias_model"));
     }
 
+    /*
+     * Three tasks in the worker's trade, by code; evidence only on the middle one.
+     * All three and a task in another trade are tested; one more task in the trade
+     * has neither. Each tested task without evidence gets a row with no score, in
+     * trade and task order among the worker's other rows, not after them.
+     */
+    @Test
+    void testedTasksWithoutEvidenceGetARowInTradeAndTaskOrder() throws Exception {
+        Scenario s = scenario();
+        TradeRef other = fixtures.trade();
+        TaskRef elsewhere = fixtures.task(other.tradeId(), 4, true);
+        Map<TaskRef, String> kinds = Map.of(s.task(), "3,true", fixtures.task(s.trade().tradeId(), 2, false),
+                "2,false", fixtures.task(s.trade().tradeId(), 1, false), "1,false", elsewhere, "4,true");
+        List<TaskRef> tasks = kinds.keySet().stream().filter(t -> !t.equals(elsewhere))
+                .sorted(Comparator.comparing(TaskRef::code)).toList();
+        fixtures.task(s.trade().tradeId(), 1, false);           // neither evidence nor a test: no row
+        UUID evidence = flows().submit(s.worker().token(), null, tasks.get(1).taskId(), "2001-02-03T04:05:06Z");
+        approve(s.mentor(), evidence, 4, 5, null);
+        approve(s.second(), evidence, 5, 4, null);              // a supervised worker's item counts with both
+        TestStaff assessor = fixtures.assessor();
+        Instant conductedAt = clock.instant().minus(Duration.ofDays(1)).truncatedTo(ChronoUnit.SECONDS);
+        int score = 50;
+        for (TaskRef task : List.of(elsewhere, tasks.get(2), tasks.get(1), tasks.get(0))) {
+            practicalTest(assessor, s.worker(), task, score++, conductedAt);
+        }
+
+        List<Map<String, String>> rows = ownCompetency(s);
+
+        List<String> expected = Stream.of(s.trade().code() + "/" + tasks.get(0).code(),
+                        s.trade().code() + "/" + tasks.get(1).code(), s.trade().code() + "/" + tasks.get(2).code(),
+                        other.code() + "/" + elsewhere.code())
+                .sorted(Comparator.comparing((String key) -> key.substring(0, key.indexOf('/')))
+                        .thenComparing(key -> key.substring(key.indexOf('/') + 1)))
+                .toList();
+        assertEquals(expected, rows.stream().map(r -> r.get("trade_code") + "/" + r.get("task_code")).toList());
+        Map<String, String> scored = byTask(rows, tasks.get(1));
+        assertTrue(scored.get("task_score").matches("0\\.\\d{6}"), scored.get("task_score"));
+        assertEquals("1", scored.get("counted_evidence"));
+        assertEquals("52", scored.get("practical_test_score"));
+        for (TaskRef task : List.of(tasks.get(0), tasks.get(2), elsewhere)) {
+            Map<String, String> row = byTask(rows, task);
+            for (String empty : List.of("task_score", "task_score_raw", "bias_model", "n_eff")) {
+                assertEquals("", row.get(empty), task.code() + " " + empty);
+            }
+            assertEquals("0", row.get("counted_evidence"));
+            assertEquals(kinds.get(task), row.get("difficulty") + "," + row.get("safety_critical"));
+            assertEquals(conductedAt.toString(), row.get("practical_test_date"));
+        }
+        assertEquals("50", byTask(rows, elsewhere).get("practical_test_score"));
+        assertEquals("51", byTask(rows, tasks.get(2)).get("practical_test_score"));
+        assertEquals("53", byTask(rows, tasks.get(0)).get("practical_test_score"));
+    }
+
     @Test
     void noRawIdsNamesOrPhonesAppear() throws Exception {
         Scenario s = scenario();
@@ -296,7 +350,9 @@ class PilotExportIntegrationTest extends AbstractIntegrationTest {
     void workersWithoutActiveConsentAreExcluded() throws Exception {
         Scenario s = scenario();
         approve(s.mentor(), submit(s), 4, 5, null);
-        assertEquals(1, ownCompetency(s).size());
+        practicalTest(fixtures.assessor(), s.worker(), fixtures.task(s.trade().tradeId(), 1, false), 60,
+                clock.instant().minus(Duration.ofDays(1)));          // tested, no evidence: a row of its own
+        assertEquals(2, ownCompetency(s).size());
         assertEquals(1, ownRatings(s).size());
 
         consents.withdraw(s.worker().userId());
@@ -388,6 +444,20 @@ class PilotExportIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return json.readTree(response).get("id").asLong();
+    }
+
+    private void practicalTest(TestStaff assessor, TestWorker worker, TaskRef task, int score, Instant conductedAt)
+            throws Exception {
+        mvc.perform(post("/api/v1/pilot/practical-tests")
+                        .header("Authorization", "Bearer " + assessor.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("workerProfileId", worker.workerProfileId(),
+                                "taskId", task.taskId(), "score", score, "conductedAt", conductedAt.toString()))))
+                .andExpect(status().isCreated());
+    }
+
+    private static Map<String, String> byTask(List<Map<String, String>> rows, TaskRef task) {
+        return rows.stream().filter(r -> task.code().equals(r.get("task_code"))).findFirst().orElseThrow();
     }
 
     private ResponseEntity<byte[]> fetch(String token, String url) {
