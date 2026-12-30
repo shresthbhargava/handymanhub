@@ -22,6 +22,9 @@ const ICON: Record<CheckOutcome["state"], string> = {
   not_genuine: "❌",
 };
 
+// Read in a Hindi voice even when the page is in English.
+const DEVANAGARI = /[\u0900-\u097F]/;
+
 /** The token in a pasted link's fragment, or the pasted text itself. */
 const tokenFrom = (text: string) => text.slice(text.indexOf("#") + 1).trim();
 
@@ -39,7 +42,7 @@ function Passport({ payload, tradeNames }: { payload: PassportPayload; tradeName
   return (
     <>
       <p>
-        {t("nameOnPassport")}: <strong>{payload.name}</strong>
+        {t("nameOnPassport")}: <strong lang={DEVANAGARI.test(payload.name) ? "hi" : undefined}>{payload.name}</strong>
       </p>
       {payload.trades.length === 0 ? (
         <p>{t("noTrades")}</p>
@@ -69,7 +72,12 @@ function Result({ outcome, tradeNames }: { outcome: CheckOutcome; tradeNames: Tr
   const id = useId();
   const payload = "payload" in outcome ? outcome.payload : null;
   return (
-    <section aria-labelledby={id} className={`verify-result verify-${outcome.state}`}>
+    <section
+      aria-labelledby={id}
+      // An alert, so a screen reader says it at once: nobody should rely on it.
+      role={outcome.state === "not_genuine" ? "alert" : undefined}
+      className={`verify-result verify-${outcome.state}`}
+    >
       <h2 id={id}>
         <span aria-hidden="true">{ICON[outcome.state]}</span> {t(`${outcome.state}.title`)}
       </h2>
@@ -103,8 +111,7 @@ export function VerifyView({
 
   return (
     <>
-      <header>
-        <strong>{t("title")}</strong>
+      <header className="verify-header">
         <LanguageToggle />
       </header>
       <main>

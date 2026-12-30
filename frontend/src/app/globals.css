@@ -451,6 +451,10 @@ table.terms {
 }
 
 /* Verify */
+.verify-header {
+  justify-content: flex-end;
+}
+
 .fields textarea {
   display: block;
   width: 100%;

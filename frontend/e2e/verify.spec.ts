@@ -20,8 +20,9 @@ test.beforeEach(async () => {
   passport = await api("POST", "/api/v1/me/passport", { name: "FULL" }, await pinToken(pilot.worker));
 });
 
+// "Not genuine" is an alert; every other result a region named by its title.
 const result = (page: Page, state: keyof typeof hi.verify.state) =>
-  page.getByRole("region", { name: hi.verify.state[state].title });
+  page.getByRole(state === "not_genuine" ? "alert" : "region", { name: hi.verify.state[state].title });
 
 /** The token with one count raised and re-encoded: same signature, other bytes. */
 function tampered(token: string) {

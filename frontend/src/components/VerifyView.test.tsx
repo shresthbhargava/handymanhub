@@ -42,8 +42,11 @@ function show(lang: "hi" | "en", view: Parameters<typeof VerifyView>[0]) {
   return render(<VerifyView {...view} />, { wrapper: I18nProvider });
 }
 
+// "Not genuine" is an alert; every other result a region named by its title.
 const result = (t: Messages, state: State) =>
-  screen.getByRole("region", { name: t.verify.state[state as keyof Messages["verify"]["state"]].title });
+  screen.getByRole(state === "not_genuine" ? "alert" : "region", {
+    name: t.verify.state[state as keyof Messages["verify"]["state"]].title,
+  });
 
 afterEach(() => {
   cleanup();
@@ -106,9 +109,35 @@ describe("VerifyView", () => {
   });
 
   it("theResultIsALiveRegionSoAScreenReaderHearsIt", () => {
-    show("en", { outcome: outcome("not_genuine"), tradeNames: {}, onPaste: () => {} });
+    show("en", { outcome: outcome("current"), tradeNames: {}, onPaste: () => {} });
 
-    expect(result(en, "not_genuine").closest("[aria-live]")?.getAttribute("aria-live")).toBe("polite");
+    expect(result(en, "current").closest("[aria-live]")?.getAttribute("aria-live")).toBe("polite");
+  });
+
+  it("notGenuineIsAnAlertAndNoOtherStateIs", () => {
+    for (const state of [...GENUINE, ...OTHER]) {
+      show("en", { outcome: outcome(state), tradeNames: {}, onPaste: () => {} });
+      expect(screen.queryAllByRole("alert").length, state).toBe(state === "not_genuine" ? 1 : 0);
+      cleanup();
+    }
+  });
+
+  it("thePageTitleIsShownOnce", () => {
+    show("en", { outcome: outcome("current"), tradeNames: {}, onPaste: () => {} });
+
+    expect(screen.getAllByText(en.verify.title)).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1, name: en.verify.title })).toBeDefined();
+  });
+
+  it("aDevanagariNameIsMarkedHindiInEitherLanguage", () => {
+    const latin = { ...payload, name: "Sunita Devi" };
+    for (const lang of ["en", "hi"] as const) {
+      show(lang, { outcome: outcome("current"), tradeNames: {}, onPaste: () => {} });
+      expect(screen.getByText(payload.name).getAttribute("lang"), lang).toBe("hi");
+      cleanup();
+    }
+    show("en", { outcome: { state: "current", payload: latin }, tradeNames: {}, onPaste: () => {} });
+    expect(screen.getByText("Sunita Devi").hasAttribute("lang")).toBe(false);
   });
 
   it("whileCheckingAndWithoutATokenItSaysSo", () => {
