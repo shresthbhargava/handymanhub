@@ -43,7 +43,19 @@ WHERE EXISTS (SELECT 1 FROM bookings b JOIN customers c ON c.id = b.customer_id
                   OR (c.name = 'Rahul Bose'   AND c.phone = '9844556677')
                   OR (c.name = 'Meera Iyer'   AND c.phone = '9855667788')));
 
--- 1c. Bookings of a seed customer.
+-- 1c. Evidence of a seed customer's booking (only from a run without the pilot
+-- profile): it stays, without the booking, which V31's foreign key would
+-- otherwise keep.
+UPDATE evidence SET booking_id = NULL
+WHERE EXISTS (SELECT 1 FROM bookings b JOIN customers c ON c.id = b.customer_id
+              WHERE b.id = evidence.booking_id
+                AND ((c.name = 'Priya Sharma' AND c.phone = '9811223344')
+                  OR (c.name = 'Arjun Mehta'  AND c.phone = '9822334455')
+                  OR (c.name = 'Sunita Verma' AND c.phone = '9833445566')
+                  OR (c.name = 'Rahul Bose'   AND c.phone = '9844556677')
+                  OR (c.name = 'Meera Iyer'   AND c.phone = '9855667788')));
+
+-- 1d. Bookings of a seed customer.
 DELETE FROM bookings
 WHERE EXISTS (SELECT 1 FROM customers c
               WHERE c.id = bookings.customer_id

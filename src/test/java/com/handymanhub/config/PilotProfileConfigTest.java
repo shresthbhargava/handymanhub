@@ -39,7 +39,7 @@ class PilotProfileConfigTest {
     private static final String BOTH_LOCATIONS = "classpath:db/migration,classpath:db/pilot";
     private static final List<String> SWITCHES =
             List.of("app.marketplace.public", "app.registration.enabled", "app.seed.demo-data",
-                    "app.passport.enabled");
+                    "app.passport.enabled", "app.booking-evidence.enabled");
 
     // db/pilot holds afterMigrate.sql, which removes the V7 demo rows.
     @Test
@@ -69,6 +69,12 @@ class PilotProfileConfigTest {
     @Test
     void passportsAreOff() {
         assertEquals("false", pilot().getProperty("app.passport.enabled"));
+    }
+
+    // Customers have not agreed to photos under the pilot's consent: off there.
+    @Test
+    void bookingEvidenceIsOff() {
+        assertEquals("false", pilot().getProperty("app.booking-evidence.enabled"));
     }
 
     // Host profiles hold host settings only. In particular none of them sets

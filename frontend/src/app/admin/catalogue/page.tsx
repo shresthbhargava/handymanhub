@@ -8,7 +8,7 @@ import { LoadFailed } from "@/components/admin/LoadFailed";
 import { TradeSelect } from "@/components/admin/SupervisorPicker";
 import { useOnline } from "@/components/admin/useOnline";
 import { useLocale } from "@/i18n/I18nProvider";
-import type { TaskResponse, TradeResponse } from "@/lib/api/types";
+import type { SkillResponse, TaskResponse, TradeResponse } from "@/lib/api/types";
 import {
   addRow,
   catalogueProblemsFrom,
@@ -112,6 +112,7 @@ function Trades({ userId }: { userId: number }) {
       )}
       {/* Keyed: nothing typed for one trade's tasks is left for another's. */}
       {trade && <Tasks key={trade.id} userId={userId} trade={trade} />}
+      <SkillTrades userId={userId} trades={list} />
       <TradeForm
         userId={userId}
         onCreated={(created) => {
@@ -121,6 +122,61 @@ function Trades({ userId }: { userId: number }) {
         }}
       />
     </>
+  );
+}
+
+/** Which trade each marketplace skill's jobs belong to: saved as soon as it is chosen. */
+function SkillTrades({ userId, trades }: { userId: number; trades: TradeResponse[] }) {
+  const t = useTranslations("admin");
+  const tCommon = useTranslations("common");
+  const name = useName();
+  const skills = useOnline<SkillResponse[]>(userId, "/api/v1/skills");
+  const { locked, send } = useSend(userId);
+  const [problems, setProblems] = useState<Problem[]>([]);
+  const [saved, setSaved] = useState<string | null>(null);
+
+  async function link(skill: SkillResponse, tradeId: string) {
+    setProblems([]);
+    setSaved(null);
+    const body = { tradeId: tradeId === "" ? null : Number(tradeId) };
+    const answer = await send<SkillResponse>("PATCH", `/api/v1/skills/${skill.id}`, body);
+    if (answer === null) return;
+    if (Array.isArray(answer)) return setProblems(answer);
+    skills.setData((now) => now.map((each) => (each.id === answer.id ? answer : each)));
+    setSaved(answer.name);
+  }
+
+  return (
+    <section aria-labelledby="skill-trades">
+      <h2 id="skill-trades">{t("skills")}</h2>
+      <p>{t("skillsHelp")}</p>
+      {skills.data === null && <LoadFailed retry={skills.reload} />}
+      {skills.data === undefined && <p role="status">{tCommon("loading")}</p>}
+      {skills.data?.length === 0 && <p>{t("noSkills")}</p>}
+      <fieldset className="plain" disabled={locked}>
+        {skills.data?.map((skill) => (
+          <Select
+            key={skill.id}
+            label={skill.name}
+            value={skill.tradeId === null ? "" : String(skill.tradeId)}
+            onChange={(tradeId) => void link(skill, tradeId)}
+          >
+            <option value="">{t("noTradeLinked")}</option>
+            {trades.map((trade) => (
+              <option key={trade.id} value={trade.id}>
+                {name(trade)}
+              </option>
+            ))}
+          </Select>
+        ))}
+      </fieldset>
+      <Alerts problems={problems} />
+      {saved && (
+        <p role="status">
+          <span aria-hidden="true">✅</span> {t("saved", { name: saved })}
+        </p>
+      )}
+    </section>
   );
 }
 

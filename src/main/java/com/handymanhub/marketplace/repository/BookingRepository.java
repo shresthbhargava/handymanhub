@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -33,6 +34,15 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
                                         @Param("statuses") Collection<Status> statuses);
 
     boolean existsByIdAndWorkerId(Long id, Long workerId);
+
+    @Query("SELECT b FROM Booking b " +
+           "JOIN FETCH b.worker " +
+           "JOIN FETCH b.skill " +
+           "WHERE b.worker.id = :workerId AND b.status = :status AND b.completedAt >= :since " +
+           "ORDER BY b.completedAt DESC, b.id DESC")
+    List<Booking> findCompletedOfWorker(@Param("workerId") Long workerId,
+                                        @Param("status") Status status,
+                                        @Param("since") Instant since);
 
     @Query("SELECT b FROM Booking b " +
            "JOIN FETCH b.customer " +

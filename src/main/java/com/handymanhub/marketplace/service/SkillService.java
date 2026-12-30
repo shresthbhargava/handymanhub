@@ -1,5 +1,6 @@
 package com.handymanhub.marketplace.service;
 
+import com.handymanhub.catalogue.TradeCatalogue;
 import com.handymanhub.shared.ResourceNotFoundException;
 import com.handymanhub.marketplace.model.Skill;
 import com.handymanhub.marketplace.repository.SkillRepository;
@@ -17,8 +18,24 @@ public class SkillService {
 
     private final SkillRepository skillRepository;
 
-    public SkillService(SkillRepository skillRepository) {
+    private final TradeCatalogue catalogue;
+
+    public SkillService(SkillRepository skillRepository, TradeCatalogue catalogue) {
         this.skillRepository = skillRepository;
+        this.catalogue = catalogue;
+    }
+
+    /** Links the skill to a catalogue trade, or with null to none. */
+    @Transactional
+    public Skill setTrade(Long id, Long tradeId) {
+        Skill skill = skillRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Skill", id));
+        if (tradeId != null && !catalogue.tradeExists(tradeId)) {
+            throw new IllegalArgumentException("Unknown trade: " + tradeId);
+        }
+        log.info("Skill id={} linked to tradeId={}", id, tradeId);
+        skill.setTradeId(tradeId);
+        return skillRepository.save(skill);
     }
 
     public List<Skill> getAll() {

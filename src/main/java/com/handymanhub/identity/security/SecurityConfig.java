@@ -136,6 +136,8 @@ public class SecurityConfig {
                         // scores is checked in SkillCardService.
                         .requestMatchers("/api/v1/workers/*/competency").hasAnyRole("WORKER", "ADMIN")
                         .requestMatchers("/api/v1/me/skill-card").hasRole("WORKER")
+                        // The finished jobs a worker can add photos of (evidence module).
+                        .requestMatchers("/api/v1/me/bookings/attachable").hasRole("WORKER")
                         // A worker's own bookings: list and move. Every method.
                         .requestMatchers("/api/v1/me/bookings/**").hasRole("WORKER")
                         // A worker's own passport: issue and revoke. Every method.

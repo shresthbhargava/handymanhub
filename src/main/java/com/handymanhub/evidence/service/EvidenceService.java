@@ -5,6 +5,7 @@ import com.handymanhub.audit.AuditService;
 import com.handymanhub.catalogue.TaskInfo;
 import com.handymanhub.catalogue.TradeCatalogue;
 import com.handymanhub.evidence.EvidenceSubmitted;
+import com.handymanhub.evidence.EvidenceWithdrawal;
 import com.handymanhub.evidence.dto.EvidenceDto;
 import com.handymanhub.evidence.dto.EvidenceRequestDto;
 import com.handymanhub.evidence.dto.MediaUploadDto;
@@ -50,6 +51,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.Iterator;
@@ -82,6 +84,8 @@ public class EvidenceService {
     private final MediaStore mediaStore;
     private final ProfileDirectory profiles;
     private final TradeCatalogue catalogue;
+    private final BookingEvidence bookingEvidence;
+    private final EvidenceWithdrawal withdrawal;
     private final ConsentRegistry consents;
     private final AuditService auditService;
     private final Clock clock;
@@ -93,6 +97,8 @@ public class EvidenceService {
                            MediaStore mediaStore,
                            ProfileDirectory profiles,
                            TradeCatalogue catalogue,
+                           BookingEvidence bookingEvidence,
+                           EvidenceWithdrawal withdrawal,
                            ConsentRegistry consents,
                            AuditService auditService,
                            Clock clock,
@@ -103,6 +109,8 @@ public class EvidenceService {
         this.mediaStore = mediaStore;
         this.profiles = profiles;
         this.catalogue = catalogue;
+        this.bookingEvidence = bookingEvidence;
+        this.withdrawal = withdrawal;
         this.consents = consents;
         this.auditService = auditService;
         this.clock = clock;
@@ -120,14 +128,23 @@ public class EvidenceService {
     // Deliberately not @Transactional: when two requests race, the loser's insert
     // fails and only a new transaction can read the winner's row.
     public PutResult put(UUID id, User actor, EvidenceRequestDto request) {
+        Long bookingId = request.bookingId();
+        if (bookingId != null) {
+            bookingEvidence.requireEnabled();
+        }
+        boolean customerAgreed = bookingId != null && Boolean.TRUE.equals(request.customerAgreedToPhotos());
         CaptureMode mode = captureMode(actor);
         Long workerProfileId = mode == CaptureMode.SELF
                 ? ownWorkerProfileId(actor, request.workerProfileId())
                 : requireWorkerProfileId(request.workerProfileId());
         // Truncated to what the column keeps, so that a retry compares equal.
         Instant deviceCapturedAt = micros(storableDeviceTime(request.deviceCapturedAt()));
+        Instant receivedAt = micros(clock.instant());
         Evidence draft = new Evidence(id, workerProfileId, request.taskId(), mode, actor.getId(),
-                deviceCapturedAt, micros(clock.instant()), request.note());
+                deviceCapturedAt, receivedAt, request.note());
+        if (bookingId != null) {
+            draft.attachTo(bookingId, customerAgreed ? receivedAt : null);
+        }
 
         Optional<Evidence> existing = evidence.findById(id);
         if (existing.isPresent()) {
@@ -136,11 +153,19 @@ public class EvidenceService {
         try {
             Evidence saved = lockingTransaction.execute(status -> create(draft, actor));
             return new PutResult(EvidenceDto.from(saved), true);
-        } catch (DataIntegrityViolationException e) {
-            // Most likely the same id, inserted since we looked. If there is no
-            // such row, it was some other constraint.
-            Evidence winner = evidence.findById(id).orElseThrow(() -> e);
-            return repeatOf(winner, draft);
+        } catch (DataIntegrityViolationException | ConflictException e) {
+            // Most likely the same id, inserted since we looked: its insert
+            // fails, or its booking now has evidence. If there is no such row,
+            // it was something else.
+            Optional<Evidence> winner = evidence.findById(id);
+            if (winner.isPresent()) {
+                return repeatOf(winner.get(), draft);
+            }
+            // The booking's unique index. Never a 500: the phone would retry it for ever.
+            if (e instanceof DataIntegrityViolationException && bookingId != null) {
+                throw new ConflictException(BookingEvidence.ALREADY_HAS_EVIDENCE);
+            }
+            throw e;
         }
     }
 
@@ -201,12 +226,40 @@ public class EvidenceService {
         if (!consents.hasActiveConsent(worker.userId())) {
             throw new AccessDeniedException("Worker has no active consent");
         }
+        Long bookingId = draft.getBookingId();
+        if (bookingId != null) {
+            // A mentor can't say what a customer agreed to on the worker's job.
+            if (draft.getCaptureMode() != CaptureMode.SELF) {
+                throw new IllegalArgumentException("Only the worker can add photos of a booking");
+            }
+            replaceDraftOfBooking(draft, actor);
+            bookingEvidence.check(actor, bookingId, task.tradeId(), draft.getCustomerPhotoPermissionAt() != null);
+        }
 
         Evidence saved = evidence.saveAndFlush(draft);
-        auditService.record(new AuditActor(actor.getId(), actor.getRole().name()),
-                "EVIDENCE_CREATED", "evidence", saved.getId().toString(),
+        Map<String, Object> details = new HashMap<>(
                 Map.of("taskId", saved.getTaskId(), "captureMode", saved.getCaptureMode().name()));
+        // Never which booking: the audit log outlives a withdrawal, and the
+        // booking row would lead from the pseudonym back to the person.
+        if (bookingId != null) {
+            details.put("fromBooking", true);
+        }
+        auditService.record(new AuditActor(actor.getId(), actor.getRole().name()),
+                "EVIDENCE_CREATED", "evidence", saved.getId().toString(), details);
         return saved;
+    }
+
+    // A draft that was never submitted (the phone lost a photo, say) must not
+    // hold the job for ever: the new item takes its place. Before the checks, so
+    // that they see the booking free; if one refuses, all of this rolls back.
+    // The same id is not another item but this request, repeated: left to put().
+    private void replaceDraftOfBooking(Evidence draft, User actor) {
+        evidence.findIdHoldingBooking(draft.getBookingId())
+                .filter(holder -> !holder.equals(draft.getId()))
+                .filter(holder -> withdrawal.supersedeDraft(holder, draft.getWorkerProfileId()))
+                .ifPresent(holder -> auditService.record(
+                        new AuditActor(actor.getId(), actor.getRole().name()),
+                        "EVIDENCE_SUPERSEDED", "evidence", holder.toString(), Map.of("fromBooking", true)));
     }
 
     private EvidenceMedia reservePhoto(UUID evidenceId, User actor, MediaUploadRequestDto request) {
@@ -393,7 +446,11 @@ public class EvidenceService {
                 && existing.getWorkerProfileId().equals(request.getWorkerProfileId())
                 && existing.getTaskId().equals(request.getTaskId())
                 && Objects.equals(existing.getDeviceCapturedAt(), request.getDeviceCapturedAt())
-                && Objects.equals(existing.getNote(), request.getNote());
+                && Objects.equals(existing.getNote(), request.getNote())
+                && Objects.equals(existing.getBookingId(), request.getBookingId())
+                // Given or not: the two times differ by definition.
+                && (existing.getCustomerPhotoPermissionAt() == null)
+                        == (request.getCustomerPhotoPermissionAt() == null);
         if (!identical) {
             throw new ConflictException("Evidence " + existing.getId() + " already exists with different content");
         }

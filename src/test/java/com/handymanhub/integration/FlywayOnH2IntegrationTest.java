@@ -39,7 +39,7 @@ class FlywayOnH2IntegrationTest extends AbstractIntegrationTest {
     @Test
     void allMigrationsApplyOnH2AndMatchTheEntities() {
         // Starting the context ran migrate + Hibernate validate; reaching here means both passed.
-        assertEquals("30", flyway.info().current().getVersion().getVersion());
+        assertEquals("31", flyway.info().current().getVersion().getVersion());
     }
 
     // The other tests' schema comes from the entities, which carry no checks.
@@ -52,6 +52,26 @@ class FlywayOnH2IntegrationTest extends AbstractIntegrationTest {
         assertTrue(refused.getMessage().toUpperCase().contains("CHK_USERS_EMAIL_PHONE_OR_WITHDRAWN"),
                 refused.getMessage());
         assertEquals(1, jdbc.update(insert + "CURRENT_TIMESTAMP)"));
+    }
+
+    // V31: a booking has at most one evidence item. The index is the last guard
+    // behind the service's check.
+    @Test
+    void twoEvidenceRowsCannotNameOneBooking() {
+        jdbc.update("INSERT INTO users (name, email, password, role) "
+                + "VALUES ('x', 'v31@test.invalid', 'x', 'WORKER')");
+        Long user = jdbc.queryForObject("SELECT id FROM users WHERE email = 'v31@test.invalid'", Long.class);
+        jdbc.update("INSERT INTO worker_profiles (user_id, worker_id, district) "
+                + "VALUES (?, (SELECT MIN(id) FROM workers), 'x')", user);
+        String insert = "INSERT INTO evidence (id, worker_profile_id, task_id, booking_id, capture_mode, "
+                + "captured_by_user_id, server_received_at, status, version) VALUES (?, "
+                + "(SELECT id FROM worker_profiles WHERE user_id = " + user + "), (SELECT MIN(id) FROM tasks), "
+                + "(SELECT MIN(id) FROM bookings), 'SELF', " + user + ", CURRENT_TIMESTAMP, 'DRAFT', 0)";
+        assertEquals(1, jdbc.update(insert, UUID.randomUUID().toString()));
+
+        DataIntegrityViolationException refused = assertThrows(DataIntegrityViolationException.class,
+                () -> jdbc.update(insert, UUID.randomUUID().toString()));
+        assertTrue(refused.getMessage().toUpperCase().contains("UQ_EVIDENCE_BOOKING"), refused.getMessage());
     }
 
     // A database that Hibernate built (the old ddl-auto: update deployments) has

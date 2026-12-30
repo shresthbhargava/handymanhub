@@ -30,6 +30,16 @@ public interface EvidenceRepository extends JpaRepository<Evidence, UUID> {
     @Query("SELECT e FROM Evidence e WHERE e.workerProfileId = :workerProfileId ORDER BY e.id")
     List<Evidence> findByWorkerProfileIdForUpdate(@Param("workerProfileId") Long workerProfileId);
 
+    boolean existsByBookingIdAndStatus(Long bookingId, EvidenceStatus status);
+
+    boolean existsByBookingIdAndStatusNot(Long bookingId, EvidenceStatus status);
+
+    // The id only: the row is then read under a lock, and must not already be
+    // held, stale, by the persistence context. A withdrawn item holds none.
+    @Query("SELECT e.id FROM Evidence e WHERE e.bookingId = :bookingId AND e.status <> "
+            + "com.handymanhub.evidence.model.EvidenceStatus.WITHDRAWN")
+    Optional<UUID> findIdHoldingBooking(@Param("bookingId") Long bookingId);
+
     List<Evidence> findByWorkerProfileIdOrderByServerReceivedAtDescIdAsc(Long workerProfileId);
 
     List<Evidence> findByWorkerProfileIdAndStatusOrderBySubmittedAtAscIdAsc(Long workerProfileId,

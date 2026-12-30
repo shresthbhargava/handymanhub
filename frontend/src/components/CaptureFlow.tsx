@@ -16,7 +16,9 @@ type Props = {
   /** For assisted capture: whose work this is. */
   workerProfileId?: number;
   trades: TaskCatalogue["trades"];
-  tasks: CatalogueTask[];
+  tasks: Pick<CatalogueTask, "id" | "tradeId" | "nameEn" | "nameHi">[];
+  /** For photos of a finished job: it needs the customer's agreement first. */
+  bookingId?: number;
   onDone: () => void;
 };
 
@@ -37,11 +39,15 @@ function errorKey(e: unknown): ErrorKey {
 }
 
 /** Pick a task, photograph it, add a note, save. Works with no network. */
-export function CaptureFlow({ ownerUserId, workerProfileId, trades, tasks, onDone }: Props) {
+export function CaptureFlow({ ownerUserId, workerProfileId, trades, tasks, bookingId, onDone }: Props) {
   const t = useTranslations("capture");
+  const tJob = useTranslations("jobPhotos");
   const { locale } = useLocale();
   const { outbox } = useServices();
-  const [task, setTask] = useState<CatalogueTask | null>(null);
+  const [task, setTask] = useState<Props["tasks"][number] | null>(null);
+  const [agreed, setAgreed] = useState(false);
+  // No photo is taken of a customer's job until they have agreed.
+  const mayPhotograph = bookingId === undefined || agreed;
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [note, setNote] = useState("");
   const [error, setError] = useState<ErrorKey | null>(null);
@@ -107,6 +113,7 @@ export function CaptureFlow({ ownerUserId, workerProfileId, trades, tasks, onDon
         workerProfileId,
         taskId: task.id,
         note: note.trim() || undefined,
+        ...(bookingId !== undefined && { bookingId, customerAgreedToPhotos: agreed }),
         photos: photos.map((photo) => photo.blob),
       });
     } catch (e) {
@@ -148,7 +155,7 @@ export function CaptureFlow({ ownerUserId, workerProfileId, trades, tasks, onDon
   }
 
   const full = photos.length >= MAX_PHOTOS;
-  const addDisabled = full || preparing || saving;
+  const addDisabled = full || preparing || saving || !mayPhotograph;
 
   return (
     <>
@@ -156,6 +163,16 @@ export function CaptureFlow({ ownerUserId, workerProfileId, trades, tasks, onDon
       <button type="button" onClick={() => setTask(null)} disabled={saving}>
         <span aria-hidden="true">🔄</span> {t("changeTask")}
       </button>
+
+      {bookingId !== undefined && (
+        <div className="checklist">
+          <label>
+            <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} disabled={saving} />
+            {tJob("agreed")}
+          </label>
+        </div>
+      )}
+      {!mayPhotograph && <p>{tJob("agreeFirst")}</p>}
 
       <ul className="thumbnails">
         {photos.map((photo, i) => (
@@ -205,7 +222,12 @@ export function CaptureFlow({ ownerUserId, workerProfileId, trades, tasks, onDon
       </p>
 
       {alert}
-      <button type="button" className="primary" onClick={save} disabled={saving || preparing || photos.length === 0}>
+      <button
+        type="button"
+        className="primary"
+        onClick={save}
+        disabled={saving || preparing || photos.length === 0 || !mayPhotograph}
+      >
         <span aria-hidden="true">✅</span> {t(saving ? "saving" : "save")}
       </button>
     </>

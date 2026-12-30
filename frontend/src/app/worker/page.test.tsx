@@ -74,6 +74,20 @@ describe("worker home", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("linksToFinishedJobPhotosOnlyWhenBookingsAreOn", async () => {
+    services.outbox.list.mockResolvedValue([]);
+    vi.stubEnv("NEXT_PUBLIC_BOOKINGS_ENABLED", "true");
+    render(<WorkerPage />, { wrapper: I18nProvider });
+    const link = await screen.findByRole("link", { name: hi.jobPhotos.title });
+    expect(link.getAttribute("href")).toBe("/worker/photos/");
+
+    cleanup();
+    vi.stubEnv("NEXT_PUBLIC_BOOKINGS_ENABLED", "false");
+    render(<WorkerPage />, { wrapper: I18nProvider });
+    await screen.findByText(hi.results.empty);
+    expect(screen.queryByRole("link", { name: hi.jobPhotos.title })).toBeNull();
+  });
+
   it("linksToMyPassportWhenPassportsAreOn", async () => {
     vi.stubEnv("NEXT_PUBLIC_PASSPORT_ENABLED", "true");
     services.outbox.list.mockResolvedValue([]);

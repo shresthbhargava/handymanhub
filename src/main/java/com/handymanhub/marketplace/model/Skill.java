@@ -14,6 +14,10 @@ public class Skill {
     private String category;
     @Column(columnDefinition="Text")
     private String description;
+    // The catalogue trade this skill's jobs belong to, set by an admin; null until
+    // then. An id, not a relation: trades are the catalogue module's.
+    @Column(name="trade_id")
+    private Long tradeId;
 
     public Skill() {}
 
@@ -28,6 +32,9 @@ public class Skill {
 
     public String getDescription()           {return description ;}
     public void setDescription(String desc)  {this.description=desc; }
+
+    public Long getTradeId()                 {return tradeId;}
+    public void setTradeId(Long tradeId)     {this.tradeId=tradeId; }
 
     public static  Builder builder() { return new Builder();   }
     public static class Builder {

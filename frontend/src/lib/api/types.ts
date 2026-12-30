@@ -49,6 +49,17 @@ export type TradeResponse = {
   nameHi: string;
 };
 
+/** A finished job the worker can add photos of. */
+export type AttachableBookingDto = {
+  id: number;
+  skillName: string;
+  scheduledDate: string;
+  trade: TradeResponse;
+  tasks: { id: number; tradeId: number; code: string; nameEn: string; nameHi: string }[];
+};
+
+export type SkillResponse = { id: number; name: string; tradeId: number | null };
+
 export type EvidenceDto = {
   id: string;
   workerProfileId: number;

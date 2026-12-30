@@ -410,6 +410,7 @@ These are known and deliberate gaps, not hidden ones:
 
 - **A contractor's crew and its members are checked separately.** A contractor's own member workers can still be booked individually on a day their crew is booked.
 - **A booking keeps a withdrawn worker linked to their kept records.** The customer knows who they hired; the booking row links that person, through the listing and profile, to the scores and ratings kept after withdrawal, for anyone with database access. A consent version that covers the marketplace must address it.
+- **A withdrawn worker's photo evidence can still suggest its booking.** Withdrawal removes the link, but with database access the evidence row (task, trade, receipt time) and the bookings table can still point to the job. Accepted until a consent version covers the marketplace.
 - **Login ↔ customer link is by email**, not a foreign key. Worker logins are linked by foreign key.
 - **The rate limiter is in-memory**, so it is per instance. Running several instances needs a shared store (e.g. Redis + Bucket4j).
 - **Access tokens last 15 minutes.** Consent withdrawal is effective immediately. A PIN reset revokes refresh tokens, but an access token already issued works until it expires.

@@ -27,6 +27,10 @@ app:
     # it" names only the pilot team, mentors and assessors. Every passport
     # endpoint is a 404.
     enabled: false
+  booking-evidence:
+    # The pilot has no marketplace, and its consent says nothing about photos of
+    # a customer's job (owner decision): no booking becomes evidence.
+    enabled: false
   seed:
     # Real participants are onboarded here: DataInitializer never seeds demo rows.
     demo-data: false

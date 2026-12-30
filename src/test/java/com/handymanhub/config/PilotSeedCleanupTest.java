@@ -65,6 +65,40 @@ class PilotSeedCleanupTest {
 
     // The pilot server's database was migrated before the clean-up existed, so
     // it holds the demo rows, and an onboarding may have linked one of them.
+    // V31 makes evidence.booking_id a foreign key. A database that ran without
+    // the pilot profile can hold evidence of a demo booking: the clean-up must
+    // still delete the booking, and keep the evidence.
+    @Test
+    void evidenceOfADemoBookingIsUnlinkedSoTheCleanUpStillRuns() {
+        flyway(MIGRATIONS).migrate();
+        Long suresh = id("SELECT id FROM workers WHERE name = 'Suresh Chauhan' AND phone = '9611001122'");
+        jdbc.update("INSERT INTO users (name, email, password, role) "
+                + "VALUES ('Suresh Chauhan', 'suresh@pilot.test', 'x', 'WORKER')");
+        Long user = id("SELECT id FROM users WHERE email = 'suresh@pilot.test'");
+        jdbc.update("INSERT INTO worker_profiles (user_id, worker_id, district) VALUES (?, ?, 'Bhopal')", user, suresh);
+        Long profile = id("SELECT id FROM worker_profiles");
+        Long task = id("SELECT MIN(id) FROM tasks");
+        Long demoBooking = id("SELECT MIN(id) FROM bookings");
+        jdbc.update("INSERT INTO customers (name, phone, email) VALUES ('Real', '9000000003', 'real@real.test')");
+        Long real = id("SELECT id FROM customers WHERE phone = '9000000003'");
+        jdbc.update("INSERT INTO bookings (customer_id, worker_id, skill_id, scheduled_date, status) "
+                + "VALUES (?, ?, 1, CURRENT_DATE, 'COMPLETED')", real, suresh);
+        Long realBooking = id("SELECT id FROM bookings WHERE customer_id = " + real);
+        for (Long booking : List.of(demoBooking, realBooking)) {
+            jdbc.update("INSERT INTO evidence (id, worker_profile_id, task_id, booking_id, capture_mode, "
+                    + "captured_by_user_id, server_received_at, status, version) "
+                    + "VALUES (?, ?, ?, ?, 'SELF', ?, CURRENT_TIMESTAMP, 'DRAFT', 0)",
+                    UUID.randomUUID().toString(), profile, task, booking, user);
+        }
+
+        flyway(MIGRATIONS, PILOT).migrate();
+
+        assertEquals(1, count("bookings"));
+        assertEquals(2, count("evidence"));
+        assertEquals(List.of(realBooking),
+                jdbc.queryForList("SELECT booking_id FROM evidence WHERE booking_id IS NOT NULL", Long.class));
+    }
+
     @Test
     void anExistingDatabaseKeepsItsRealRowsAndLinkedListings() {
         flyway(MIGRATIONS).migrate();
