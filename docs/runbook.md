@@ -271,7 +271,7 @@ The tasks every worker in a trade is tested on ([analysis/README.md](../analysis
 1. Make one list per trade. Put every safety-critical task of the trade on it. Freezing without one only warns: if you leave one out, log it in the deviations log with the reason.
 2. Freeze it before the first practical test. A frozen list never changes.
 3. At the first test of each list version of each trade, copy into the deviations log: the list id, its version and `taskCodesSha256` (all on the screen).
-4. Download each cohort's analysis file **before the next version's first test**. The export keeps only the latest test of a worker on a task, so a later file can analyse only the newest version.
+4. Hold the next version's first test until the cohort's pinned analysis file (the first export pair after 02:00 IST on the day after its last test; [analysis/README.md](../analysis/README.md), amendment 1) **has been downloaded and logged**. The export keeps only the latest test of a worker on a task, so a later file can analyse only the newest version.
 5. Before freezing version N+1, **enter every test already held under version N**: none can be entered afterwards. Then freeze it, ticking the confirmation and giving a reason.
 
 ## Workers' own bookings
@@ -311,7 +311,7 @@ So for a lost phone: reset the PIN, tell the worker that anything not yet sent f
 7. Add it to the withdrawal list kept for restores. Older backups and downloaded CSV exports still hold their data.
 8. **Home set-up only:** if the worker had more than a handful of photos, the next nightly backup may refuse to sync photos because so many disappeared at once; the backup alert fires. Run `BACKUP_ACCEPT_DELETIONS=1 ./scripts/backup.sh` once, in `deploy/vm`. The deleted photos leave the off-site copy at most 31 days later.
 
-Withdrawal also cancels the worker's open bookings (pending, accepted or in progress). Completed ones stay, and every booking row keeps its link to the listing, so the customer who hired the worker can still tell from it who they were. A consent version that covers the marketplace must address this before customers can book participants.
+Withdrawal also cancels the worker's open bookings (pending, accepted or in progress). Completed ones stay, and every booking row keeps its link to the listing. The customer knows who they hired, so for anyone with database access the row links that person, through the listing and profile, to the records kept after withdrawal. A consent version that covers the marketplace must address this before customers can book participants.
 
 ## Assessment backlog
 

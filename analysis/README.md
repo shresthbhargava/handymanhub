@@ -369,8 +369,9 @@ pilot data existed: no practical test had been held.
 20. One export per list version's cohort.
     - The export keeps only the latest test of each (worker, task) (`PracticalTests.latestFor`).
       A pair tested again under a later version is no longer in the file under the earlier one.
-    - Each cohort is therefore analysed from its own pinned export, downloaded before the next
-      list version's first test.
+    - Each cohort is therefore analysed from its own pinned export (amendment 1: the first
+      export pair after 02:00 IST on the day after the cohort's last test), and the next list
+      version's first test waits until that pair has been downloaded and logged.
     - A later export can analyse only the newest version: the analysis refuses a `version=`
       lower than the highest the file holds for that trade.
 
@@ -405,8 +406,9 @@ its reason.
 
 ## Known gaps and caveats
 
-- A booking row keeps its link to a withdrawn worker's listing, so the customer who hired
-  them can still tell who it was. A consent version that covers the marketplace must address
+- A booking row keeps its link to a withdrawn worker's listing. The customer knows who they
+  hired, so for anyone with database access the row links that person, through the listing
+  and profile, to the records kept after withdrawal. A consent version that covers the marketplace must address
   this.
 
 - **(amended 2026-12-30) `bias_model.csv` is not consent-filtered.** It is the current run,
