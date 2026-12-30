@@ -136,7 +136,10 @@ class PassportIntegrationTest extends AbstractIntegrationTest {
         Map<String, Object> row = jdbc.queryForMap("SELECT * FROM passports WHERE pid = ?", pid);
         assertEquals(worker.workerProfileId(), ((Number) row.get("WORKER_PROFILE_ID")).longValue());
         assertEquals(List.of("PID", "WORKER_PROFILE_ID", "KID", "ISSUED_AT", "EXPIRES_AT", "ENDED_AT", "END_REASON")
-                .stream().sorted().toList(), row.keySet().stream().sorted().toList());
+                .stream().sorted().toList(),
+                // H2 reports column names upper case, MySQL lower case; the lookups below are
+                // case-insensitive already (queryForMap returns a LinkedCaseInsensitiveMap).
+                row.keySet().stream().map(k -> k.toUpperCase(java.util.Locale.ROOT)).sorted().toList());
         assertEquals(checked.payload().pid(), row.get("PID"));
         assertEquals(publishedKeys().get(0).kid(), row.get("KID"));
         assertEquals(audits + 1, audits("PASSPORT_ISSUED"));
@@ -161,13 +164,20 @@ class PassportIntegrationTest extends AbstractIntegrationTest {
         String payload = payloadJson(issued(worker, "FULL").get("token").asText());
 
         JsonNode node = json.readTree(payload);
+        // The exact fields, so nothing else (phone, ids, score, level, district) is there.
         assertEquals(List.of("v", "pid", "name", "trades", "iat", "exp"), fieldNames(node));
-        assertEquals(List.of("trade", "items", "mentors"), fieldNames(node.get("trades").get(0)));
-        assertFalse(payload.contains(worker.phone()), payload);
-        assertFalse(payload.contains("secret note"), payload);
-        assertFalse(payload.contains("91"), payload);
-        for (String field : List.of("phone", "score", "level", "workerProfileId", "userId", "practical", "district")) {
-            assertFalse(payload.toLowerCase().contains(field.toLowerCase()), field + " in " + payload);
+        assertEquals(1, node.get("trades").size());
+        JsonNode only = node.get("trades").get(0);
+        assertEquals(List.of("trade", "items", "mentors"), fieldNames(only));
+        assertEquals(1, only.get("items").intValue());
+        assertEquals(1, only.get("mentors").intValue());
+        assertEquals("Test Worker", node.get("name").textValue());
+        // No value anywhere is the practical test's score or note, or the phone.
+        // (Compared as values: "91" can turn up inside a pid, code or timestamp.)
+        for (JsonNode value : values(node)) {
+            assertFalse(value.isNumber() && value.asLong() == 91, payload);
+            assertFalse(value.isTextual() && List.of("91", "secret note", worker.phone()).contains(value.textValue()),
+                    payload);
         }
     }
 
@@ -288,6 +298,37 @@ class PassportIntegrationTest extends AbstractIntegrationTest {
 
         assertFalse(output.getAll().contains(pid));
         assertFalse(output.getAll().contains(unknown));
+    }
+
+    // pid is base64url, so case matters. On MySQL a case-insensitive collation
+    // would read this as the issued passport and refuse it as a duplicate key
+    // (CI's MySQL job runs this against V27).
+    @Test
+    void aPidDifferingOnlyInCaseIsAnotherPid() throws Exception {
+        TestWorker worker = workerWithEvidence(1);
+        String pid = issued(worker, "FULL").get("pid").asText();
+        String flipped = flipCase(pid);
+        assertNotEquals(pid, flipped);
+
+        assertEquals("not_current", statusOf(flipped));
+        assertEquals("current", statusOf(pid));
+        jdbc.update("INSERT INTO passports (pid, worker_profile_id, kid, issued_at, expires_at) "
+                        + "VALUES (?, NULL, ?, ?, ?)", flipped, flipCase(publishedKeys().get(0).kid()),
+                java.sql.Timestamp.from(clock.instant()), java.sql.Timestamp.from(clock.instant().plusSeconds(60)));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM passports WHERE pid = ?", Integer.class, pid));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM passports WHERE pid = ?", Integer.class, flipped));
+    }
+
+    private static String flipCase(String value) {
+        StringBuilder out = new StringBuilder(value);
+        for (int i = 0; i < out.length(); i++) {
+            char c = out.charAt(i);
+            if (Character.isLetter(c)) {
+                out.setCharAt(i, Character.isUpperCase(c) ? Character.toLowerCase(c) : Character.toUpperCase(c));
+                return out.toString();
+            }
+        }
+        return value;
     }
 
     @Test
@@ -492,6 +533,16 @@ class PassportIntegrationTest extends AbstractIntegrationTest {
         headers.setBearerAuth(token);
         headers.setContentType(MediaType.APPLICATION_JSON);
         return headers;
+    }
+
+    private static List<JsonNode> values(JsonNode node) {
+        List<JsonNode> all = new ArrayList<>();
+        if (node.isContainerNode()) {
+            node.elements().forEachRemaining(child -> all.addAll(values(child)));
+        } else {
+            all.add(node);
+        }
+        return all;
     }
 
     private static List<String> fieldNames(JsonNode node) {

@@ -8,9 +8,11 @@
 -- ══════════════════════════════════════════
 
 CREATE TABLE passports (
-    pid               CHAR(22)    NOT NULL,
+    -- base64url: case matters, so a binary collation (the table default,
+    -- utf8mb4_unicode_ci, would match a pid that differs only in case).
+    pid               CHAR(22)    CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     worker_profile_id BIGINT      NULL,
-    kid               CHAR(8)     NOT NULL,
+    kid               CHAR(8)     CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     issued_at         DATETIME(6) NOT NULL,
     expires_at        DATETIME(6) NOT NULL,
     ended_at          DATETIME(6) NULL,
