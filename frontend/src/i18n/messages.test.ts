@@ -74,4 +74,11 @@ describe("passport messages", () => {
       expect(hi.passport[key], key).toContain("अब मान्य नहीं");
     }
   });
+
+  it("theNameTooLongMessageGivesNoCountTheWorkerCannotCheck", () => {
+    // The server counts code points; a Devanagari reader counts akshara
+    // (सुनीता is 3 akshara, 6 code points), so a number would read as false.
+    expect(en.passport.name.tooLong).not.toMatch(/[0-9०-९]/);
+    expect(hi.passport.name.tooLong).not.toMatch(/[0-9०-९]/);
+  });
 });

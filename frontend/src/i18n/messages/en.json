@@ -466,7 +466,7 @@
       "legend": "Name on the passport",
       "full": "Full name: {name}",
       "first": "First name only: {name}",
-      "tooLong": "Your full name is longer than 30 letters, so only your first name can go on a passport."
+      "tooLong": "Your full name is too long for a passport, so only your first name can go on it."
     },
     "issue": "Get my passport",
     "issueAgain": "Get a new passport",
