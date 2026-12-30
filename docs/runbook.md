@@ -262,6 +262,12 @@ then `./scripts/deploy.sh --no-pull --no-build`. `GET /api/v1/passport/keys` the
 
 **Status.** `POST /api/v1/passport/status` with `{"pid":"…"}` answers only `current` or `not_current`. It is public, limited to 60 requests per 15 minutes per client IP, and neither logged nor audited. A withdrawal **deletes** every passports row of the worker, so each of their passports answers `not_current`, as an unknown pid does (a verifier sees no difference). The rows are deleted rather than ended because an ended row keeps its `issued_at` (the token's `iat`) and its `ended_at` (next to the withdrawal's audit row), and joining on those times would link a passport someone was shown to the worker. The audit log records issuing and revoking (`PASSPORT_ISSUED`, `PASSPORT_REVOKED`) by the system actor, with counts only: no worker id, no pseudonym and no pid. So after a withdrawal no row names the passport together with the worker. That does not make an already-shown passport anonymous: someone with database access could still match it loosely, by its issue date and its per-trade counts, against the ratings that remain (without a name) after the withdrawal. The consent text that covers passports must say that withdrawing does not make a passport already shown anonymous.
 
+## Workers' own bookings
+
+A worker sees their bookings under **My bookings**: they accept or decline a new one, start it from its scheduled date (the date in India) and mark it finished. An admin can still move any booking.
+
+This only matters once bookings exist. On the pilot server `/api/v1/bookings/**` is admin-only, so customers can't book: every booking a pilot worker sees was created by an admin through the API, and a worker with none sees an empty list.
+
 ## Reset a PIN, or a lost phone
 
 `POST /api/v1/admin/users/{userId}/pin` with `{"pin":"<6 digits>"}`. It sets the PIN, clears a lockout (5 wrong PINs lock for 15 minutes) and revokes the user's refresh tokens. To find a `userId`: `SELECT id, role FROM users WHERE phone = '<phone>';`.

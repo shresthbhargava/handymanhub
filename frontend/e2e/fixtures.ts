@@ -123,6 +123,36 @@ export async function seedPilot() {
   };
 }
 
+/** A booking of this listing for today in India, made by the admin for a new customer. */
+export async function bookWorker(workerListingId: number, customerName: string) {
+  const { token } = await api<{ token: string }>("POST", "/api/v1/auth/login", ADMIN);
+  const suffix = randomUUID();
+  const customer = await api<{ customerId: number }>("POST", "/api/v1/auth/register", {
+    name: customerName,
+    email: `customer-${suffix}@e2e.local`,
+    password: `E2e-${suffix}`,
+  });
+  const skill = await api<{ id: number }>(
+    "POST",
+    "/api/v1/skills",
+    { name: `E2E skill ${suffix}`, category: "E2E" },
+    token,
+  );
+  return api<{ id: number }>(
+    "POST",
+    "/api/v1/bookings",
+    {
+      customerId: customer.customerId,
+      workerId: workerListingId,
+      skillId: skill.id,
+      // A job can't start before its date, which the server reads in India.
+      scheduledDate: new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date()),
+      address: "7 Arera Colony, Bhopal",
+    },
+    token,
+  );
+}
+
 /** One more assessor, for tests that need two. */
 export async function seedAssessor(): Promise<Person> {
   const { token } = await api<{ token: string }>("POST", "/api/v1/auth/login", ADMIN);
