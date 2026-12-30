@@ -4,7 +4,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.handymanhub.AbstractIntegrationTest;
 import com.handymanhub.identity.repository.UserRepository;
+import com.handymanhub.pilot.model.PracticalTestList;
+import com.handymanhub.pilot.repository.PracticalTestListRepository;
 import com.handymanhub.pilot.service.PracticalTestListService;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.TransactionDefinition;
 import com.handymanhub.support.ControllableSampler;
 import com.handymanhub.support.MutableClock;
 import com.handymanhub.support.PilotFixtures;
@@ -71,6 +75,7 @@ class PracticalTestListsIntegrationTest extends AbstractIntegrationTest {
     @Autowired TransactionTemplate transactions;
     @Autowired PracticalTestListService listService;
     @Autowired UserRepository users;
+    @Autowired PracticalTestListRepository listRepository;
 
     private Instant now;
     private TestStaff admin;
@@ -283,8 +288,11 @@ class PracticalTestListsIntegrationTest extends AbstractIntegrationTest {
         CountDownLatch release = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            // The freeze, held open before it commits.
-            Future<?> freezer = pool.submit(() -> transactions.executeWithoutResult(status -> {
+            // The freeze, held open before it commits. READ_COMMITTED, as freeze()
+            // asks: joining an outer transaction, it would run at that one's level.
+            TransactionTemplate held = new TransactionTemplate(transactions.getTransactionManager());
+            held.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+            Future<?> freezer = pool.submit(() -> held.executeWithoutResult(status -> {
                 listService.freeze(adminUser, v2, null);
                 frozen.countDown();
                 try {
@@ -327,6 +335,30 @@ class PracticalTestListsIntegrationTest extends AbstractIntegrationTest {
         assertEquals(1, details.get("previousVersion").asInt());
         assertEquals(0, details.get("testsUnderPrevious").asInt());
         assertFalse(details.has("reason"));
+    }
+
+    // Asked for or not, a reason given is kept.
+    @Test
+    void aReasonGivenIsAuditedEvenWhenNoneIsNeeded() throws Exception {
+        long id = created(trade, List.of(easy.taskId())).get("id").asLong();
+
+        freeze(id, Map.of("reason", "  First cohort  ")).andExpect(status().isOk());
+
+        JsonNode details = tree(jdbc.queryForObject("SELECT details_json FROM audit_events "
+                + "WHERE action = 'PRACTICAL_TEST_LIST_FROZEN' AND entity_id = ?", String.class, String.valueOf(id)));
+        assertEquals("First cohort", details.get("reason").asText());
+    }
+
+    // What the database itself says for a second (trade, version): H2 here, MySQL in CI.
+    @Test
+    void theDatabasesDuplicateVersionErrorIsRecognised() {
+        listRepository.saveAndFlush(new PracticalTestList(trade.tradeId(), 1, now, admin.userId()));
+
+        DataIntegrityViolationException refused = assertThrows(DataIntegrityViolationException.class,
+                () -> listRepository.saveAndFlush(
+                        new PracticalTestList(trade.tradeId(), 1, now, admin.userId())));
+
+        assertTrue(PracticalTestListService.isDuplicateVersion(refused), refused.getMessage());
     }
 
     @Test

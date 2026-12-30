@@ -32,6 +32,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -83,8 +84,11 @@ public class PracticalTestListService {
             list = lists.saveAndFlush(list);
         } catch (DataIntegrityViolationException e) {
             // Another request made the draft between the check and the insert: the
-            // unique (trade, version) is what fails here.
-            throw draftExists(trade, version);
+            // unique (trade, version) is what fails here. Anything else is not that.
+            if (isDuplicateVersion(e)) {
+                throw draftExists(trade, version);
+            }
+            throw e;
         }
         return toDto(list);
     }
@@ -134,6 +138,11 @@ public class PracticalTestListService {
         details.put("taskCodesSha256", sha256(codes(list.getTaskIds(), ofTrade)));
         details.put("missingSafetyCritical", missingSafetyCritical(list, ofTrade));
 
+        String reason = request == null || request.reason() == null ? "" : request.reason().trim();
+        if (!reason.isEmpty()) {
+            details.put("reason", reason);
+        }
+
         // Locks the current list, so that no test lands under it while this one
         // takes over (recording holds it shared).
         var previous = lists.findFirstByTradeIdAndFrozenAtIsNotNullOrderByVersionDesc(trade.tradeId())
@@ -143,13 +152,11 @@ public class PracticalTestListService {
             details.put("previousVersion", previous.get().getVersion());
             details.put("testsUnderPrevious", under);
             if (under > 0) {
-                String reason = request == null || request.reason() == null ? "" : request.reason().trim();
                 if (request == null || !Boolean.TRUE.equals(request.confirm()) || reason.isEmpty()) {
                     throw new ConflictException(under + " practical tests are recorded under version "
                             + previous.get().getVersion() + ": freezing version " + list.getVersion()
                             + " ends that cohort. Send confirm=true and a reason");
                 }
-                details.put("reason", reason);
             }
         }
 
@@ -174,6 +181,12 @@ public class PracticalTestListService {
     }
 
     // ---- helpers ----
+
+    /** Whether the insert failed on the unique (trade, version): H2 and MySQL both name the key. */
+    public static boolean isDuplicateVersion(DataIntegrityViolationException e) {
+        return String.valueOf(e.getMostSpecificCause().getMessage()).toLowerCase(Locale.ROOT)
+                .contains("uq_practical_test_lists_trade_version");
+    }
 
     private Set<Long> checkedTasks(Long tradeId, Collection<Long> taskIds) {
         Set<Long> unique = new LinkedHashSet<>(taskIds);
