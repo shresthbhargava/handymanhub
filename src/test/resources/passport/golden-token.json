@@ -1,5 +1,5 @@
 {
-  "_comment": "RFC 8032 section 7.1 TEST 1 key pair (public test vector, not a secret). token is header.payload.signature, each base64url without padding; the signature is Ed25519 over the ASCII of header.payload. Produced with openssl pkeyutl; JUnit (PassportGoldenTokenTest) and the frontend's Vitest both check it.",
+  "_comment": "RFC 8032 section 7.1 TEST 1 key pair (public test vector, not a secret). token is header.payload.signature, each base64url without padding; the signature is Ed25519 over the ASCII of header.payload. Produced with openssl pkeyutl; JUnit (PassportTokenTest.goldenToken) and the frontend's Vitest both check it.",
   "signingKeyPkcs8": "MC4CAQAwBQYDK2VwBCIEIJ1hsZ3v/VpguoRK9JLsLMREScVpezJpGXA7rAMcrn9g",
   "publicKeySpki": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
   "publicKeyRaw": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",

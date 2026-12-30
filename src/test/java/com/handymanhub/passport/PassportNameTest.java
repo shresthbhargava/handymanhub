@@ -19,8 +19,16 @@ class PassportNameTest {
     void fullOrFirstName() {
         assertEquals("सुनीता देवी", PassportName.of("सुनीता देवी", Form.FULL));
         assertEquals("सुनीता", PassportName.of("सुनीता देवी", Form.FIRST));
-        assertEquals("Ram Kumar Yadav", PassportName.of("  Ram   Kumar\tYadav ", Form.FULL));
-        assertEquals("Ram", PassportName.of("  Ram   Kumar\tYadav ", Form.FIRST));
+        assertEquals("Ram Kumar Yadav", PassportName.of(" \u00a0Ram   Kumar Yadav\u00a0", Form.FULL));
+        assertEquals("Ram", PassportName.of(" \u00a0Ram   Kumar Yadav\u00a0", Form.FIRST));
+    }
+
+    // Any space separator (Unicode Zs) separates words, and becomes one space.
+    @Test
+    void noBreakAndOtherSpacesSeparateWords() {
+        assertEquals("Ram Kumar", PassportName.of("Ram\u00a0Kumar", Form.FULL));
+        assertEquals("Ram Kumar", PassportName.of("Ram\u2003\u202fKumar", Form.FULL));
+        assertEquals("Ram", PassportName.of("Ram\u00a0Kumar", Form.FIRST));
     }
 
     @Test
@@ -44,7 +52,11 @@ class PassportNameTest {
     @Test
     void bidiAndControlCharactersAreRejected() {
         for (String bad : List.of("Ram\u202eKumar", "Ram\u200fKumar", "Ram\u2066Kumar\u2069", "Ram\u061c",
-                "Ram\u0007", "Ram\u0000", "Ram\u2028Kumar", "Ram\u200eKumar")) {
+                "Ram\u0007", "Ram\u0000", "Ram\u2028Kumar", "Ram\u200eKumar", "Ram\tKumar",
+                // Zero width space and BOM (Cf), soft hyphen (Cf), private use (Co),
+                // unassigned (Cn), a lone surrogate (Cs).
+                "Ram\u200bKumar", "\ufeffRam", "Ram\u00adKumar", "Ram\ue000", "Ram\udb80\udc00", "Ram\u0378",
+                "Ram\ud800")) {
             assertThrows(IllegalArgumentException.class, () -> PassportName.of(bad, Form.FULL),
                     () -> bad.codePoints().mapToObj(Integer::toHexString).toList().toString());
         }
@@ -55,6 +67,10 @@ class PassportNameTest {
     void zeroWidthJoinersStay() {
         assertEquals("क्\u200dष", PassportName.of("क्\u200dष", Form.FULL));
         assertEquals("र्\u200cक", PassportName.of("र्\u200cक", Form.FULL));
+        // A whole name with both, in full and first only.
+        String name = "लक्\u200dष्मी शर्\u200cमा";
+        assertEquals(name, PassportName.of(name, Form.FULL));
+        assertEquals("लक्\u200dष्मी", PassportName.of(name, Form.FIRST));
     }
 
     @Test

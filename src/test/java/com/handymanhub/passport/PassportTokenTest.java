@@ -61,6 +61,7 @@ class PassportTokenTest {
         String token = keys.signer().sign(goldenPayload());
 
         assertEquals(golden.get("token").asText(), token);
+        assertTrue(golden.get("_comment").asText().contains("PassportTokenTest.goldenToken"));
         String[] parts = token.split("\\.");
         assertEquals(golden.get("headerJson").asText(), decode(parts[0]));
         assertEquals(golden.get("payloadJson").asText(), decode(parts[1]));
@@ -121,6 +122,51 @@ class PassportTokenTest {
                 .encodeToString(keys.signer().signBytes(input.getBytes(StandardCharsets.US_ASCII)));
 
         assertEquals(Verdict.GENUINE, PassportVerifier.verify(token, published(), Instant.ofEpochSecond(IAT)).verdict());
+    }
+
+    // The reference verifier, which /verify/ mirrors, is strict about the
+    // header: alg and kid, nothing else (no crit, no typ), both present.
+    @Test
+    void aHeaderWithAnythingButAlgAndKidIsNotGenuine() {
+        String kid = keys.current().orElseThrow().kid();
+        String payload = "{\"v\":1,\"pid\":\"AAECAwQFBgcICQoLDA0ODw\",\"name\":\"A\",\"trades\":[],\"iat\":" + IAT
+                + ",\"exp\":" + (IAT + DAYS_90) + "}";
+        assertEquals(Verdict.GENUINE, verdictOf(signed("{\"alg\":\"EdDSA\",\"kid\":\"" + kid + "\"}", payload)));
+        for (String header : List.of(
+                "{\"alg\":\"EdDSA\",\"kid\":\"" + kid + "\",\"crit\":[\"exp\"]}",
+                "{\"alg\":\"EdDSA\",\"kid\":\"" + kid + "\",\"typ\":\"JWT\"}",
+                "{\"kid\":\"" + kid + "\",\"alg\":\"EdDSA\",\"b64\":false}",
+                "{\"alg\":\"EdDSA\"}",
+                "{\"alg\":\"EdDSA\",\"kid\":7}",
+                "[\"EdDSA\"]")) {
+            assertEquals(Verdict.NOT_GENUINE, verdictOf(signed(header, payload)), header);
+        }
+    }
+
+    // A version this verifier doesn't know: signed by us, but it can't say what
+    // the passport claims. Never "not genuine" for that.
+    @Test
+    void anotherPayloadVersionCannotBeChecked() {
+        String header = "{\"alg\":\"EdDSA\",\"kid\":\"" + keys.current().orElseThrow().kid() + "\"}";
+        String v2 = "{\"v\":2,\"pid\":\"AAECAwQFBgcICQoLDA0ODw\",\"name\":\"A\",\"trades\":[{\"trade\":\"X\","
+                + "\"level\":\"L3\"}],\"iat\":" + IAT + ",\"exp\":" + (IAT + DAYS_90) + "}";
+        assertEquals(Verdict.CANNOT_CHECK, verdictOf(signed(header, v2)));
+        assertEquals(Verdict.CANNOT_CHECK, verdictOf(signed(header, v2.replace("\"v\":2", "\"v\":\"1\""))));
+        assertEquals(Verdict.CANNOT_CHECK, verdictOf(signed(header, v2.replace("\"v\":2,", ""))));
+        // ...but a broken signature on it is still not genuine.
+        String[] parts = signed(header, v2).split("\\.");
+        String forged = parts[0] + "." + parts[1] + "." + keys.signer().sign(goldenPayload()).split("\\.")[2];
+        assertEquals(Verdict.NOT_GENUINE, verdictOf(forged));
+    }
+
+    private String signed(String headerJson, String payloadJson) {
+        String input = b64(headerJson) + "." + b64(payloadJson);
+        return input + "." + Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(keys.signer().signBytes(input.getBytes(StandardCharsets.US_ASCII)));
+    }
+
+    private Verdict verdictOf(String token) {
+        return PassportVerifier.verify(token, published(), Instant.ofEpochSecond(IAT)).verdict();
     }
 
     // A kid the verifier has no key for cannot be checked: never "not genuine".
