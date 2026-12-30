@@ -30,6 +30,8 @@ public interface EvidenceRepository extends JpaRepository<Evidence, UUID> {
     @Query("SELECT e FROM Evidence e WHERE e.workerProfileId = :workerProfileId ORDER BY e.id")
     List<Evidence> findByWorkerProfileIdForUpdate(@Param("workerProfileId") Long workerProfileId);
 
+    boolean existsByBookingIdAndStatusNot(Long bookingId, EvidenceStatus status);
+
     List<Evidence> findByWorkerProfileIdOrderByServerReceivedAtDescIdAsc(Long workerProfileId);
 
     List<Evidence> findByWorkerProfileIdAndStatusOrderBySubmittedAtAscIdAsc(Long workerProfileId,

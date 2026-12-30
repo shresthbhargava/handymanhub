@@ -190,6 +190,12 @@ Collusion check (report only, no automatic action): flag a mentor–worker pair 
 
 When a booking reaches `COMPLETED`, the worker is prompted to attach photos, which creates draft evidence linked to `booking_id`. The customer is **not** asked to rate the skill, only the service. Workers can mark their own bookings `IN_PROGRESS` and `COMPLETED`; today only an admin can.
 
+**Amendment (2026-12-30): there is no `BookingCompleted` event, and no draft is made for the worker.**
+- A `COMPLETED` booking is offered to its worker for 30 days, by server time from `completed_at`.
+- The worker attaches photos through `PUT /evidence/{uuid}` with `bookingId`. They choose a task in the trade of the booking's skill (an admin links skills to trades) and tick that the customer agreed to the photos; the server stores when.
+- One booking has at most one evidence item. A booking's id never appears in mentor views or exports, and withdrawal removes it from the evidence.
+- The pilot server has this off (`app.booking-evidence.enabled: false`).
+
 ---
 
 ## 5. Product surface

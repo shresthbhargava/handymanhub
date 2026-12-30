@@ -170,7 +170,7 @@ Do this after every backend deploy, every `./scripts/deploy.sh` run included (`-
    cd ~/handymanhub/deploy/vm && docker compose logs backend | grep 'Pilot switches' | tail -1
    ```
 
-   It must read `Pilot switches: marketplace public=false, registration enabled=false, demo seed=false, passport enabled=false (profiles: vm,pilot)`. (Elsewhere, search the host's log for `Pilot switches`.)
+   It must read `Pilot switches: marketplace public=false, registration enabled=false, demo seed=false, passport enabled=false, booking evidence enabled=false (profiles: vm,pilot)`. (Elsewhere, search the host's log for `Pilot switches`.)
 
 2. **The marketplace is closed to anonymous callers** (401):
 

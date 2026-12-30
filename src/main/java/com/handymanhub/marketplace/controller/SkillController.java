@@ -1,6 +1,7 @@
 package com.handymanhub.marketplace.controller;
 
 import com.handymanhub.marketplace.dto.request.SkillRequestDto;
+import com.handymanhub.marketplace.dto.request.SkillTradeRequestDto;
 import com.handymanhub.marketplace.dto.response.SkillResponseDto;
 import com.handymanhub.marketplace.model.Skill;
 import com.handymanhub.marketplace.service.SkillService;
@@ -70,6 +71,13 @@ public class SkillController {
         Skill updated = skillService.update(id, dto.getName(), dto.getCategory(), dto.getDescription());
         return ResponseEntity.ok(toDto(updated));
     }
+    @Operation(summary = "Link a skill to a catalogue trade",
+            description = "Jobs of a linked skill can become evidence. tradeId null removes the link")
+    @PatchMapping("/{id}")
+    public ResponseEntity<SkillResponseDto> setTrade(@PathVariable Long id,
+                                                     @RequestBody SkillTradeRequestDto dto) {
+        return ResponseEntity.ok(toDto(skillService.setTrade(id, dto.tradeId())));
+    }
     @Operation(summary = "Delete a skill")
     @ApiResponse(responseCode = "204", description = "Skill deleted")
     @DeleteMapping("/{id}")
@@ -84,6 +92,7 @@ public class SkillController {
                 .name(skill.getName())
                 .category(skill.getCategory())
                 .description(skill.getDescription())
+                .tradeId(skill.getTradeId())
                 .build();
     }
 }

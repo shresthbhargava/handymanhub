@@ -118,6 +118,12 @@ app:
     # answers 503 and it is not published. True only in the tests and
     # scripts/e2e-stack.sh; never set it in a deployment.
     allow-test-key: false
+  booking-evidence:
+    # A worker adds photos of a finished job as evidence (spec 4.7):
+    # GET /api/v1/me/bookings/attachable and bookingId on PUT /api/v1/evidence.
+    # Off on the pilot server (the pilot profile, application-pilot.yml); both
+    # then answer 404.
+    enabled: true
   seed:
     # Demo customer and workers in an empty marketplace (local development).
     # Off on the pilot server (the pilot profile, application-pilot.yml).

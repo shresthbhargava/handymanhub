@@ -417,6 +417,38 @@ class ConsentWithdrawalIntegrationTest extends AbstractIntegrationTest {
                 Integer.class, listing));
     }
 
+    // The other way round: whoever holds the listing is mid-booking. The
+    // withdrawal waits for the listing's row, then cancels what that booked.
+    @Test
+    void aWithdrawalWaitsForABookingBeingMadeAndThenCancelsIt() throws Exception {
+        Scenario s = scenario();
+        Long listing = s.worker().workerListingId();
+        Long customerId = fixtures.customer().customerId();
+        Long skillId = skill();
+        var admin = users.findById(s.admin().userId()).orElseThrow();
+        TransactionTemplate held = new TransactionTemplate(transactionManager);
+        held.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            CompletableFuture<Void> withdrawal = held.execute(tx -> {
+                workers.findByIdForUpdate(listing).orElseThrow();
+                CompletableFuture<Void> started = CompletableFuture.runAsync(
+                        () -> withdrawals.withdraw(admin, s.worker().workerProfileId()), pool);
+                assertThrows(TimeoutException.class, () -> started.get(500, TimeUnit.MILLISECONDS),
+                        "the withdrawal did not wait for the listing's row");
+                jdbc.update("INSERT INTO bookings (customer_id, worker_id, skill_id, scheduled_date, "
+                        + "duration_days, status) VALUES (?, ?, ?, ?, 1, 'PENDING')",
+                        customerId, listing, skillId, LocalDate.now().plusDays(3));
+                return started;
+            });
+            withdrawal.get(20, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(List.of("CANCELLED"),
+                jdbc.queryForList("SELECT status FROM bookings WHERE worker_id = ?", String.class, listing));
+    }
+
     private Long skill() {
         Skill skill = new Skill();
         skill.setName("Withdrawal skill " + UUID.randomUUID());
