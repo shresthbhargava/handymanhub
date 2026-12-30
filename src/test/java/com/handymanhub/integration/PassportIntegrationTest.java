@@ -57,6 +57,7 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -67,6 +68,7 @@ import java.util.concurrent.TimeoutException;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -156,13 +158,9 @@ class PassportIntegrationTest extends AbstractIntegrationTest {
         assertEquals(checked.payload().pid(), row.get("PID"));
         assertEquals(publishedKeys().get(0).kid(), row.get("KID"));
         assertEquals(audits + 1, audits("PASSPORT_ISSUED"));
-        // By the worker's pseudonym: no audit row holds a pid, so nothing links a
-        // passport to the worker once a withdrawal has unlinked the passports row.
-        Map<String, Object> audit = jdbc.queryForMap("SELECT entity_type, entity_id, details_json FROM audit_events "
-                + "WHERE action = 'PASSPORT_ISSUED' ORDER BY id DESC LIMIT 1");
-        assertEquals("user", audit.get("entity_type"));
-        assertEquals(auditService.workerPseudonym(worker.userId()), audit.get("entity_id"));
-        assertFalse(audit.get("details_json").toString().contains(pid), audit.toString());
+        // By the system, with counts only: its time is the token's iat, so a row
+        // naming the worker would link a passport someone was shown to them.
+        assertAnonymous(latestAudit("PASSPORT_ISSUED"), worker, pid);
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM audit_events WHERE entity_id = ? "
                 + "OR details_json LIKE ?", Integer.class, pid, "%" + pid + "%"));
         assertEquals("current", statusOf(pid));
@@ -350,8 +348,7 @@ class PassportIntegrationTest extends AbstractIntegrationTest {
             withdrawal.get(20, TimeUnit.SECONDS);
 
             assertEquals("not_current", statusOf(pid));
-            assertEquals("WITHDRAWN", jdbc.queryForObject("SELECT end_reason FROM passports WHERE pid = ?",
-                    String.class, pid));
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM passports WHERE pid = ?", Integer.class, pid));
             assertEquals(0, passportRows(worker));
         } finally {
             pool.shutdownNow();
@@ -416,16 +413,23 @@ class PassportIntegrationTest extends AbstractIntegrationTest {
                 String.class, pid));
         assertEquals(worker.workerProfileId(), jdbc.queryForObject(
                 "SELECT worker_profile_id FROM passports WHERE pid = ?", Long.class, pid));
+        // By the system, with a count only, as PASSPORT_ISSUED.
+        assertAnonymous(latestAudit("PASSPORT_REVOKED"), worker, pid);
         // Nothing left to revoke: still a 204.
         mvc.perform(post(REVOKE).header("Authorization", "Bearer " + worker.token()))
                 .andExpect(status().isNoContent());
     }
 
+    // The rows are deleted, not ended: an ended row's issued_at (the token's
+    // iat) and ended_at (next to CONSENT_WITHDRAWN's time) would link a pid
+    // someone was shown to the worker. An unknown pid is not current anyway.
     @Test
-    void withdrawalMakesEveryPassportNotCurrentAndUnlinksThem() throws Exception {
+    void withdrawalDeletesEveryPassportOfTheWorker() throws Exception {
         TestWorker worker = workerWithEvidence(1);
         String superseded = issued(worker, "FULL").get("pid").asText();
         String current = issued(worker, "FULL").get("pid").asText();
+        TestWorker other = workerWithEvidence(1);
+        String others = issued(other, "FULL").get("pid").asText();
         TestStaff admin = fixtures.admin();
 
         mvc.perform(post("/api/v1/admin/workers/" + worker.workerProfileId() + "/consent-withdrawal")
@@ -434,15 +438,13 @@ class PassportIntegrationTest extends AbstractIntegrationTest {
         assertEquals("not_current", statusOf(superseded));
         assertEquals("not_current", statusOf(current));
         assertEquals(0, passportRows(worker));
-        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM passports WHERE pid IN (?, ?) "
-                + "AND worker_profile_id IS NULL AND ended_at IS NOT NULL", Integer.class, superseded, current));
-        assertEquals("WITHDRAWN", jdbc.queryForObject("SELECT end_reason FROM passports WHERE pid = ?",
-                String.class, current));
-        assertEquals("SUPERSEDED", jdbc.queryForObject("SELECT end_reason FROM passports WHERE pid = ?",
-                String.class, superseded));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM passports WHERE pid IN (?, ?)",
+                Integer.class, superseded, current));
+        // Another worker's passport is untouched.
+        assertEquals("current", statusOf(others));
         // The worker's access token has not expired, but it no longer issues.
         issue(worker.token(), "FULL").andExpect(status().isUnauthorized());
-        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM passports WHERE pid IN (?, ?)",
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM passports WHERE pid IN (?, ?)",
                 Integer.class, superseded, current));
     }
 
@@ -580,6 +582,35 @@ class PassportIntegrationTest extends AbstractIntegrationTest {
     private int passportRows(TestWorker worker) {
         return jdbc.queryForObject("SELECT COUNT(*) FROM passports WHERE worker_profile_id = ?", Integer.class,
                 worker.workerProfileId());
+    }
+
+    private Map<String, Object> latestAudit(String action) {
+        return jdbc.queryForMap("SELECT * FROM audit_events WHERE action = ? ORDER BY id DESC LIMIT 1", action);
+    }
+
+    // No user id, pseudonym or pid of the worker anywhere in the row.
+    private void assertAnonymous(Map<String, Object> audit, TestWorker worker, String pid) {
+        String pseudonym = auditService.workerPseudonym(worker.userId());
+        assertEquals("SYSTEM", audit.get("actor_role"), audit.toString());
+        assertNull(audit.get("actor_user_id"), audit.toString());
+        assertNull(audit.get("actor_pseudonym"), audit.toString());
+        assertEquals("passport", audit.get("entity_type"), audit.toString());
+        for (Object value : audit.values()) {
+            String text = String.valueOf(value);
+            assertFalse(text.contains(pseudonym), audit.toString());
+            assertFalse(text.contains(pid), audit.toString());
+        }
+        assertNotEquals(String.valueOf(worker.userId()), audit.get("entity_id"));
+        assertNotEquals(String.valueOf(worker.workerProfileId()), audit.get("entity_id"));
+        JsonNode details;
+        try {
+            details = json.readTree(String.valueOf(audit.get("details_json")));
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
+        // Counts and the name form only.
+        details.fields().forEachRemaining(field -> assertTrue(
+                Set.of("trades", "nameForm", "superseded", "revoked").contains(field.getKey()), field.getKey()));
     }
 
     private long audits(String action) {

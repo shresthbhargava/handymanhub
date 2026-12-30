@@ -12,11 +12,13 @@ import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 
 // One issued passport. The token is not stored; this row only says whether
-// the passport is still current. worker_profile_id is null after a withdrawal.
+// the passport is still current. A withdrawal deletes the worker's rows.
 @Entity
 @Table(name = "passports")
 public class Passport {
 
+    // WITHDRAWN is no longer written (a withdrawal deletes the rows); kept so
+    // a row written before that still reads.
     public enum EndReason { SUPERSEDED, REVOKED, WITHDRAWN }
 
     @Id

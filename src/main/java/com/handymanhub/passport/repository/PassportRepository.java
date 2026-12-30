@@ -18,8 +18,15 @@ public interface PassportRepository extends JpaRepository<Passport, String> {
     int endOpen(@Param("workerProfileId") Long workerProfileId, @Param("now") Instant now,
                 @Param("reason") EndReason reason);
 
-    /** After a withdrawal no passport row names the worker. */
+    /**
+     * A withdrawal deletes the worker's passports: an ended row would keep its
+     * times, which other rows could link back to the worker. Returns how many.
+     */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("UPDATE Passport p SET p.workerProfileId = NULL WHERE p.workerProfileId = :workerProfileId")
-    int unlink(@Param("workerProfileId") Long workerProfileId);
+    @Query("DELETE FROM Passport p WHERE p.workerProfileId = :workerProfileId")
+    int deleteAllOf(@Param("workerProfileId") Long workerProfileId);
+
+    /** How many of the worker's passports have not ended. */
+    @Query("SELECT COUNT(p) FROM Passport p WHERE p.workerProfileId = :workerProfileId AND p.endedAt IS NULL")
+    int countOpen(@Param("workerProfileId") Long workerProfileId);
 }

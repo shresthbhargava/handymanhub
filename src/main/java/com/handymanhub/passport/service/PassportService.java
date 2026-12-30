@@ -43,6 +43,9 @@ public class PassportService {
     public static final Duration VALIDITY = Duration.ofDays(90);
 
     private static final Pattern PID = Pattern.compile("[A-Za-z0-9_-]{22}");
+    // Passport audit rows name no passport and no worker (entity_id is NOT NULL).
+    private static final String AUDIT_ENTITY = "passport";
+    private static final String AUDIT_ENTITY_ID = "-";
 
     private final PassportKeys keys;
     private final PassportRepository passports;
@@ -97,12 +100,10 @@ public class PassportService {
         int superseded = passports.endOpen(worker.workerProfileId(), issuedAt, EndReason.SUPERSEDED);
         String pid = newPid();
         passports.save(new Passport(pid, worker.workerProfileId(), signer.kid(), issuedAt, expiresAt));
-        // By the worker's pseudonym, never the pid: after a withdrawal no row may
-        // link a passport someone was shown to the worker.
-        audit.record(new AuditActor(actor.getId(), actor.getRole().name()), "PASSPORT_ISSUED",
-                "user", audit.workerPseudonym(worker.userId()),
-                Map.of("kid", signer.kid(), "trades", trades.size(), "nameForm", form.name(),
-                        "superseded", superseded));
+        // This row's time is the token's iat, and the audit log is never
+        // rewritten: so no worker, pseudonym or pid in it, only counts.
+        audit.record(AuditActor.system(), "PASSPORT_ISSUED", AUDIT_ENTITY, AUDIT_ENTITY_ID,
+                Map.of("trades", trades.size(), "nameForm", form.name(), "superseded", superseded));
         String token = signer.sign(new PassportPayload(PassportPayload.VERSION, pid, name, trades,
                 issuedAt.getEpochSecond(), expiresAt.getEpochSecond()));
         return new IssuedPassportDto(token, pid, expiresAt);
@@ -116,9 +117,9 @@ public class PassportService {
         int revoked = passports.endOpen(worker.workerProfileId(),
                 clock.instant().truncatedTo(ChronoUnit.MICROS), EndReason.REVOKED);
         if (revoked > 0) {
-            // The entity is the worker's account, so by pseudonym only.
-            audit.record(new AuditActor(actor.getId(), actor.getRole().name()), "PASSPORT_REVOKED",
-                    "user", audit.workerPseudonym(worker.userId()), Map.of("revoked", revoked));
+            // As PASSPORT_ISSUED: by the system, a count only.
+            audit.record(AuditActor.system(), "PASSPORT_REVOKED", AUDIT_ENTITY, AUDIT_ENTITY_ID,
+                    Map.of("revoked", revoked));
         }
     }
 
