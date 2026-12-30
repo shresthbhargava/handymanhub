@@ -98,6 +98,13 @@ describe("VerifyView", () => {
     });
   }
 
+  it("aTradeCodeThatIsAnObjectPropertyIsShownByItsCode", () => {
+    const odd = { ...payload, trades: [{ trade: "constructor", items: 2, mentors: 1 }] };
+    show("en", { outcome: { state: "current", payload: odd }, tradeNames: {}, onPaste: () => {} });
+
+    expect(screen.getByRole("heading", { name: "constructor" })).toBeDefined();
+  });
+
   it("theResultIsALiveRegionSoAScreenReaderHearsIt", () => {
     show("en", { outcome: outcome("not_genuine"), tradeNames: {}, onPaste: () => {} });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadTradeNames, TRADE_NAMES_STORAGE_KEY } from "./tradeNames";
+import { loadTradeNames, TRADE_NAMES_STORAGE_KEY, tradeName } from "./tradeNames";
 
 const API = "https://api.example.test";
 const TRADES = [
@@ -39,5 +39,20 @@ describe("loadTradeNames", () => {
     expect(await loadTradeNames({ apiBase: API, fetch, storage: storage(JSON.stringify(NAMES)).storage })).toEqual(NAMES);
     expect(await loadTradeNames({ apiBase: API, fetch, storage: storage().storage })).toEqual({});
     expect(await loadTradeNames({ apiBase: API, fetch, storage: storage("{").storage })).toEqual({});
+  });
+
+  it("codesThatAreObjectPropertiesAreOrdinaryNames", async () => {
+    const odd = [
+      { code: "__proto__", nameEn: "Proto", nameHi: "प्रोटो" },
+      { code: "constructor", nameEn: "Builder", nameHi: "निर्माता" },
+    ];
+    const fetch = (async () => Response.json(odd)) as typeof globalThis.fetch;
+
+    const names = await loadTradeNames({ apiBase: API, fetch, storage: storage().storage });
+    expect(Object.hasOwn(names, "__proto__")).toBe(true);
+    expect(names["__proto__"]).toEqual({ nameEn: "Proto", nameHi: "प्रोटो" });
+    expect(names["constructor"]).toEqual({ nameEn: "Builder", nameHi: "निर्माता" });
+    expect(tradeName(names, "toString", "en")).toBe("toString");
+    expect(tradeName(names, "constructor", "hi")).toBe("निर्माता");
   });
 });

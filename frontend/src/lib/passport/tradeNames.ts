@@ -29,7 +29,8 @@ export async function loadTradeNames({ apiBase, fetch, storage }: Deps): Promise
     if (!response.ok) return kept(storage);
     const trades: unknown = await response.json();
     if (!Array.isArray(trades)) return kept(storage);
-    const names: TradeNames = {};
+    // No prototype: a code such as "__proto__" is just a key.
+    const names: TradeNames = Object.create(null);
     for (const trade of trades) {
       const code: unknown = trade?.code;
       if (typeof code === "string" && isName(trade)) names[code] = { nameEn: trade.nameEn, nameHi: trade.nameHi };
@@ -43,4 +44,11 @@ export async function loadTradeNames({ apiBase, fetch, storage }: Deps): Promise
   } catch {
     return kept(storage);
   }
+}
+
+/** The trade's name in this language, or its code. Own entries only: "constructor" is a code, not Object's. */
+export function tradeName(names: TradeNames, code: string, locale: "hi" | "en"): string {
+  const name: unknown = Object.hasOwn(names, code) ? names[code] : undefined;
+  if (!isName(name)) return code;
+  return locale === "hi" ? name.nameHi : name.nameEn;
 }

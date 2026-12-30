@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { useId, useState, type FormEvent } from "react";
 import { useLocale } from "@/i18n/I18nProvider";
 import type { CheckOutcome } from "@/lib/passport/check";
-import type { TradeNames } from "@/lib/passport/tradeNames";
+import { tradeName, type TradeNames } from "@/lib/passport/tradeNames";
 import type { PassportPayload } from "@/lib/passport/verify";
 import { ExperimentalLabel } from "./ExperimentalLabel";
 import { LanguageToggle } from "./LanguageToggle";
@@ -46,10 +46,9 @@ function Passport({ payload, tradeNames }: { payload: PassportPayload; tradeName
       ) : (
         <ul className="passport-trades">
           {payload.trades.map(({ trade, items, mentors }) => {
-            const name = tradeNames[trade];
             return (
               <li key={trade}>
-                <h3>{name ? (locale === "hi" ? name.nameHi : name.nameEn) : trade}</h3>
+                <h3>{tradeName(tradeNames, trade, locale)}</h3>
                 <p>{t("items", { count: items })}</p>
                 <p>{t("mentors", { count: mentors })}</p>
               </li>
