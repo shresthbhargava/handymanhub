@@ -355,7 +355,47 @@
     "turnaroundPerMentor": "By mentor",
     "turnaroundMentor": "{name}: median {hours} hours, over {count, plural, one {# assessment} other {# assessments}}",
     "turnaroundMentorNone": "{name}: only revisions in this period",
-    "downloadReport": "Download report (CSV)"
+    "downloadReport": "Download report (CSV)",
+    "testLists": "Practical-test lists",
+    "lists": {
+      "help": "The tasks every worker in a trade is tested on. Freeze the list before the first practical test: a frozen list never changes, and assessors can test only on the current one.",
+      "current": "Current list: version {version}",
+      "noCurrent": "No list is frozen for this trade yet. No practical test can be recorded until one is.",
+      "frozenAt": "Frozen on {time}",
+      "testCount": "Tests recorded under it: {count}",
+      "sha": "SHA-256 of its task codes (for the deviations log): {sha}",
+      "listId": "List ID: {id}",
+      "draft": "Draft: version {version}",
+      "start": "Start version {version}",
+      "startHelp": "The new draft starts with the current list's tasks.",
+      "chooseTasks": "Tasks on the list",
+      "noTasks": "This trade has no tasks yet. Add them under Trades and tasks.",
+      "saveTasks": "Save tasks",
+      "saved": "Draft saved.",
+      "unsaved": "Save the tasks before freezing.",
+      "freeze": "Freeze version {version}",
+      "frozen": "Version {version} is frozen. It is now the current list.",
+      "missingSafety": "Safety-critical tasks not on this list: {codes}. Every safety-critical task should be tested.",
+      "cohortWarning": "{count} tests are recorded under version {version}. Freezing a new version ends that cohort: results are compared only within one version.",
+      "confirm": "I understand that this ends the current cohort.",
+      "reason": "Why a new version is needed",
+      "older": "Earlier versions",
+      "version": "Version {version}",
+      "problems": {
+        "confirm": "Tick the box to confirm.",
+        "reason": "Give a reason, up to 500 characters.",
+        "draftExists": "This trade already has a draft. Reload the page.",
+        "frozen": "This list is already frozen. Reload the page.",
+        "empty": "Choose at least one task before freezing.",
+        "otherTrade": "A task is not in this trade. Reload the page.",
+        "needsConfirm": "Tests are recorded under the current list. Confirm and give a reason.",
+        "invalid": "The server did not accept this. Check it and send again.",
+        "conflict": "The list has changed. Reload the page.",
+        "forbidden": "You are not allowed to do this.",
+        "notFound": "This list was not found. Reload the page.",
+        "network": "Could not send. Check your connection and try again."
+      }
+    }
   },
   "assessor": {
     "intro": "Record the result of a practical test you ran. Choose the worker and the task first.",
@@ -398,9 +438,13 @@
       "forbidden": "You are not allowed to do this.",
       "notFound": "This was not found. Open the page again.",
       "unsure": "There was no clear answer, so the result may or may not have been saved. Check the past tests below before sending it again.",
-      "loginAgain": "You need to log in again. This mark was not saved: write it down, log in and send it again."
+      "loginAgain": "You need to log in again. This mark was not saved: write it down, log in and send it again.",
+      "listChanged": "The practical-test list has changed. The tasks have been loaded again: choose the task again.",
+      "beforeList": "The test time is before this practical-test list was frozen. Check the date."
     },
-    "pastFailed": "Could not load the past tests. Check your connection and try again."
+    "pastFailed": "Could not load the past tests. Check your connection and try again.",
+    "noList": "No practical-test list is frozen yet. Ask the coordinator to freeze one before testing.",
+    "listsFailed": "Could not load the practical-test lists. Check your connection and try again."
   },
   "verify": {
     "title": "Check a skill passport",

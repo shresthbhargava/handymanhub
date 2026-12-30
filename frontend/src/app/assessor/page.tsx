@@ -8,7 +8,7 @@ import { useOnline } from "@/components/admin/useOnline";
 import { Loading } from "@/components/Loading";
 import { RequireRole } from "@/components/RequireRole";
 import { useLocale } from "@/i18n/I18nProvider";
-import type { PilotWorker, PracticalTestDto } from "@/lib/api/types";
+import type { PilotWorker, PracticalTestDto, PracticalTestListDto } from "@/lib/api/types";
 import {
   checkPracticalTest,
   localMinute,
@@ -22,8 +22,8 @@ import { loadTaskCatalogue, type TaskCatalogue } from "@/lib/tasks";
 import { useDateTime } from "@/lib/useDateTime";
 
 // Blind by design (spec §2): this page shows, and asks the server for, nothing
-// of the worker's competency. Its only reads are the worker list, the task list
-// and the practical tests themselves.
+// of the worker's competency. Its only reads are the worker list, the task list,
+// each trade's current practical-test list and the practical tests themselves.
 
 export default function AssessorPage() {
   return (
@@ -60,6 +60,9 @@ function PracticalTests({ userId }: { userId: number }) {
   const { api } = useServices();
   // Online only: the list is other people's details, and is never kept on the device.
   const workers = useOnline<PilotWorker[]>(userId, "/api/v1/pilot/workers");
+  // The tasks that can be tested: each trade's current list. Online only, so a
+  // list frozen since is never hidden behind a saved one.
+  const lists = useOnline<PracticalTestListDto[]>(userId, "/api/v1/pilot/practical-test-lists/current");
   // Public, and the same for everyone: the saved list is fine.
   const [catalogue, setCatalogue] = useState<TaskCatalogue | null>();
   const [attempt, setAttempt] = useState(0);
@@ -92,22 +95,41 @@ function PracticalTests({ userId }: { userId: number }) {
         </>
       );
     }
-    if (workers.data === undefined || catalogue === undefined) return <p role="status">{tCommon("loading")}</p>;
+    if (lists.data === null) {
+      return (
+        <>
+          <p role="alert">
+            <span aria-hidden="true">📵</span> {t("listsFailed")}
+          </p>
+          <button type="button" onClick={lists.reload}>
+            <span aria-hidden="true">🔁</span> {t("retry")}
+          </button>
+        </>
+      );
+    }
+    if (workers.data === undefined || catalogue === undefined || lists.data === undefined) {
+      return <p role="status">{tCommon("loading")}</p>;
+    }
     if (workers.data.length === 0) return <p>{t("noWorkers")}</p>;
     if (catalogue.tasks.length === 0) return <p>{t("emptyTasks")}</p>;
+    if (lists.data.length === 0) return <p>{t("noList")}</p>;
 
     const worker = workers.data.find((each) => String(each.workerProfileId) === workerId);
+    // A task dropped from a list reloaded since is no longer chosen.
+    const offered = lists.data.some((list) => list.tasks.some((task) => String(task.taskId) === taskId));
     return (
       <>
         <TestForm
           userId={userId}
           workers={workers.data}
           catalogue={catalogue}
+          lists={lists.data}
           workerId={workerId}
-          taskId={taskId}
+          taskId={offered ? taskId : ""}
           onWorker={setWorkerId}
           onTask={setTaskId}
           onRecorded={() => setRecorded((n) => n + 1)}
+          onListChanged={lists.reload}
         />
         {/* Keyed: one worker's list never shows under another's name. */}
         {worker && (
@@ -150,14 +172,19 @@ type TestFormProps = {
   userId: number;
   workers: PilotWorker[];
   catalogue: TaskCatalogue;
+  /** Each trade's current practical-test list: only their tasks are offered. */
+  lists: PracticalTestListDto[];
   workerId: string;
   taskId: string;
   onWorker: (id: string) => void;
   onTask: (id: string) => void;
   onRecorded: () => void;
+  /** The server said the list changed since it was loaded. */
+  onListChanged: () => void;
 };
 
-function TestForm({ userId, workers, catalogue, workerId, taskId, onWorker, onTask, onRecorded }: TestFormProps) {
+function TestForm(props: TestFormProps) {
+  const { userId, workers, catalogue, lists, workerId, taskId, onWorker, onTask, onRecorded, onListChanged } = props;
   const t = useTranslations("assessor");
   const name = useName();
   const workerLabel = useWorkerLabel();
@@ -187,7 +214,9 @@ function TestForm({ userId, workers, catalogue, workerId, taskId, onWorker, onTa
     const now = new Date();
     const when = timeSet ? conductedAt : localMinute(now);
     setConductedAt(when);
-    const checked = checkPracticalTest({ workerProfileId: workerId, taskId, score, conductedAt: when, notes }, now);
+    const list = lists.find((each) => each.tasks.some((task) => String(task.taskId) === taskId));
+    const listId = list ? String(list.id) : "";
+    const checked = checkPracticalTest({ workerProfileId: workerId, taskId, listId, score, conductedAt: when, notes }, now);
     if ("problems" in checked) return setProblems(checked.problems);
     const worker = workers.find((each) => each.workerProfileId === checked.request.workerProfileId) ?? null;
     busy.current = true;
@@ -211,6 +240,8 @@ function TestForm({ userId, workers, catalogue, workerId, taskId, onWorker, onTa
       setProblems(found);
       // It may have landed: the list shows whether it did.
       if (found.includes("unsure")) onRecorded();
+      // The tasks offered are out of date: fetched again, and the task chosen again.
+      if (found.includes("listChanged")) onListChanged();
     } finally {
       busy.current = false;
       setSending(false);
@@ -218,8 +249,13 @@ function TestForm({ userId, workers, catalogue, workerId, taskId, onWorker, onTa
   }
 
   const invalid = (...mine: AssessorProblem[]) => only(problems, ...mine).length > 0;
-  const groups = catalogue.trades
-    .map((trade) => ({ trade, tasks: catalogue.tasks.filter((task) => task.tradeId === trade.id) }))
+  // By trade, named as the catalogue names it; the tasks are the current list's.
+  const groups = lists
+    .map((list) => ({
+      list,
+      trade: catalogue.trades.find((trade) => trade.id === list.tradeId) ?? null,
+      tasks: list.tasks.map((task) => ({ id: task.taskId, nameEn: task.nameEn, nameHi: task.nameHi })),
+    }))
     .filter((group) => group.tasks.length > 0);
 
   return (
@@ -264,8 +300,8 @@ function TestForm({ userId, workers, catalogue, workerId, taskId, onWorker, onTa
             }}
           >
             <option value="">{t("chooseTask")}</option>
-            {groups.map(({ trade, tasks }) => (
-              <optgroup key={trade.id} label={name(trade)}>
+            {groups.map(({ list, trade, tasks }) => (
+              <optgroup key={list.id} label={trade ? name(trade) : list.tradeCode}>
                 {tasks.map((task) => (
                   <option key={task.id} value={task.id}>
                     {name(task)}

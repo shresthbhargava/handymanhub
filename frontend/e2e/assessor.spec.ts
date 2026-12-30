@@ -5,7 +5,7 @@ import type { PracticalTestDto } from "../src/lib/api/types";
 import en from "../src/i18n/messages/en.json" with { type: "json" };
 // Hindi is the default, so these are the strings a first visit shows.
 import hi from "../src/i18n/messages/hi.json" with { type: "json" };
-import { ADMIN, api, assess, pinToken, seedAssessor, seedPilot, submitEvidence } from "./fixtures";
+import { ADMIN, api, assess, pinToken, seedAssessor, seedPilot, submitEvidence, waitForMinuteAfter } from "./fixtures";
 
 const PHOTO = new URL("./assets/small-1.jpg", import.meta.url);
 const ZONE = "Asia/Kolkata";
@@ -32,6 +32,21 @@ function dayInZone(daysAgo: number): string {
 
 /** The instant an IST wall-clock time means: India has no daylight saving, so +05:30 always. */
 const istInstant = (local: string) => new Date(`${local}:00+05:30`).toISOString();
+
+/** Now, to the minute, in the browser's zone, as datetime-local wants it. */
+function minuteInZone(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: ZONE, hourCycle: "h23", hour: "2-digit", minute: "2-digit",
+  }).formatToParts(new Date());
+  const part = (type: string) => parts.find((each) => each.type === type)!.value;
+  return `${dayInZone(0)}T${part("hour")}:${part("minute")}`;
+}
+
+/**
+ * A time after the seeded list was frozen and before now. Tests cannot be dated
+ * before their list was frozen, and the list is frozen as the test starts.
+ */
+const afterFreeze = (ms: number) => new Date(Date.parse(pilot.list.frozenAt) + ms).toISOString();
 
 async function logIn(page: Page) {
   await page.goto("/login/");
@@ -112,11 +127,10 @@ async function onboardNamesake() {
 test("assessorRecordsATestAndSeesItListed", async ({ page }) => {
   const namesakeId = await onboardNamesake();
   // An earlier test of the same worker, already on the server.
-  const earlier = `${dayInZone(5)}T10:00`;
   await api(
     "POST",
     "/api/v1/pilot/practical-tests",
-    { workerProfileId: pilot.worker.workerProfileId, taskId: pilot.task.id, score: 41, conductedAt: istInstant(earlier), notes: "पहली जाँच" },
+    { workerProfileId: pilot.worker.workerProfileId, taskId: pilot.task.id, listId: pilot.list.id, score: 41, conductedAt: afterFreeze(1), notes: "पहली जाँच" },
     await pinToken(pilot.assessor),
   );
   // Another assessor's test of the same worker and task: never shown here, or it would anchor this one.
@@ -124,9 +138,11 @@ test("assessorRecordsATestAndSeesItListed", async ({ page }) => {
   await api(
     "POST",
     "/api/v1/pilot/practical-tests",
-    { workerProfileId: pilot.worker.workerProfileId, taskId: pilot.task.id, score: 59, conductedAt: istInstant(`${dayInZone(3)}T10:00`), notes: otherNotes },
+    { workerProfileId: pilot.worker.workerProfileId, taskId: pilot.task.id, listId: pilot.list.id, score: 59, conductedAt: afterFreeze(2), notes: otherNotes },
     await pinToken(await seedAssessor()),
   );
+  // The form's time is to the minute: one that has begun since the freeze.
+  await waitForMinuteAfter(pilot.list.frozenAt);
   // Held until released, so that the form can be seen locked and tapped again.
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
@@ -165,7 +181,7 @@ test("assessorRecordsATestAndSeesItListed", async ({ page }) => {
   await expect(pastSection(page).getByRole("listitem")).toHaveCount(1);
   await expect(pastSection(page)).toContainText(format(t.pastMarks, { score: 41 }));
 
-  const conducted = `${dayInZone(2)}T09:15`;
+  const conducted = minuteInZone();
   await field(page, t.score).fill("73");
   await when.fill(conducted);
   const notes = page.getByLabel(t.notes);
@@ -183,6 +199,7 @@ test("assessorRecordsATestAndSeesItListed", async ({ page }) => {
   expect(sent[0].postDataJSON()).toEqual({
     workerProfileId: pilot.worker.workerProfileId,
     taskId: pilot.task.id,
+    listId: pilot.list.id,
     score: 73,
     // The local time read in the browser's zone (IST), sent as an instant.
     conductedAt: istInstant(conducted),
@@ -195,8 +212,8 @@ test("assessorRecordsATestAndSeesItListed", async ({ page }) => {
   await expect(notes).toHaveValue("");
   await expect(field(page, t.worker)).toHaveValue(String(pilot.worker.workerProfileId));
   await expect(field(page, t.task)).toHaveValue(String(pilot.task.id));
-  // The time is back to now, for the next test.
-  await expect(when).not.toHaveValue(conducted);
+  // The time is back to now, for the next test. (The test's own time is now too,
+  // to the minute, so only how far from now is checked.)
   const reset = Date.now() - new Date(istInstant(await when.inputValue())).getTime();
   expect(Math.abs(reset)).toBeLessThan(3 * 60 * 1000);
 
@@ -266,7 +283,8 @@ test("scoreOver100IsBlockedClientSide", async ({ page }) => {
 
   // 100 is allowed.
   await score.fill("100");
-  await field(page, t.conductedAt).fill(`${dayInZone(1)}T10:00`);
+  await waitForMinuteAfter(pilot.list.frozenAt);
+  await field(page, t.conductedAt).fill(minuteInZone());
   const response = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/practical-tests"));
   await submitButton(page).click();
   expect((await response).status()).toBe(201);
@@ -305,6 +323,8 @@ const ALLOWED = [
   /^GET \/api\/v1\/pilot\/workers$/,
   /^GET \/api\/v1\/trades$/,
   /^GET \/api\/v1\/trades\/[^/]+\/tasks$/,
+  // Which tasks can be tested: the lists, which hold nothing of any worker.
+  /^GET \/api\/v1\/pilot\/practical-test-lists\/current$/,
   /^GET \/api\/v1\/pilot\/practical-tests\?workerProfileId=\d+$/,
   /^POST \/api\/v1\/pilot\/practical-tests$/,
 ];
@@ -321,7 +341,8 @@ test("assessorPageHasNoScoreOrLevel", async ({ page }) => {
   await logIn(page);
   await choose(page);
   await field(page, t.score).fill("88");
-  await field(page, t.conductedAt).fill(`${dayInZone(1)}T11:30`);
+  await waitForMinuteAfter(pilot.list.frozenAt);
+  await field(page, t.conductedAt).fill(minuteInZone());
   await page.getByLabel(t.notes).fill("ठीक");
   await submitButton(page).click();
   await expect(pastSection(page).getByRole("listitem")).toHaveCount(1);

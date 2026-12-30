@@ -102,6 +102,7 @@ describe("checkPracticalTest", () => {
   const valid: PracticalFields = {
     workerProfileId: "12",
     taskId: "34",
+    listId: "5",
     score: "73",
     conductedAt: "2026-12-24T09:15",
     notes: "  wire joined well  ",
@@ -112,6 +113,7 @@ describe("checkPracticalTest", () => {
       request: {
         workerProfileId: 12,
         taskId: 34,
+        listId: 5,
         score: 73,
         conductedAt: "2026-12-24T03:45:00.000Z",
         notes: "wire joined well",
@@ -125,9 +127,16 @@ describe("checkPracticalTest", () => {
   });
 
   it("listsEveryProblem", () => {
-    expect(checkPracticalTest({ workerProfileId: "", taskId: "", score: "7.5", conductedAt: "", notes: "" }, now)).toEqual({
+    expect(
+      checkPracticalTest({ workerProfileId: "", taskId: "", listId: "", score: "7.5", conductedAt: "", notes: "" }, now),
+    ).toEqual({
       problems: ["worker", "task", "scoreWhole", "when"],
     });
+  });
+
+  // The task select offers only tasks on a current list, so a task without one is no choice.
+  it("refusesATaskWithNoList", () => {
+    expect(checkPracticalTest({ ...valid, listId: "" }, now)).toEqual({ problems: ["task"] });
   });
 
   it("refusesATimeAheadOfNow", () => {
@@ -162,6 +171,14 @@ describe("practicalProblemsFrom", () => {
     [error(403, { message: "Forbidden" }), ["forbidden"]],
     [error(404, null), ["notFound"]],
     [error(409, { message: "Worker has no active consent" }), ["noConsent"]],
+    // The list changed after the page loaded it.
+    [error(409, { message: "Practical test list changed (version 2 is current): reload" }), ["listChanged"]],
+    [error(409, { message: "Practical test list is for another trade: reload" }), ["listChanged"]],
+    [error(409, { message: "Task is not on the practical test list: reload" }), ["listChanged"]],
+    [error(409, { message: "Practical test list is not frozen: a trade is tested only on a frozen list" }), ["listChanged"]],
+    [error(400, { message: "Unknown practical test list" }), ["listChanged"]],
+    [error(409, { message: "conductedAt is before the practical test list was frozen" }), ["beforeList"]],
+    [error(400, { fieldErrors: { listId: "must not be null" } }), ["listChanged"]],
     [error(409, { message: "Something else" }), ["conflict"]],
     [error(500, null), ["unsure"]],
     [error(503, null), ["unsure"]],
@@ -177,6 +194,7 @@ describe("newestFirst", () => {
     id,
     workerProfileId: 1,
     taskId: 1,
+    listId: 1,
     assessorUserId: 1,
     score: 50,
     conductedAt,

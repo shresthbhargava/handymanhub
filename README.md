@@ -157,8 +157,11 @@ A worker can never hold two overlapping bookings, even when requests arrive at t
 | GET | `/api/v1/me/evidence` · `/me/skill-card` | Worker |
 | GET | `/api/v1/workers/{workerId}/competency` | That worker or an admin; not mentors, who must not see other raters' ratings |
 | GET | `/api/v1/admin/assessment-backlog` | Admin |
-| POST | `/api/v1/pilot/practical-tests` | Assessor |
+| POST | `/api/v1/pilot/practical-tests` | Assessor; needs `listId`, the trade's current practical-test list, with the task on it |
 | GET | `/api/v1/pilot/practical-tests?workerProfileId=` | Admin or assessor |
+| GET | `/api/v1/pilot/practical-test-lists?tradeId=` · `/pilot/practical-test-lists/current` | Admin or assessor; not workers or mentors |
+| POST | `/api/v1/admin/practical-test-lists` · `/admin/practical-test-lists/{id}/freeze` | Admin; one draft per trade; freezing over tests under the current list needs `confirm` and a `reason` |
+| PUT | `/api/v1/admin/practical-test-lists/{id}/tasks` | Admin; a draft only |
 | GET | `/api/v1/pilot/export/competency.csv` · `/pilot/export/ratings.csv` · `/pilot/export/bias_model.csv` | Admin; pseudonymised |
 | POST | `/api/v1/admin/workers/{workerProfileId}/consent-withdrawal` | Admin; irreversible |
 | POST | `/api/v1/me/passport` | Worker; issues a signed skill passport (`{"name":"FULL"}` or `"FIRST"`), earlier ones stop being current |
@@ -260,8 +263,8 @@ What's covered:
 
 - **Workers**: log in with phone and PIN, capture a task with photos, see results and the skill card.
 - **Mentors**: the review queue, and assisted capture for a worker.
-- **Assessors**: blinded practical tests.
-- **The coordinator** (admin, email login): onboarding, workers (PIN reset, supervisor, withdrawal, competency), the task catalogue, the assessment backlog and the research export.
+- **Assessors**: blinded practical tests, on the tasks of each trade's current practical-test list.
+- **The coordinator** (admin, email login): onboarding, workers (PIN reset, supervisor, withdrawal, competency), the task catalogue, the practical-test lists, the assessment backlog and the research export.
 
 Customer screens are not part of it; customers who log in see a notice. Every score or level it shows carries the label "Experimental — not a certification".
 
