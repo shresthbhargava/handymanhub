@@ -55,3 +55,8 @@ test("jsBudgetLoginAndWorker", async ({ page }) => {
 
   expect(await scriptBytes(page, "/worker/")).toBeLessThanOrEqual(BUDGET);
 });
+
+test("jsBudgetVerify", async ({ page }) => {
+  // Public, and opened on a stranger's phone from a QR code: a cold first load.
+  expect(await scriptBytes(page, "/verify/")).toBeLessThanOrEqual(BUDGET);
+});
