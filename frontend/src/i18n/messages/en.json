@@ -413,7 +413,7 @@
     "noTrades": "No trade is shown on this passport.",
     "issued": "Issued: {date}",
     "validUntil": "Valid until: {date}",
-    "offlineNote": "Checking without internet works only after this page has been opened once with internet, on your own phone, the one doing the checking.",
+    "offlineNote": "Open this page with internet to check a passport. Without internet, this phone can check that a passport is genuine only if it can still open this page and has checked a passport here before. Even then it cannot tell whether the passport is still current.",
     "state": {
       "current": {
         "title": "Genuine and current",
@@ -429,11 +429,11 @@
       },
       "status_unknown": {
         "title": "Genuine, but not known to be current",
-        "body": "HunarSetu issued this passport and nobody has changed it. This phone is offline, so it could not ask whether the passport is still current. Connect to the internet and check again."
+        "body": "HunarSetu issued this passport and nobody has changed it. This phone could not get an answer from HunarSetu about whether it is still current. Check again later with internet."
       },
       "key_unknown": {
         "title": "This phone cannot check this passport yet",
-        "body": "This phone does not have the key for this passport. Connect to the internet and open the passport again. This does not mean the passport is fake."
+        "body": "This phone cannot check this passport yet. Connect to the internet and open it again; if that does not help, this page may need updating. This does not mean the passport is fake."
       },
       "browser": {
         "title": "This browser cannot check passports",

@@ -28,3 +28,31 @@ describe("messages", () => {
     expect(en.score.experimental).toBe("Experimental — not a certification");
   });
 });
+
+// Review fix round 1: what /verify/ says must be true of how it works.
+describe("verify messages", () => {
+  it("offlineNoteSaysOnlyWhatOfflineCheckingCanDo", () => {
+    expect(en.verify.offlineNote).toBe(
+      "Open this page with internet to check a passport. Without internet, this phone can check that a passport is genuine only if it can still open this page and has checked a passport here before. Even then it cannot tell whether the passport is still current.",
+    );
+    expect(hi.verify.offlineNote).toBe(
+      "पासपोर्ट जाँचने के लिए यह पेज इंटरनेट के साथ खोलें। बिना इंटरनेट यह फ़ोन पासपोर्ट असली है या नहीं, तभी जाँच सकता है जब यह पेज इस फ़ोन पर बिना इंटरनेट भी खुल जाए और यहाँ पहले कोई पासपोर्ट जाँचा जा चुका हो। तब भी यह नहीं बता सकता कि पासपोर्ट अभी मान्य है या नहीं।",
+    );
+  });
+
+  it("statusUnknownDoesNotClaimThePhoneIsOffline", () => {
+    expect(en.verify.state.status_unknown.body).toContain(
+      "could not get an answer from HunarSetu about whether it is still current. Check again later with internet.",
+    );
+    for (const body of [en.verify.state.status_unknown.body, hi.verify.state.status_unknown.body]) {
+      expect(body).not.toMatch(/offline|ऑफ़लाइन/i);
+    }
+  });
+
+  it("keyUnknownIsGeneralEnoughForAnUnknownFormatToo", () => {
+    expect(en.verify.state.key_unknown.body).toBe(
+      "This phone cannot check this passport yet. Connect to the internet and open it again; if that does not help, this page may need updating. This does not mean the passport is fake.",
+    );
+    expect(hi.verify.state.key_unknown.body).toContain("अपडेट");
+  });
+});

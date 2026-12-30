@@ -15,7 +15,7 @@ const ICON: Record<CheckOutcome["state"], string> = {
   current: "✅",
   not_current: "⚠️",
   expired: "⌛",
-  status_unknown: "📵",
+  status_unknown: "❔",
   key_unknown: "🔑",
   browser: "🚫",
   not_genuine: "❌",
