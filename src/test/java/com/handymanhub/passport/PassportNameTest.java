@@ -2,6 +2,7 @@ package com.handymanhub.passport;
 
 import com.handymanhub.passport.service.PassportName;
 import com.handymanhub.passport.service.PassportName.Form;
+import com.handymanhub.shared.ShowableText;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -79,5 +80,29 @@ class PassportNameTest {
             assertThrows(IllegalArgumentException.class, () -> PassportName.of(bad, Form.FULL));
         }
         assertThrows(IllegalArgumentException.class, () -> PassportName.of("Ram", null));
+    }
+
+    // One rule with onboarding (ShowableText), so the two cannot drift: every
+    // character of the BMP and a stretch beyond it goes on a passport exactly
+    // when onboarding accepts it.
+    @Test
+    void theSameCharactersAsOnboardingAccepts() {
+        for (int c = 0; c <= 0x2FFFF; c++) {
+            if (Character.getType(c) == Character.SPACE_SEPARATOR) {
+                continue;
+            }
+            String name = "A" + new String(Character.toChars(c));
+            if (!java.text.Normalizer.isNormalized(name, java.text.Normalizer.Form.NFC)) {
+                continue;
+            }
+            boolean onPassport;
+            try {
+                PassportName.of(name, Form.FULL);
+                onPassport = true;
+            } catch (IllegalArgumentException e) {
+                onPassport = !e.getMessage().contains("can't show");
+            }
+            assertEquals(ShowableText.isShowable(name), onPassport, Integer.toHexString(c));
+        }
     }
 }

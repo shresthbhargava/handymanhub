@@ -19,6 +19,7 @@ import com.handymanhub.identity.repository.UserRepository;
 import com.handymanhub.identity.repository.WorkerProfileRepository;
 import com.handymanhub.shared.ConflictException;
 import com.handymanhub.shared.ResourceNotFoundException;
+import com.handymanhub.shared.ShowableText;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -124,7 +125,13 @@ public class OnboardingService {
         audit(admin, "PIN_RESET", "user", entityId, Map.of());
     }
 
-    private User createPinUser(String name, String phone, String pin, User.Role role) {
+    private User createPinUser(String typedName, String phone, String pin, User.Role role) {
+        // The passport's rule: a name that could display as something else is
+        // refused here, before anything is created.
+        String name = ShowableText.nfc(typedName);
+        if (!ShowableText.isShowable(name)) {
+            throw new IllegalArgumentException(ShowableText.NAME_PROBLEM);
+        }
         if (userRepository.findByPhone(phone).isPresent()) {
             throw phoneTaken();
         }

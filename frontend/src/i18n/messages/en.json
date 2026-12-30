@@ -216,6 +216,7 @@
     "withdrawn": "Consent withdrawn and data erased.",
     "problems": {
       "name": "Enter a name (up to 100 characters).",
+      "nameCharacters": "The name has a character that can't be shown, such as a tab or an invisible character. Type the name again.",
       "phone": "Enter a 10-digit mobile number.",
       "pin": "Enter a 6-digit PIN.",
       "tradeId": "Choose a trade.",

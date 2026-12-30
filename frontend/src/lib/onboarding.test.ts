@@ -82,6 +82,12 @@ describe("problemsFrom", () => {
     expect(error(400, { message: "Trade not found: 3" })).toEqual(["tradeId"]);
     expect(error(400, { message: "Mentor profile not found: 3" })).toEqual(["supervisor"]);
   });
+  // ShowableText.NAME_PROBLEM on the server: a tab or an invisible character.
+  it("saysWhenTheNameHasACharacterThatCannotBeShown", () => {
+    const message =
+      "Name has a character that cannot be shown (such as a tab, a line break or an invisible character); type it again";
+    expect(error(400, { message })).toEqual(["nameCharacters"]);
+  });
   it("fallsBackByStatus", () => {
     expect(error(400, { message: "Something else" })).toEqual(["invalid"]);
     expect(error(409, { message: "Worker already has active consent" })).toEqual(["conflict"]);

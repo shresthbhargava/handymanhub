@@ -28,6 +28,7 @@ type Done = { key: "created" | "alreadyOnboarded"; name: string };
 // Every other problem is shown above the button.
 const SHOWN_AT_FIELD: Problem[] = [
   "name",
+  "nameCharacters",
   "phone",
   "phoneTaken",
   "listingPhoneTaken",
@@ -227,7 +228,7 @@ export function WorkerForm({ userId, onSending }: { userId: number; onSending: (
       )}
       {/* post: a form sent without the script must never put a PIN in the URL. */}
       <form method="post" noValidate onSubmit={submit} ref={form}>
-        <Input label={t("name")} name="name" maxLength={100} problems={only(problems, "name")} />
+        <Input label={t("name")} name="name" maxLength={100} problems={only(problems, "name", "nameCharacters")} />
         <Input
           label={t("phone")}
           name="phone"

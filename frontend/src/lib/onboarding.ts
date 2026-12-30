@@ -86,6 +86,7 @@ const FIELDS: Record<string, Problem> = {
 // The server's messages are English, for developers: they only pick ours.
 const MESSAGES: [RegExp, Problem][] = [
   [/^Phone already registered$/, "phoneTaken"],
+  [/^Name has a character that cannot be shown/, "nameCharacters"],
   [/^Phone already registered:/, "listingPhoneTaken"],
   [/^Consent version/, "consentStale"],
   [/^Trade not found/, "tradeId"],
