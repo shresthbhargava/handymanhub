@@ -80,6 +80,18 @@ describe("VerifyView", () => {
       });
     }
 
+    // The counts are those of the day it was issued: a verifier must not take
+    // them for today's.
+    for (const state of GENUINE) {
+      it(`${state}In${lang}SaysTheCountsAreAsOfTheIssueDateAndShowsIt`, () => {
+        show(lang, { outcome: outcome(state), tradeNames: names, onPaste: () => {} });
+
+        const region = result(t, state);
+        expect(t.verify.countsAsOf).toContain("{date}");
+        expect(within(region).getByText(fill(t.verify.countsAsOf, { date: date(lang, payload.iat) }))).toBeDefined();
+      });
+    }
+
     for (const state of OTHER) {
       it(`${state}In${lang}SaysSoAndShowsNothingFromThePassport`, () => {
         show(lang, { outcome: outcome(state), tradeNames: names, onPaste: () => {} });
@@ -88,6 +100,7 @@ describe("VerifyView", () => {
         expect(within(region).getByText(t.verify.state[state].body)).toBeDefined();
         expect(screen.queryByText(t.verify.nameOnPassport, { exact: false })).toBeNull();
         expect(screen.queryByText(payload.name)).toBeNull();
+        expect(screen.queryByText(fill(t.verify.countsAsOf, { date: date(lang, payload.iat) }))).toBeNull();
       });
     }
 
