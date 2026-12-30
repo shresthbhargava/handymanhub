@@ -39,6 +39,16 @@ sed -n 's|/verified$||p' keys.txt | grep -Fx -f - keys.txt
 
 Delete each key printed with `aws s3api delete-object` (same endpoint and bucket, `--key`). Never delete a key ending in `/verified`. An original with no verified copy may be a draft still waiting to be submitted.
 
+**Photos of withdrawn items.** Withdrawing an item deletes its photos, but an upload URL issued before the withdrawal can still land afterwards. This happens when a draft is replaced by a newer upload for the same booking from another phone. Weekly, with the same `keys.txt`, list every key of a withdrawn item, `/verified` copies included, and delete them all:
+
+```bash
+cd ~/handymanhub/deploy/vm && docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -N "$MYSQL_DATABASE"' \
+  <<<"SELECT id FROM evidence WHERE status = 'WITHDRAWN';" | sed 's|^|evidence/|; s|$|/|' > withdrawn.txt
+grep -F -f withdrawn.txt keys.txt
+```
+
+Every key printed belongs to a withdrawn item: delete it, `/verified` copies included. (On another host, run the `SELECT` in its MySQL console.)
+
 ## Database grant (production)
 
 The audit log must be append-only for the application: `SELECT` and `INSERT` on `audit_events`, never `UPDATE` or `DELETE`. MySQL cannot subtract one table from a database-wide grant (and the database root user cannot be restricted), so use two users:
