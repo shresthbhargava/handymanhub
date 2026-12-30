@@ -152,7 +152,7 @@ The design is agreed and recorded here so Day 4 can start directly.
 - One booking has at most one evidence item.
 
 **Design**
-- **V30:**
+- **V31:**
   - `skills.trade_id` (nullable, FK), set by the admin through the existing `PATCH /api/v1/skills/**`;
   - a UNIQUE index and an FK on `evidence.booking_id`;
   - `evidence.customer_photo_permission_at`.

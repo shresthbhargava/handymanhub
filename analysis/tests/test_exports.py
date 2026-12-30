@@ -94,7 +94,7 @@ MIXED_CSV = (
 )
 
 
-def test_mixed_list_versions_in_a_trade_are_refused_unless_one_is_chosen():
+def test_mixed_list_versions_in_a_trade_are_refused_unless_the_newest_is_chosen():
     with pytest.raises(ValueError, match=r"ELEC.*\[1, 2\].*version="):
         phase2.load_competency(io.StringIO(MIXED_CSV))
 
@@ -109,9 +109,14 @@ def test_mixed_list_versions_in_a_trade_are_refused_unless_one_is_chosen():
     assert pd.isna(untested["practical_test_date"])
     assert pd.isna(untested["practical_test_list_version"])
 
-    v1 = phase2.load_competency(io.StringIO(MIXED_CSV), version=1)
-    assert list(v1.loc[v1["practical_test_score"].notna(), "task_code"]) == ["ELEC-A", "ELEC-B"]
-    assert list(v1["task_code"]) == ["ELEC-A", "ELEC-B", "ELEC-C"]
+
+# The export keeps only the latest test of a (worker, task): once a later version
+# has tests, a pair tested again is no longer in the file under the earlier one.
+@pytest.mark.parametrize("choice", [1, {"ELEC": 1}])
+def test_an_older_version_than_the_file_holds_is_refused(choice):
+    with pytest.raises(ValueError, match="tests for ELEC are under v2; a cohort's analysis file must be "
+                                         "downloaded before the next version's first test"):
+        phase2.load_competency(io.StringIO(MIXED_CSV), version=choice)
 
 
 def test_a_chosen_version_must_be_one_each_tested_trade_has():
@@ -134,13 +139,13 @@ def tasks_tested(df):
 
 
 def test_a_version_can_be_chosen_per_trade():
-    df = phase2.load_competency(io.StringIO(TWO_TRADES_CSV), version={"ELEC": 2, "PLUMB": 1})
-    assert tasks_tested(df) == ["ELEC-C", "ELEC-D", "PLUMB-A"]
-    other = phase2.load_competency(io.StringIO(TWO_TRADES_CSV), version={"ELEC": 1, "PLUMB": 3})
-    assert tasks_tested(other) == ["ELEC-A", "ELEC-B", "PLUMB-B"]
+    df = phase2.load_competency(io.StringIO(TWO_TRADES_CSV), version={"ELEC": 2, "PLUMB": 3})
+    assert tasks_tested(df) == ["ELEC-C", "ELEC-D", "PLUMB-B"]
+    with pytest.raises(ValueError, match="tests for PLUMB are under v3"):
+        phase2.load_competency(io.StringIO(TWO_TRADES_CSV), version={"ELEC": 2, "PLUMB": 1})
 
 
-def test_a_trade_left_out_of_the_choice_must_have_exactly_one_version():
+def test_a_trade_left_out_of_the_choice_must_have_only_one_version():
     with pytest.raises(ValueError, match=r"PLUMB.*\[1, 3\].*version="):
         phase2.load_competency(io.StringIO(TWO_TRADES_CSV), version={"ELEC": 2})
     one_plumb = MIXED_CSV + "cccccccccccccccc,PLUMB,PLUMB-A,1,false,,,,,0,50,2026-12-20T10:00:00Z,1\r\n"

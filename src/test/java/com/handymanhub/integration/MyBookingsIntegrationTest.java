@@ -235,6 +235,27 @@ class MyBookingsIntegrationTest extends AbstractIntegrationTest {
         assertEquals(HttpStatus.NOT_FOUND, move(worker.token(), 999_999_999L, "CONFIRMED").getStatusCode());
     }
 
+    // Refused without taking the row lock, so no one can hold up another's booking.
+    @Test
+    void anotherWorkersBookingIsRefusedWithoutWaitingForItsLock() throws Exception {
+        long theirs = book(fixtures.worker(null));
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
+                jdbc.queryForList("SELECT id FROM bookings WHERE id = ? FOR UPDATE", theirs);
+                Future<Integer> refused = pool.submit(
+                        () -> move(worker.token(), theirs, "CONFIRMED").getStatusCode().value());
+                try {
+                    assertEquals(403, refused.get(5, TimeUnit.SECONDS));
+                } catch (InterruptedException | ExecutionException | TimeoutException e) {
+                    throw new AssertionError("waited for another worker's booking", e);
+                }
+            });
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
     // ── transitions ──────────────────────────────────────────────
 
     @Test

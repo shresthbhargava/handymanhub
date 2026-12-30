@@ -164,4 +164,29 @@ describe("practical-test lists screen", () => {
     expect(screen.getByLabelText(l.reason)).toBeTruthy();
     expect(screen.getByText(fill(l.cohortWarning, { count: 1, version: 1 }), { exact: false })).toBeTruthy();
   });
+
+  // A test held under the current version can't be entered once the next is frozen.
+  it("tellsTheAdminToEnterHeldTestsBeforeFreezingTheNextVersion", async () => {
+    for (const testCount of [4, 0]) {
+      server.lists = [
+        list({ id: 2, version: 2, frozenAt: null, frozenBy: null, current: false }),
+        list({ id: 1, version: 1, testCount }),
+      ];
+      await openTrade();
+
+      const rule = await screen.findByText(fill(l.enterFirst, { version: 1, next: 2 }), { exact: false });
+      expect(rule, `tests: ${testCount}`).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it("saysNothingOfHeldTestsForAFirstVersion", async () => {
+    server.lists = [list({ id: 2, version: 1, frozenAt: null, frozenBy: null, current: false })];
+    await openTrade();
+
+    await screen.findByRole("button", { name: fill(l.freeze, { version: 1 }) });
+    expect(screen.queryByText(fill(l.enterFirst, { version: 0, next: 1 }), { exact: false })).toBeNull();
+    expect(screen.queryByText(/version 0|वर्शन 0/)).toBeNull();
+  });
 });
+

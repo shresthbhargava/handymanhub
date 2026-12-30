@@ -267,11 +267,17 @@ public class BookingService {
      */
     @Transactional
     public MyBookingResponseDto moveAsWorker(Long id, Status next, User actor) {
+        // Whose it is, before locking: a booking that isn't theirs is never locked.
+        // A booking's worker never changes. Counted, not loaded, so that the locked
+        // read below sees the row as it then is.
         Long listing = listingOf(actor).orElse(null);
-        Booking booking = lockedBooking(id);
-        if (booking.getWorker() == null || !booking.getWorker().getId().equals(listing)) {
+        if (listing == null || !bookingRepository.existsByIdAndWorkerId(id, listing)) {
+            if (!bookingRepository.existsById(id)) {
+                throw new ResourceNotFoundException("Booking", id);
+            }
             throw new AccessDeniedException("Not your booking");
         }
+        Booking booking = lockedBooking(id);
 
         Status current = booking.getStatus();
         // A worker declines a request; a job already accepted is not theirs to cancel.

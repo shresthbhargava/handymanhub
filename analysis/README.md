@@ -135,6 +135,8 @@ its reason, and the analysis in this section is still reported as written.
      that part.
    - **(amended 2026-12-29)** A pair that was tested more than once uses its latest test by
      `conducted_at` (ties by id), as `PracticalTests.latestFor` does in the export.
+   - **(amended 2026-12-30, #20)** This holds across list versions too, so each list
+     version's cohort is analysed from its own pinned export.
    - **(amended 2026-12-29)** Workers who withdraw consent before the export are absent from
      both files. The report gives the number of workers enrolled and the number exported
      ("exported" = distinct `worker_pid` with a `task_score`, the "with a score" count below).
@@ -348,8 +350,9 @@ pilot data existed: no practical test had been held.
       recorded without the in-app list) and an untested row that has one. Results are only
       pooled within one version: a trade tested under more than one is refused unless
       `version=` chooses one, chosen per trade (`version={trade_code: version}`, `LIST_VERSION`
-      in the notebook); a trade left out must have exactly one. Choosing one is a deviation,
-      logged with its reason. Only that version's tests are then kept.
+      in the notebook); a trade left out must have at most one. Choosing one is a deviation,
+      logged with its reason. Only that version's tests are then kept. Only the newest version
+      in the file can be chosen (#20).
     - **A new version ends a cohort.** Freezing a new version while tests exist under the
       current one needs a confirmation and a reason, and is audited.
     - **One deviations-log line at the first test under each list version of each trade:** the list id, its version and the SHA-256
@@ -361,6 +364,16 @@ pilot data existed: no practical test had been held.
       coverage rule above still holds, so leaving one out is a deviation, logged with its
       reason.
 
+### Amendment (2026-12-30, before any pilot data existed)
+
+20. One export per list version's cohort.
+    - The export keeps only the latest test of each (worker, task) (`PracticalTests.latestFor`).
+      A pair tested again under a later version is no longer in the file under the earlier one.
+    - Each cohort is therefore analysed from its own pinned export, downloaded before the next
+      list version's first test.
+    - A later export can analyse only the newest version: the analysis refuses a `version=`
+      lower than the highest the file holds for that trade.
+
 ### Deviations log
 
 Record the analysis file here when it is downloaded, and any later deviation, dated, with
@@ -368,7 +381,7 @@ its reason.
 
 | Date (IST) | What | Detail |
 |---|---|---|
-| | First practical test | practical-test list id; its version; SHA-256 of its task codes (`taskCodesSha256`) |
+| | First practical test of a list version (per trade) | practical-test list id; its version; SHA-256 of its task codes (`taskCodesSha256`) |
 | | Analysis files downloaded | download time; SHA-256 of the competency file; SHA-256 of the ratings file; SHA-256 of the bias model file; `bias_model` label |
 
 ## What each number means
@@ -391,6 +404,10 @@ its reason.
 | `bias model` | The model that corrected `task_score` in this file, for example `dev-shrink-1 run 12`; `none` if no model has run (the primary line then says UNCORRECTED); `(no rows)` for an export with no scored row (only a header, or only rows for tested tasks without evidence). |
 
 ## Known gaps and caveats
+
+- A booking row keeps its link to a withdrawn worker's listing, so the customer who hired
+  them can still tell who it was. A consent version that covers the marketplace must address
+  this.
 
 - **(amended 2026-12-30) `bias_model.csv` is not consent-filtered.** It is the current run,
   computed before the export. If a worker withdraws after that run, the run's per-mentor `n`,

@@ -376,6 +376,7 @@
       "freeze": "Freeze version {version}",
       "frozen": "Version {version} is frozen. It is now the current list.",
       "missingSafety": "Safety-critical tasks not on this list: {codes}. Every safety-critical task should be tested.",
+      "enterFirst": "Enter every test already held under version {version} before freezing version {next}. Tests held under {version} cannot be entered afterwards.",
       "cohortWarning": "{count} tests are recorded under version {version}. Freezing a new version ends that cohort: results are compared only within one version.",
       "confirm": "I understand that this ends the current cohort.",
       "reason": "Why a new version is needed",

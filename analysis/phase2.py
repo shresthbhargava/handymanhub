@@ -114,11 +114,13 @@ def load_competency(source, version: int | dict[str, int] | None = None) -> pd.D
 
     Every tested row names the practical-test list version it was recorded under
     (README amendment 19). Results are only pooled within one version: a trade
-    tested under more than one is refused unless ``version`` chooses one, either
-    one number for every tested trade or {trade_code: version}, where a trade
-    left out must have exactly one. Then only the chosen version's tests are
+    tested under more than one is refused unless ``version`` chooses its newest,
+    either one number for every tested trade or {trade_code: version}, where a
+    trade left out must have at most one. Then only that version's tests are
     kept; a row of another version keeps its evidence and loses its test, and a
-    row that was only that test is dropped.
+    row that was only that test is dropped. An earlier version is refused: the
+    export keeps only the latest test of a pair, so its cohort is analysed from
+    the file downloaded before the next version's first test (amendment 20).
     """
     df = _read(source, COMPETENCY_COLUMNS, "competency.csv")
     _booleans(df, "safety_critical")
@@ -159,11 +161,18 @@ def _one_list_version(df: pd.DataFrame, version: int | dict[str, int] | None) ->
     if mixed:
         trades = "; ".join(f"{trade} under versions {versions}" for trade, versions in sorted(mixed.items()))
         raise ValueError(f"{_VERSION}: practical tests are only pooled within one list version, but "
-                         f"{trades}. Choose one per trade with version={{trade_code: version}}")
+                         f"{trades}. Only the newest can be chosen, with version={{trade_code: version}}")
     lacking = sorted(f"version {v} in {trade}" for trade, v in chosen.items() if v not in by_trade.get(trade, []))
     if lacking or (not by_trade and version != {}):
         raise ValueError(f"{_VERSION}: no practical test under list "
                          f"{', '.join(lacking) or f'version {version} in this file'}")
+    # The export keeps only the latest test of a (worker, task), so under an earlier
+    # version the pairs tested again are missing from this file.
+    older = [f"this file's tests for {trade} are under v{max(by_trade[trade])}"
+             for trade, v in sorted(chosen.items()) if v < max(by_trade[trade])]
+    if older:
+        raise ValueError(f"{_VERSION}: {', '.join(older)}; a cohort's analysis file must be downloaded before "
+                         "the next version's first test")
     if not chosen:
         return df
     df = df.copy()

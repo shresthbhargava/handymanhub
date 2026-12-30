@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -24,6 +25,14 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT b FROM Booking b WHERE b.id = :id")
     Optional<Booking> findByIdForUpdate(@Param("id") Long id);
+
+    // The worker's bookings in these statuses, locked like findByIdForUpdate.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT b FROM Booking b WHERE b.worker.id = :workerId AND b.status IN :statuses")
+    List<Booking> findOfWorkerForUpdate(@Param("workerId") Long workerId,
+                                        @Param("statuses") Collection<Status> statuses);
+
+    boolean existsByIdAndWorkerId(Long id, Long workerId);
 
     @Query("SELECT b FROM Booking b " +
            "JOIN FETCH b.customer " +

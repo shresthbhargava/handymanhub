@@ -29,6 +29,8 @@ export default defineConfig({
       NEXT_PUBLIC_VERIFY_ORIGIN: "http://127.0.0.1:3000",
       // The worker's passport page; off unless exactly "true".
       NEXT_PUBLIC_PASSPORT_ENABLED: "true",
+      // The worker's "My bookings" link; off unless exactly "true".
+      NEXT_PUBLIC_BOOKINGS_ENABLED: "true",
       // The e2e stack signs with the public RFC 8032 TEST 1 key, which a
       // production build otherwise drops (src/lib/passport/check.ts).
       NEXT_PUBLIC_PASSPORT_ALLOW_TEST_KEY: "true",

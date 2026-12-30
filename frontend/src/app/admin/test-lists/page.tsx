@@ -332,6 +332,12 @@ function DraftEditor({ userId, draft, tasks, lists, onSaved, onFrozen, onStale }
               </div>
             </div>
           )}
+          {/* Also with no test entered yet: one may have been held and not typed in. */}
+          {current && (
+            <p>
+              <strong>{t("lists.enterFirst", { version: current.version, next: draft.version })}</strong>
+            </p>
+          )}
           <Problems problems={problems} />
           <button type="submit" className="primary" disabled={dirty}>
             <span aria-hidden="true">🔒</span> {t("lists.freeze", { version: draft.version })}

@@ -28,7 +28,7 @@ It also holds the backend of the **HunarSetu pilot** (Phase 1A): workers photogr
 | Language | Java 17 |
 | Framework | Spring Boot 3.3.6 |
 | Security | Spring Security, JWT (JJWT 0.12.7), BCrypt |
-| Database | MySQL 8 (Flyway migrations, 24 so far) |
+| Database | MySQL 8 (Flyway migrations, 30 so far) |
 | ORM | Spring Data JPA / Hibernate |
 | Testing | JUnit 5, Mockito, MockMvc, H2 + real MySQL in CI |
 | Frontend | Next.js 16 static export, React 19, TypeScript, next-intl, IndexedDB (`idb`) |
@@ -314,6 +314,7 @@ All of these are read at build time; see [`frontend/.env.example`](frontend/.env
 | `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:8081` | The backend, no trailing slash. |
 | `NEXT_PUBLIC_MEDIA_ORIGIN` | none | The origin of the backend's presigned photo URLs (for R2, `https://<account-id>.r2.cloudflarestorage.com`). It goes into the Content-Security-Policy; the build refuses to run without it for production or a non-local API. |
 | `NEXT_PUBLIC_PASSPORT_ENABLED` | off | `true` shows workers "My passport"; anything else is off. Keep it off until a consent version covers passports. |
+| `NEXT_PUBLIC_BOOKINGS_ENABLED` | off | `true` shows workers the "My bookings" link; anything else is off. Leave it off for the pilot. |
 | `NEXT_PUBLIC_VERIFY_ORIGIN` | this page's origin (local builds only) | The production app's origin, where passport QR codes point (`<origin>/verify/#<passport>`). The build refuses to run without it for production or a non-local API. |
 | `NEXT_PUBLIC_PASSPORT_KEYS` | none | Optional: the `/api/v1/passport/keys` JSON, built into `/verify/` for a phone that has never fetched the keys. |
 | `NEXT_PUBLIC_PASSPORT_ALLOW_TEST_KEY` | off | Only the e2e build sets `true`: a production build otherwise ignores the public RFC 8032 test key. Never set it on Vercel. |
@@ -369,7 +370,7 @@ src/main/java/com/handymanhub/
 ├── assessment/     Mentor assignments and assessments
 ├── scoring/        VCI competency scores, levels and their explanation
 └── pilot/          Blinded practical tests and the pseudonymised research export
-src/main/resources/db/migration/   Flyway V1–V24
+src/main/resources/db/migration/   Flyway V1–V30
 .github/workflows/ci.yml           H2 + MySQL test jobs
 docs/runbook.md                    Operating the pilot
 docs/deploy-oracle.md              Deploying the backend on a cloud VM (Oracle Always Free or a VPS)
@@ -408,6 +409,7 @@ Older Railway deployments had their schema created by Hibernate (`ddl-auto: upda
 These are known and deliberate gaps, not hidden ones:
 
 - **A contractor's crew and its members are checked separately.** A contractor's own member workers can still be booked individually on a day their crew is booked.
+- **A booking can re-identify a withdrawn worker** to the customer who hired them: the row keeps its link to the listing. A consent version that covers the marketplace must address it.
 - **Login ↔ customer link is by email**, not a foreign key. Worker logins are linked by foreign key.
 - **The rate limiter is in-memory**, so it is per instance. Running several instances needs a shared store (e.g. Redis + Bucket4j).
 - **Access tokens last 15 minutes.** Consent withdrawal is effective immediately. A PIN reset revokes refresh tokens, but an access token already issued works until it expires.
