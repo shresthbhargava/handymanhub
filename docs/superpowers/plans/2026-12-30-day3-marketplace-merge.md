@@ -1,122 +1,189 @@
-# Day 3: practical-test lists, and the marketplace merge (Phase 3)
+# Day 3: practical-test lists, and workers manage their own bookings
 
-**Status:** draft. Before any code is written, an Opus plan review checks it.
+**Revision 2.** This revision applies the Opus plan review and the owner's answers.
 
-**Goal.**
-- **The pilot needs:** a versioned, in-app list of practical-test tasks for each trade. The owner decided this on 2026-12-29, and it must exist before the first practical test.
-- **Spec Phase 3 (§4.7, §8):**
-  - a worker can manage their own bookings;
-  - a completed booking becomes assessable evidence;
-  - search shows verified work next to customer stars;
-  - contractor bookings are checked for overlaps (README limitation).
+**Goal (Day 3):**
+- **T1:** a versioned, in-app practical-test list for each trade. It must exist before the first practical test.
+- **T2:** workers manage their own bookings, and contractor bookings are checked for overlaps (spec Phase 3, §4.7 and §8).
 
-**Spec:** `docs/superpowers/specs/2026-12-24-hunarsetu-platform-design.md`, sections §2 (roles), §4.7, §5 (search) and §8 (Phase 3 row).
+**Spec:** `docs/superpowers/specs/2026-12-24-hunarsetu-platform-design.md`, sections §2, §4.1, §4.7 and §8.
 
-## Findings that shape the plan
+## Owner decisions (2026-12-30)
 
-- **Marketplace skills are not linked to catalogue trades.** `skills` (Electrician, Plumber…, seeded by V7) and catalogue `trades`/`tasks` are separate tables. Evidence needs a catalogue `task_id` (NOT NULL), so a booking can become evidence only if its skill maps to a trade.
-- **Linked listings are private (Day 1 Part A).** A listing linked to a worker profile is invisible to everyone except admins, everywhere. On the pilot server the whole marketplace is admin-only.
-  - "Search shows verified work" therefore needs the worker to opt in to a public listing.
-  - That is outside consent v1, the same problem as the passport.
-- **Booking photos are taken in a customer's home.** The customer never agreed to that. Spec §4.7 says the customer is not asked to rate the skill, but it says nothing about photo permission.
-- **`evidence.booking_id` already exists** (V21, nullable). No code uses it yet.
+- **Scope.** Day 3 is T1 and T2 only.
+  - Bookings becoming evidence (T3, below) moves to Day 4, with the employer basics after it if time allows.
+  - Verified work in search (T4) is deferred until a consent version covers the marketplace. A public linked listing would expose the worker's name, phone number and pincode, and spec §7.2 limits use to skill assessment and the pilot.
+- **Photos taken in a customer's home (T3):** the worker ticks a box saying the customer agreed. The app stores when it was ticked. The photo rules still apply.
+- **Search (when T4 is built):** counts only, with the experimental label, opt-in, and closed on pilot.
+- **Skill → trade mapping:** an admin links each marketplace skill to a trade.
 
-## Owner decisions (confirmed by the owner, 2026-12-30: "Agree with defaults")
+## Controller rulings (from the plan review's owner questions)
 
-1. **Search shows counts only, not levels.** This is the same rule the owner set for the passport: "N assessed pieces of work, M mentors", with the experimental label, shown next to customer stars. The spec's "verified level + strength" waits until Phase 2 validates the score.
-2. **Customer permission for photos.** Before attaching photos to a booking, the worker ticks "The customer agreed to photos of this job". The photo rules (EXIF stripping, no faces guidance) apply as they do today. The customer is never asked to rate skill.
-3. **Public listing for a linked worker is opt-in.** It is off by default, gated by `app.marketplace.linked-listings-public`, and that setting is false on `pilot`. It needs a consent version that covers the marketplace, as passports do.
+- **Freezing a new list version.** Once tests exist under the current version, freezing version n+1 needs an explicit `confirm=true` and a reason, and is audited. This keeps a cohort from ending by accident.
+- **Contractors.** A contractor is one crew, so overlapping contractor bookings are refused. This is the spec's "overlap fix".
+- **Bookings becoming evidence is off on the pilot.** Pilot bookings could only be admin-created, and they would enter the research data. It gets a switch that defaults to true and is false on `pilot`, pinned in `PilotProfileConfigTest`. This is Day 4.
 
-## Global constraints (as on Days 1–2)
+## Global constraints
 
-- **Modules.** `ModularityTest` must stay green.
-  - marketplace may use identity, catalogue and shared root APIs.
-  - evidence may use marketplace only through a new root API, or through an event; evidence must not import marketplace internals.
-  - Check the direction of every new edge: no cycles.
-- **Migrations.** `V28` and later. Never edit an applied migration. Bump `FlywayOnH2IntegrationTest`.
-- **Pilot profile stays closed.** `PilotProfileConfigTest` pins every new switch.
-- **Process.** Test first; the full clean suite before each commit; check CI after every push; Opus review per task.
+- **Modules.**
+  - `ModularityTest` must stay green.
+  - New edges: marketplace → identity (exists), marketplace → catalogue (new, acyclic), and evidence → marketplace root API (Day 4).
+  - Marketplace must never call scoring or evidence.
+- **Migrations.**
+  - V28 is T1. Later migrations are V29 and up.
+  - Never edit an applied migration.
+  - Bump `FlywayOnH2IntegrationTest`.
+- **Switches.** New switches follow the open-default convention: true by default, false on `pilot`, and added to `PilotProfileConfigTest.SWITCHES` and the "Pilot switches" line.
+- **Errors.** Every conflict is a 409 via `ConflictException`, never a 500.
+- **Process.** Test first, run the full clean suite before each commit, check CI after every push, and have Opus review each task.
 
-## Task T1: versioned practical-test lists per trade (pilot-critical; do first)
+## Task T1: versioned practical-test lists per trade (do first)
 
-- **V28 creates two tables.**
-  - `practical_test_lists`, with columns `id, trade_id, version, created_at, created_by, frozen_at`. A list is unique per (trade, version).
-  - `practical_test_list_tasks`, with columns `list_id, task_id`.
-- **Admin endpoints.**
-  - Create a draft list for a trade: the next version number, chosen tasks that must belong to that trade.
-  - Edit the draft.
-  - **Freeze** it. A frozen list can never change again. At most one frozen list per trade is "current": the latest frozen one.
-- **Assessor.** `POST /api/v1/pilot/practical-tests` accepts only tasks on the trade's current frozen list. Any other task gets 409 with a clear message. If the trade has no frozen list, the endpoint refuses. The assessor screen offers only those tasks.
-- **Storage and export.** The `practical_tests` row records `list_id` (new nullable column). The export adds a `practical_test_list_version` column to `competency.csv`. Also update:
-  - `analysis/` (`COMPETENCY_COLUMNS`, `test_exports.py`);
-  - the README: "results are pooled only within one list version", plus a refusal if the file has more than one version per trade;
-  - the runbook steps, which replace the hand-written deviations-log step.
-- **Frontend.** An admin screen to make, edit and freeze a list, plus the assessor form change. hi and en text.
-- **Tests.**
-  - A frozen list can't change.
-  - A task from another trade can't be added.
-  - An off-list task is refused.
-  - With no frozen list, recording is refused.
-  - The version number goes up.
-  - The export column is filled.
-  - The analysis refuses mixed versions.
+**Schema (V28)**
+- `practical_test_lists`:
+  - `id`, `trade_id` (FK `trades`), `version`
+  - `created_at`, `created_by` (FK `users`)
+  - `frozen_at` (NULL), `frozen_by` (NULL, FK `users`)
+  - `UNIQUE(trade_id, version)`
+- `practical_test_list_tasks`:
+  - `list_id` (FK), `task_id` (FK `tasks`)
+  - `PK(list_id, task_id)`
+- `practical_tests` gains a nullable `list_id` (FK). It stays nullable so that dev and demo databases with rows still migrate; the app enforces the rule.
+
+**Rules**
+- **Drafts.** A trade has at most one draft. A new draft gets `max(version)+1`. Creating a second draft is a 409. The unique key guards concurrent creates: catch `DataIntegrityViolationException` and turn it into a 409.
+- **Locking.** Edit and freeze lock the draft row (`SELECT … FOR UPDATE`). Both refuse a frozen list with 409.
+- **What freeze checks.** It refuses an empty list. Tasks must belong to the list's trade. It warns, as a response field and an audit detail, when a safety-critical task of the trade is missing.
+- **What freeze records.** `frozen_at` and `frozen_by`, plus a `PRACTICAL_TEST_LIST_FROZEN` audit row with the trade code, version and task codes.
+- **Current list.** The current list is the highest frozen `version`.
+
+**Recording a test**
+- `POST /api/v1/pilot/practical-tests` must carry `listId`.
+- The server checks four things. Each failure is a 409 with a clear message such as "list changed, reload":
+  - the list is frozen;
+  - it belongs to the task's trade;
+  - it is the trade's current list;
+  - the task is on it.
+- It also refuses `conductedAt < frozen_at`.
+- A trade with no frozen list refuses recording.
+
+**Security**
+- `GET /api/v1/pilot/practical-test-lists/**` requires `hasAnyRole("ADMIN","ASSESSOR")`. Workers and mentors must not see the list, because it is meant to be independent of evidence.
+- Admin create, edit and freeze sit under `/api/v1/admin/**`.
+- Add both to the authorization test matrix.
+
+**Export and analysis**
+- `PracticalTestResult` gains `listVersion`, filled by `latestFor` from the tested row's own list.
+- `competency.csv` gains `practical_test_list_version`.
+- `analysis/`:
+  - add the new column to `COMPETENCY_COLUMNS` in the same commit;
+  - refuse a tested row whose version is blank;
+  - when a trade has more than one version, refuse unless a version is chosen (`version=` argument);
+  - add a dated README amendment (#19, 2026-12-30, before any pilot data) that replaces the hand-written list step with the in-app list;
+  - keep one deviations-log line at the first test: the list id, version and SHA-256 of its task codes.
+- Optional, only if cheap: a fourth export, `practical_test_lists.csv`. It is not required today.
+
+**Frontend**
+- An admin screen to make, edit and freeze a list. Freezing a new version while tests exist under the current one asks for confirmation and a reason.
+- The assessor form offers only the current list's tasks and sends `listId`.
+- hi and en text, with key parity.
+
+**Tests**
+- A second draft gets 409, including when two drafts are created concurrently.
+- Freezing twice, or editing after freeze, gets 409.
+- An empty freeze is refused.
+- A task from another trade is refused.
+- A missing safety-critical task produces the warning.
+- An off-list task is refused, and so is a stale `listId`.
+- Recording with no frozen list is refused, and so is `conductedAt` before `frozen_at`.
+- Workers and mentors get 403 on the list endpoints.
+- Recording under v1, then freezing v2: the export still says 1 for that row.
+- The analysis refuses a blank version, and refuses mixed versions unless one is chosen.
+- The confirm-and-reason rule for freezing.
 
 ## Task T2: workers manage their own bookings, and contractor overlaps
 
-- **Worker status changes.** A WORKER whose linked listing is the booking's worker may move it CONFIRMED → IN_PROGRESS → COMPLETED. They may also accept (PENDING → CONFIRMED) or decline (→ CANCELLED). They may not change anyone else's booking.
-  - This reuses the existing transition table (`BookingService` around line 278) and object-level authorization.
-  - It needs a root API from identity: the worker's own listing id (`ProfileDirectory`).
-- **Contractor overlaps.** Creating or confirming a contractor booking is checked for overlap, the same way worker bookings are: the same `SELECT … FOR UPDATE` pattern and the same tests.
-- **Tests.**
-  - A worker moves their own booking.
-  - A worker can't move another worker's booking.
-  - A customer can't complete a booking.
-  - Contractor double-booking is refused, including a concurrent attempt.
-- **Docs.** Remove the README limitation.
+**Where it runs**
+- On `pilot`, `/api/v1/bookings/**` is admin-only (Day 1). On a public server, customers can't book a linked listing (404).
+- So every booking a worker can act on is admin-created until public listings exist. The e2e test uses an admin-created booking on a non-pilot profile. State this in the runbook.
 
-## Task T3: a completed booking becomes evidence
+**Worker actions**
+- A worker's own listing is resolved by `ProfileDirectory.workerByUserId(...).workerListingId()`. That API already exists, so there is no new identity API.
+- **New endpoints** (WORKER matcher):
+  - `GET /api/v1/me/bookings` lists the worker's own bookings;
+  - `POST /api/v1/me/bookings/{id}/status {next}` moves one of them.
+- **Allowed transitions:**
+  - accept: PENDING → CONFIRMED;
+  - decline: PENDING → CANCELLED (declining applies to PENDING only);
+  - start: CONFIRMED → IN_PROGRESS, not before `scheduledDate`;
+  - complete: IN_PROGRESS → COMPLETED.
+- **Forbidden:** any other booking, and any other transition. Customers and admins keep their existing rights.
+- **Locking:** add `BookingRepository.findByIdForUpdate` (PESSIMISTIC_WRITE). Use it in `updateStatus`, `cancel` and the worker path, so a customer cancel and a worker start can't both win.
+- **Completion time:** V29 adds `bookings.completed_at DATETIME(6) NULL`, set on → COMPLETED. Day 4 needs it for the 30-day window. Bookings already COMPLETED keep a null value.
+- **Clean-up:** update the stale comment and message at `BookingService.java:177-184`, and remove the scaffolding comments in `WorkerBookingController`.
 
-- **Skill → trade mapping.** V29 adds a nullable `trade_id` to `skills`, which the admin sets on the catalogue screen. A booking whose skill has no mapped trade can't be attached.
-- **No automatic draft.** Evidence needs a task, and only the worker knows which task the job was. So a completed booking is not turned into a draft by itself. Instead:
-  - **Prompt.** `GET /api/v1/me/bookings/attachable` lists the worker's own COMPLETED bookings from the last 30 days that have a mapped trade and no submitted evidence yet.
-  - **Attach.** The evidence capture flow (`PUT /evidence/{uuid}`) accepts an optional `bookingId` and `customerAgreedToPhotos: true`. The server checks:
-    - the booking is the worker's own, COMPLETED, within 30 days, with a mapped trade;
-    - the chosen task belongs to that trade;
-    - the worker has active consent;
-    - `customerAgreedToPhotos` is true (otherwise 400);
-    - one booking links to at most one evidence item.
-  - **Afterwards.** Assessment, scoring and withdrawal work exactly as for any other evidence.
-  - **Why this replaces the event the spec names (§4.1).** It removes a draft that has no task, and a cross-module write.
-- **Frontend.** On worker home: "Add photos from a finished job". The worker picks a booking, then a task in its trade, ticks the customer-permission box, and continues with the normal capture flow (outbox and offline work unchanged). hi and en text.
-- **Tests.**
-  - attachable list rules;
-  - every server check above;
-  - the evidence row carries `booking_id`;
-  - withdrawal still removes it;
-  - the export is unchanged;
-  - e2e: booking completed → photos attached → mentor assesses.
+**Contractor overlaps**
+- Add `ContractorRepository.findByIdForUpdate` and `findActiveContractorBookingsStartingBetween`. Use them in the existing READ_COMMITTED `create`, in the contractor branch.
+- Creation only: PENDING bookings already block, because the query excludes only CANCELLED.
+- Remove the README limitation.
 
-## Task T4: verified work in search (opt-in, counts only)
+**Frontend**
+- A worker "My bookings" screen with accept, decline, start and complete, each with a confirm step.
+- hi and en text, with key parity. Big tap targets. Offline: read-only, with the actions disabled.
 
-- **Flag.** `app.marketplace.linked-listings-public`: default false, false on `pilot`, pinned.
-- **Worker opt-in.** It is only possible when the flag is true. `POST /api/v1/me/listing/visibility {public: bool}` stores `listing_public` on the worker profile (V30) and is audited.
-- **Visibility.** `ListingVisibility` treats a linked listing as public only if both the flag and the worker's opt-in are true. Withdrawal turns it off.
-- **Search.** Search and profile responses add `verified: {items, mentors}` per trade, from `Competency.evidenceCounts`, which also hides safety-capped trades. It is shown only for public linked listings, with the experimental label, next to customer stars.
-- **Tests.**
-  - With the flag off, linked listings stay hidden (Day 1 tests still pass).
-  - Opt-in works only when the flag is on.
-  - Withdrawal resets it.
-  - Counts match the passport counts.
-  - The pilot profile keeps everything closed.
+**Tests**
+- A worker can list and move only their own bookings. Another worker's booking gives 403 or 404, consistent with existing object-level authorization.
+- A customer can't start or complete a booking.
+- A start before `scheduledDate` is refused.
+- Every invalid transition is refused.
+- A concurrent customer cancel against a worker start: exactly one wins.
+- A worker gets 403 on `/bookings/**` under the pilot profile.
+- `completed_at` is set on completion.
+- Contractor double-booking is refused, including a concurrent create.
+- e2e: an admin creates a booking, and the worker accepts, starts and completes it in the UI.
 
-## Order
+## Day 4 (planned, not today): T3, a completed booking becomes evidence
 
-T1, then T2, then T3, then T4. T1 gates the pilot; T4 is the first to cut if time runs short.
+The design is agreed and recorded here so Day 4 can start directly.
+
+**Spec amendment, 2026-12-30.** This replaces §4.1/§4.7: there is no `BookingCompleted` event.
+- A COMPLETED booking is offered to its worker for 30 days, measured by server time from `completed_at`.
+- The worker attaches photos through `PUT /evidence/{uuid}` with `bookingId`, choosing a task in the booking skill's trade, and ticks the customer's photo permission.
+- One booking has at most one evidence item.
+
+**Design**
+- **V30:**
+  - `skills.trade_id` (nullable, FK), set by the admin through the existing `PATCH /api/v1/skills/**`;
+  - a UNIQUE index and an FK on `evidence.booking_id`;
+  - `evidence.customer_photo_permission_at`.
+- **Booking lookup.** A root API, `marketplace.CompletedBookings`, returns `CompletedBooking(id, workerListingId, tradeId, completedAt, status)`. Evidence calls it.
+- **Attachable list.** `GET /api/v1/me/bookings/attachable` (WORKER) lives in evidence. It lists the worker's own COMPLETED bookings from the last 30 days that have a mapped trade, a worker rather than a contractor, a non-null `completed_at` and no non-withdrawn evidence.
+- **Checks on attach**, after `lockWorker`:
+  - the booking is the worker's own;
+  - the task is in the mapped trade;
+  - the worker has active consent;
+  - permission is true;
+  - `existsByBookingIdAndStatusNot(WITHDRAWN)` finds nothing, otherwise 409;
+  - the capture is SELF, not ASSISTED.
+- **Replays.** `repeatOf` includes `bookingId` and the permission. A true replay succeeds even after the booking's window has passed.
+- **Audit.** `EVIDENCE_CREATED` details include `bookingId` and the permission.
+- **Outbox.** `OutboxItem` and `EnqueueInput` gain the two optional fields. New `FailureCode`s with their own wording: "job too old to attach" and "photos already added for this job".
+- **Withdrawal.** It clears `evidence.booking_id`. `booking_id` never appears in `EvidenceDto`, mentor views or exports.
+- **Pilot.** The switch is false on pilot.
+- **Pilot clean-up.** Add a pilot-profile Flyway test proving that `afterMigrate.sql` still runs with the new FK in place.
+
+## Deferred: T4, verified work in search
+
+Waits for a consent version that covers the marketplace. When it is built:
+- **Ownership.** Scoring implements a marketplace-defined interface (scoring → marketplace), never marketplace → scoring.
+- **Counts.** Use one shared filter with the passport (`items > 0 && !safetyCapped`).
+- **Opt-in.** Under `lockWorker`, with an allow-list of consent versions. Withdrawal resets it.
+- **Cost.** Load the bias model once per page.
 
 ## Review focus
 
-1. **Practical tests come only from the frozen current list.** No path records a test off the list, and the export and analysis carry the version.
-2. **No pilot participant becomes visible to the public.** Check T4's flag, the opt-in, withdrawal, and `PilotProfileConfigTest`.
-3. **Booking evidence needs** the worker's own completed booking, matching trade and task, active consent and the customer's photo permission. Evidence can never be attached to someone else's booking.
-4. **Worker status changes** can't touch other people's bookings, and the contractor overlap check holds under concurrency.
-5. **Module edges stay acyclic.** Evidence must not reach into marketplace internals.
+1. A practical test can be recorded only against the trade's current frozen list. Version and list id come from the row, and the export and analysis carry them.
+2. List reads are ADMIN/ASSESSOR only.
+3. A worker can act only on their own bookings, and only through the allowed transitions. The booking row lock makes concurrent customer and worker actions safe.
+4. Contractor overlap holds under concurrency, and no new lock order can deadlock.
+5. No pilot participant becomes visible. Every new switch follows the open-default convention and is pinned.
