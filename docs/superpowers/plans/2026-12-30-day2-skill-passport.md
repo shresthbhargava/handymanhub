@@ -14,7 +14,7 @@
   - a shared passport cannot be recalled, only marked "not current" online.
 
   Writing that consent text is an owner/ethics item. Consent v1 does not cover it: its "Who sees it" section names only the pilot team, mentors and assessors.
-- **Open owner question.** Does a trade capped to "Supervised only" still show its counts? Until the owner answers, such a trade is left off the passport. That is the conservative default, because counts alone could suggest competence where the safety cap applies.
+- **Safety-capped trades are hidden (decided by the owner, 2026-12-30).** A trade capped to "Supervised only" is left off the passport. Counts alone would suggest competence where the safety cap applies.
 
 ## Global constraints
 
@@ -89,7 +89,7 @@
 - `Competency.evidenceCounts(workerProfileId)`.
 - `items` = the items that `VciCalculator.counts()` accepts. That equals `TradeCompetency.evidenceCount`.
 - `mentors` = the number of distinct `mentorProfileId` across those items' `latestPerRater`.
-- Per trade only. Omit trades with 0 items, and safety-capped trades (owner question above). With no trade left, answer 409.
+- Per trade only. Omit trades with 0 items, and safety-capped trades (owner decision above). With no trade left, answer 409.
 
 **Storage**
 - `V27__create_passports.sql` creates `passports`: `pid`, `worker_profile_id` (nullable), `kid`, `issued_at`, `expires_at`, `ended_at`, `end_reason`.
