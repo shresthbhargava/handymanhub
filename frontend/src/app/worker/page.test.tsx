@@ -97,4 +97,13 @@ describe("worker home", () => {
       cleanup();
     }
   });
+
+  it("linksToMyBookings", async () => {
+    services.outbox.list.mockResolvedValue([]);
+
+    render(<WorkerPage />, { wrapper: I18nProvider });
+
+    const link = await screen.findByRole("link", { name: hi.bookings.title });
+    expect(link.getAttribute("href")).toBe("/worker/bookings/");
+  });
 });

@@ -37,6 +37,7 @@ function Home({ session: { userId, name } }: { session: Session }) {
   const tResults = useTranslations("results");
   const tOutbox = useTranslations("outbox");
   const tPassport = useTranslations("passport");
+  const tBookings = useTranslations("bookings");
   const { locale } = useLocale();
   const { api } = useServices();
   const { items, activeId, unreadable } = useOutbox(userId);
@@ -82,6 +83,9 @@ function Home({ session: { userId, name } }: { session: Session }) {
       <SkillCard card={card} />
       <Link href="/worker/capture/" className="button primary">
         <span aria-hidden="true">📷</span> {tCapture("title")}
+      </Link>
+      <Link href="/worker/bookings/" className="button">
+        <span aria-hidden="true">📅</span> {tBookings("title")}
       </Link>
       {passportsEnabled() && (
         <Link href="/worker/passport/" className="button">

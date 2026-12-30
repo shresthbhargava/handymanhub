@@ -547,5 +547,39 @@
       "network": "Could not reach HunarSetu. Try again with internet.",
       "failed": "Something went wrong. Try again later."
     }
+  },
+  "bookings": {
+    "title": "My bookings",
+    "back": "Back to home",
+    "empty": "No bookings yet.",
+    "days": "Days: {count}",
+    "scheduled": "Date: {date}",
+    "status": {
+      "PENDING": "New request",
+      "CONFIRMED": "Accepted",
+      "IN_PROGRESS": "Work in progress",
+      "COMPLETED": "Completed",
+      "CANCELLED": "Cancelled"
+    },
+    "accept": "Accept",
+    "decline": "Decline",
+    "start": "Start work",
+    "complete": "Work finished",
+    "confirm": {
+      "CONFIRMED": "Accept this booking?",
+      "CANCELLED": "Decline this booking? This cannot be undone.",
+      "IN_PROGRESS": "Start this work now?",
+      "COMPLETED": "Is this work finished? This cannot be undone."
+    },
+    "yes": "Yes",
+    "no": "No",
+    "notYet": "You can start on {date}.",
+    "sending": "Saving…",
+    "offline": "You are offline. These are the bookings last saved on this phone. Changing one needs internet.",
+    "error": {
+      "changed": "This booking has changed. Check it again.",
+      "network": "Could not reach HunarSetu. Try again with internet.",
+      "failed": "Something went wrong. Try again later."
+    }
   }
 }

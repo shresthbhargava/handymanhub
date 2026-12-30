@@ -515,7 +515,8 @@ a.button + a.button {
   margin-block: 0.25rem;
 }
 
-.passport-confirm {
+.passport-confirm,
+.booking [role="group"] {
   margin-block: 1rem;
   padding: 0.5rem 1rem;
   border: 3px solid #b91c1c;
@@ -525,4 +526,10 @@ a.button + a.button {
 .passport-link input {
   display: block;
   width: 100%;
+}
+
+/* My bookings */
+.booking button {
+  width: 100%;
+  margin-block: 0.25rem;
 }

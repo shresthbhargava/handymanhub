@@ -290,3 +290,18 @@ export type PracticalTestListDto = {
     safetyCritical: boolean;
   }[];
 };
+
+export type BookingStatus = "PENDING" | "CONFIRMED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
+
+/** One of the signed-in worker's own bookings (GET /api/v1/me/bookings); only what the screen shows. */
+export type MyBookingDto = {
+  id: number;
+  customerName: string;
+  skillName: string;
+  /** A date in India, as YYYY-MM-DD. */
+  scheduledDate: string;
+  durationDays: number;
+  address: string | null;
+  notes: string | null;
+  status: BookingStatus;
+};
