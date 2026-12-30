@@ -7,6 +7,7 @@ import {
   correctedRating,
   decimals,
   exportFileName,
+  exportPath,
   exportProblem,
   mentorName,
   overdueFirst,
@@ -59,6 +60,13 @@ describe("exports", () => {
   it("namesTheFileWithTheLocalDate", () => {
     expect(exportFileName("competency", new Date(2026, 0, 5, 23, 59))).toBe("hunarsetu-competency-2026-01-05.csv");
     expect(exportFileName("ratings", new Date(2026, 11, 24, 0, 1))).toBe("hunarsetu-ratings-2026-12-24.csv");
+    expect(exportFileName("bias-model", new Date(2026, 11, 30, 9, 0))).toBe("hunarsetu-bias-model-2026-12-30.csv");
+  });
+
+  it("fetchesEachKindFromItsServerFile", () => {
+    expect(exportPath("competency")).toBe("/api/v1/pilot/export/competency.csv");
+    expect(exportPath("ratings")).toBe("/api/v1/pilot/export/ratings.csv");
+    expect(exportPath("bias-model")).toBe("/api/v1/pilot/export/bias_model.csv");
   });
 
   it("saveBlobClicksALinkThenRevokesItsUrl", () => {

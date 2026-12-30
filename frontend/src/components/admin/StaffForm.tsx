@@ -69,7 +69,7 @@ export function StaffForm({ userId, role, onSending }: Props) {
   return (
     // post: a form sent without the script must never put a PIN in the URL.
     <form method="post" noValidate onSubmit={submit}>
-      <Input label={t("name")} name="name" maxLength={100} problems={only(problems, "name")} />
+      <Input label={t("name")} name="name" maxLength={100} problems={only(problems, "name", "nameCharacters")} />
       <Input
         label={t("phone")}
         name="phone"
@@ -98,7 +98,7 @@ export function StaffForm({ userId, role, onSending }: Props) {
       )}
       <Alerts
         problems={problems.filter(
-          (p) => !["name", "phone", "phoneTaken", "pin", "tradeId", "yearsExperience"].includes(p),
+          (p) => !["name", "nameCharacters", "phone", "phoneTaken", "pin", "tradeId", "yearsExperience"].includes(p),
         )}
       />
       {created && (

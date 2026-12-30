@@ -449,3 +449,80 @@ table.terms {
 .rows .notes {
   white-space: pre-wrap;
 }
+
+/* Verify */
+.verify-header {
+  justify-content: flex-end;
+}
+
+.fields textarea {
+  display: block;
+  width: 100%;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+
+.verify-result {
+  margin-block: 1rem;
+  padding: 0.5rem 1rem;
+  border: 3px solid;
+  border-radius: 0.5rem;
+}
+
+.verify-current {
+  border-color: #15803d;
+}
+
+.verify-not_genuine {
+  border-color: #b91c1c;
+}
+
+.passport-trades {
+  padding: 0;
+  list-style: none;
+}
+
+.passport-trades h3 {
+  margin-block-end: 0;
+}
+
+.passport-trades p {
+  margin-block: 0.25rem;
+}
+
+/* My passport */
+a.button + a.button {
+  margin-block-start: 0.75rem;
+}
+
+.passport-card {
+  margin: 1rem 0;
+  text-align: center;
+}
+
+/* As large as the screen allows: a 109-module code needs every pixel. */
+.passport-qr {
+  display: block;
+  width: 100%;
+  max-width: 28rem;
+  margin: 0 auto 0.5rem;
+}
+
+.passport-card button,
+.passport-confirm button,
+.passport-page > button {
+  width: 100%;
+  margin-block: 0.25rem;
+}
+
+.passport-confirm {
+  margin-block: 1rem;
+  padding: 0.5rem 1rem;
+  border: 3px solid #b91c1c;
+  border-radius: 0.5rem;
+}
+
+.passport-link input {
+  display: block;
+  width: 100%;
+}

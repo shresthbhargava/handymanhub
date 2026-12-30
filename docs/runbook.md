@@ -95,8 +95,12 @@ Leave the build, output and install fields alone: `vercel.json` overrides them.
 |---|---|
 | `NEXT_PUBLIC_API_BASE_URL` | The backend's URL, e.g. `https://<backend-host>`, with no trailing slash. |
 | `NEXT_PUBLIC_MEDIA_ORIGIN` | The origin of the presigned photo URLs: the origin of `MEDIA_S3_ENDPOINT`, `https://<account-id>.r2.cloudflarestorage.com`. The backend signs path-style URLs, so the bucket name is not in the host. |
+| `NEXT_PUBLIC_PASSPORT_ENABLED` | Leave unset (off) for the pilot. Only `true` shows workers the "My passport" link and page; any other value is off. **Keep it off until a consent version covers sharing a passport outside the pilot**, and turn it on together with the backend's `app.passport.enabled`. |
+| `NEXT_PUBLIC_VERIFY_ORIGIN` | The **production** app's origin, e.g. `https://<app-domain>`, with no path and no trailing slash. Every passport QR code points at `<this>/verify/#<passport>`. Use the production origin for Preview too, never a preview URL: a printed or shared QR code must still open after the preview is gone. |
+| `NEXT_PUBLIC_PASSPORT_KEYS` | Optional; leave unset for the pilot. The JSON that `GET /api/v1/passport/keys` answers, built into `/verify/` so that a phone that has never been online with the app can still check a passport's signature offline. Phones fetch and keep the keys anyway, so without it only a first, offline check shows "can't check yet". After a key rotation, update it and redeploy. A production build ignores the public RFC 8032 test key (kid `If4x36FU`) in it, as in every key list. |
+| `NEXT_PUBLIC_PASSPORT_ALLOW_TEST_KEY` | **Never set it on Vercel.** Only the e2e build (`frontend/playwright.config.ts`) sets it to `true`, so that its production build trusts the e2e stack's public RFC 8032 test key. |
 
-The build refuses to run without `NEXT_PUBLIC_MEDIA_ORIGIN` when it is a production build (`VERCEL_ENV=production`) or the API is not on `localhost`. Without it the page's Content-Security-Policy would block every photo upload and preview, and the phones would keep the photos waiting as if offline.
+The build refuses to run without `NEXT_PUBLIC_MEDIA_ORIGIN` or `NEXT_PUBLIC_VERIFY_ORIGIN` when it is a production build (`VERCEL_ENV=production`) or the API is not on `localhost`. Without the media origin the page's Content-Security-Policy would block every photo upload and preview, and the phones would keep the photos waiting as if offline. Without the verify origin each passport link would point at whatever address the worker opened the app on. The build also refuses a verify origin that has a path, query or fragment, or that is plain `http:`; plain `http://localhost` or `http://127.0.0.1` is accepted only in a local build (the API on `localhost` and not `VERCEL_ENV=production`), as for the media origin.
 
 **Headers**, from `frontend/vercel.json`:
 
@@ -158,13 +162,13 @@ Two hosting guides use the Compose stack and scripts in [`deploy/vm/`](../deploy
 
 Do this after every backend deploy, every `./scripts/deploy.sh` run included (`--no-pull --no-build` too: it recreates the container from `.env`). If any step gives a different answer, the server is not protecting participants: stop onboarding and fix the profiles first (see [Real participants](#real-participants-only-on-a-pilot-deployment)).
 
-1. **The startup line.** The backend logs the three switches once at startup:
+1. **The startup line.** The backend logs the four switches once at startup:
 
    ```bash
    cd ~/handymanhub/deploy/vm && docker compose logs backend | grep 'Pilot switches' | tail -1
    ```
 
-   It must read `Pilot switches: marketplace public=false, registration enabled=false, demo seed=false (profiles: vm,pilot)`. (Elsewhere, search the host's log for `Pilot switches`.)
+   It must read `Pilot switches: marketplace public=false, registration enabled=false, demo seed=false, passport enabled=false (profiles: vm,pilot)`. (Elsewhere, search the host's log for `Pilot switches`.)
 
 2. **The marketplace is closed to anonymous callers** (401):
 
@@ -203,6 +207,18 @@ Do this after every backend deploy, every `./scripts/deploy.sh` run included (`-
 
    On another host, run the `SELECT` in its MySQL console. A non-zero count means `db/pilot` did not run (the `pilot` profile is missing) or the demo seed did. A real customer could, rarely, share one of these numbers: check the names before deleting anything.
 
+6. **Passports are off** (404). Every passport endpoint answers 404 on the pilot; the keys endpoint needs no login:
+
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' "$API/api/v1/passport/keys"
+   ```
+
+   A `200` means `app.passport.enabled` is on: the `pilot` profile is missing or overridden. Fix it before anything else.
+
+7. **The frontend's passport switch is off.** In Vercel, Project → Settings → Environment Variables: `NEXT_PUBLIC_PASSPORT_ENABLED` must be **unset** for Production and Preview (only `true` turns it on, but leave it unset). `NEXT_PUBLIC_PASSPORT_ALLOW_TEST_KEY` must be unset too. After any change there, redeploy: the values are built in. On a worker's phone, the home screen then has no "My passport" link.
+
+`NEXT_PUBLIC_VERIFY_ORIGIN` must also be listed in the backend's `APP_CORS_ALLOWED_ORIGINS`, or every passport scan shows "can't check yet" once passports are on: `/verify/` calls the backend's keys and status endpoints from that origin.
+
 ## Rotating secrets
 
 | Secret | Effect |
@@ -211,6 +227,40 @@ Do this after every backend deploy, every `./scripts/deploy.sh` run included (`-
 | `AUDIT_PSEUDONYM_KEY` | Workers get new pseudonyms in audit rows from then on; old rows keep the old ones and can no longer be linked to new ones. Rotate only if it leaked, and record the date. |
 | `PILOT_EXPORT_KEY` | **Every** pseudonym in the research export changes, so earlier exports no longer join with later ones. Set it once (`openssl rand -hex 32`) and keep it for the whole study. A short or guessable key lets anyone holding a CSV work out who is who. |
 | R2 keys | Create a new token, update the two variables, restart, check an upload, then delete the old token. URLs signed with the old token stop working; the phone requests new ones. |
+| `PASSPORT_SIGNING_KEY` / `PASSPORT_PUBLIC_KEY` | See [Passport keys](#passport-keys): retire the old public key with a `not-after`, so passports already shown keep verifying. |
+
+## Passport keys
+
+A skill passport is signed with an Ed25519 key pair; anyone checks it against the public keys at `GET /api/v1/passport/keys`. The token itself is never stored, only whether each passport is still current.
+
+**Passports are off on the pilot server.** The `pilot` profile sets `app.passport.enabled: false`, and every passport endpoint answers 404 (the startup line says `passport enabled=false`). Turn it on there only once a consent version covers sharing a passport outside the pilot. That consent must say that the passport goes to anyone the worker shows it to, and that a shared passport cannot be recalled, only marked "not current" online. Consent v1 does not cover this: its "Who sees it" names only the pilot team, mentors and assessors. Writing that text is an owner/ethics item. The keys can be set before then; they do nothing while passports are off.
+
+**Generating the pair.** On a trusted machine, not the server:
+
+```bash
+openssl genpkey -algorithm ed25519 -out passport-key.pem
+openssl pkcs8 -topk8 -nocrypt -in passport-key.pem -outform DER | base64 -w0; echo   # PASSPORT_SIGNING_KEY
+openssl pkey -in passport-key.pem -pubout -outform DER | base64 -w0; echo             # PASSPORT_PUBLIC_KEY
+shred -u passport-key.pem
+```
+
+The first value is 64 characters (base64 PKCS#8), the second 60 (base64 X.509 SPKI). Both are needed: JDK 17 cannot work out the public key from the private one. Put them in `deploy/vm/.env` and redeploy (`./scripts/deploy.sh --no-pull --no-build`). Keep the signing key in the password manager; it is never logged. The startup log names the key by its `kid` (the first 8 characters of base64url(SHA-256(raw public key))): `Passport signing key kid=…`.
+
+**What a 503 means.** At startup the backend signs and checks a fixed probe. If either variable is missing, is not a valid Ed25519 key, or the two are not one pair, the app still starts but `POST /api/v1/me/passport` answers 503 with the reason (`PASSPORT_SIGNING_KEY or PASSPORT_PUBLIC_KEY is not configured`, `... is not a valid Ed25519 key`, or `PASSPORT_SIGNING_KEY and PASSPORT_PUBLIC_KEY are not one key pair`), and the log has a `Passports cannot be issued (503)` warning (where passports are off, as on the pilot server, it only says `Passports are off`). Status and keys still answer. Fix the variables and redeploy. The same happens if the pair is the **public RFC 8032 TEST 1 pair** the tests use (kid `If4x36FU`; `PASSPORT_PUBLIC_KEY is the public RFC 8032 test key...`): its private key is published, so anyone could sign a passport with it. It is then not published at `/passport/keys` either, nor trusted as a retired key. Only the tests and `scripts/e2e-stack.sh` set `app.passport.allow-test-key=true` (`APP_PASSPORT_ALLOWTESTKEY`); never set it on a server.
+
+**Rotation.** Passports last 90 days from 00:00 India time on the issue day: a passport carries only its issue day, never the time (`iat`, `issued_at` and `exp` are all midnight IST), so it lasts a little under 90 days. To rotate, generate a new pair and keep the **old public key** trusted, with a `not-after` at least 90 days after the switch, so passports it signed keep verifying until they expire. Everything goes in `deploy/vm/.env` (never edit the tracked `docker-compose.yml`: `deploy.sh` pulls with `git pull --ff-only`, and a local edit would stop it). The compose file passes one retired-key slot through:
+
+```bash
+# deploy/vm/.env
+PASSPORT_RETIRED_PUBLIC_KEY=<the old PASSPORT_PUBLIC_KEY>
+PASSPORT_RETIRED_NOT_AFTER=2027-07-01T00:00:00Z
+PASSPORT_SIGNING_KEY=<new>
+PASSPORT_PUBLIC_KEY=<new>
+```
+
+then `./scripts/deploy.sh --no-pull --no-build`. `GET /api/v1/passport/keys` then lists the new key and the retired one with its `notAfter`; after that instant the retired key is dropped from the list and its passports can no longer be checked (they show as "can't check", never as "not genuine"). Empty slot lines are ignored. A retired key that is not a valid key, or whose `not-after` is not an ISO-8601 instant like the one above (`2027-07-01` alone is not), does not stop the app: it is ignored, the log has a `A retired passport key ... is ignored` warning, and `/passport/keys` does not list it. Check the list after every rotation. One slot is enough as long as rotations are at least 90 days apart: by the next rotation the previous retired key's passports have all expired, so its lines are simply replaced. Two retired keys at once would need a second slot (`APP_PASSPORT_RETIREDKEYS_1_PUBLICKEY` and `_NOTAFTER`) added to the compose file in a commit on main. Phones cache the key list for a day (not at all while no current key is published), so for a day after a rotation a new passport may show "can't check" on a phone that checked one recently. **If the signing key leaked**, do not retire the old public key: drop it at once. Every passport it signed then shows "can't check"; ask workers to issue new ones.
+
+**Status.** `POST /api/v1/passport/status` with `{"pid":"…"}` answers only `current` or `not_current`. It is public, limited to 60 requests per 15 minutes per client IP, and neither logged nor audited. A withdrawal **deletes** every passports row of the worker, so each of their passports answers `not_current`, as an unknown pid does (a verifier sees no difference). The rows are deleted rather than ended because an ended row keeps its `issued_at` (the token's `iat`) and its `ended_at` (next to the withdrawal's audit row), and joining on those times would link a passport someone was shown to the worker. The audit log records issuing and revoking (`PASSPORT_ISSUED`, `PASSPORT_REVOKED`) by the system actor, with counts only: no worker id, no pseudonym and no pid. So after a withdrawal no row names the passport together with the worker. That does not make an already-shown passport anonymous: someone with database access could still match it loosely, by its issue date and its per-trade counts, against the ratings that remain (without a name) after the withdrawal. The consent text that covers passports must say that withdrawing does not make a passport already shown anonymous.
 
 ## Reset a PIN, or a lost phone
 
@@ -226,13 +276,15 @@ An access token already on the lost phone **keeps working until it expires** (`J
 - **Unsent work stays.** Items still in the outbox, and their photos, are **not** deleted by logout. They stay on that phone until the same person logs in there again (they are then sent) or a failed item is deleted with **Delete** (हटाएँ). Logout warns about this when items are waiting. Another person logging in on the same phone never sends them.
 - After a PIN reset, the lost phone's refresh token is refused the next time the app goes online and tries to renew its token; the app then deletes the session and saved answers as at logout. Its unsent items and photos stay on it. Nothing can delete them remotely.
 
-So for a lost phone: reset the PIN, tell the worker that anything not yet sent from that phone is lost to the study, and ask them to capture those tasks again on the new phone. If the phone is found, the worker can log in on it once to send what is waiting, or clear the browser's site data for the app (Chrome: Settings → Site settings → All sites → the app → Delete data) to remove everything, sent or not.
+So for a lost phone: reset the PIN, tell the worker that anything not yet sent from that phone is lost to the study, and ask them to capture those tasks again on the new phone.
+
+**Passports on a lost phone** (only where passports are on). A passport kept on the lost phone can still be shown by whoever has it. Once the worker has logged in on the new phone, they open **My passport** and tap **Make my passports not current** (`POST /api/v1/me/passport/revoke`); anyone who then checks the old passport online is told it is not current. They can then issue a new one. If the worker cannot do it themselves, an admin can: `POST /api/v1/admin/workers/{workerProfileId}/passports/revoke` (ADMIN, 204, also 204 when nothing was current; 404 where passports are off). It ends every current passport of that worker, and the audit row (`PASSPORT_REVOKED`) records the admin and a count only. To find the `workerProfileId`: `SELECT wp.id FROM worker_profiles wp JOIN users u ON u.id = wp.user_id WHERE u.phone = '<phone>';`. If the phone is found, the worker can log in on it once to send what is waiting, or clear the browser's site data for the app (Chrome: Settings → Site settings → All sites → the app → Delete data) to remove everything, sent or not.
 
 ## Consent withdrawal
 
 1. Confirm the request with the participant. **It cannot be undone.**
 2. `POST /api/v1/admin/workers/{workerProfileId}/consent-withdrawal` (204). To find the id: `SELECT wp.id FROM worker_profiles wp JOIN users u ON u.id = wp.user_id WHERE u.phone = '<phone>';` (do this first; the phone is erased).
-3. It removes their name, phone and PIN, hides their listing, revokes refresh tokens, withdraws their evidence and deletes its photos, cancels open assignments, and blanks assessment comments, rubric scores, practical-test notes and review comments. District, decisions, ratings and test scores remain, without a name.
+3. It removes their name, phone and PIN, hides their listing, revokes refresh tokens, withdraws their evidence and deletes its photos, cancels open assignments, deletes their passports (each then answers `not_current`), and blanks assessment comments, rubric scores, practical-test notes and review comments. District, decisions, ratings and test scores remain, without a name.
 4. A **500 or 503 is safe to retry**: repeat the same call until it answers 204. Some photos may already be gone.
 5. Their access token is refused at once.
 6. After 10 minutes, repeat the call once more: it deletes any photo uploaded through a still-live upload URL.
@@ -353,7 +405,7 @@ These need the owner, not code:
 
 - Create the Vercel project ([Frontend on Vercel](#frontend-on-vercel)) and add the R2 CORS rule ([Photo storage](#photo-storage-cloudflare-r2)).
 - The ethics committee's answer, and the final approved consent text in Hindi and English, replacing the `DRAFT` line.
-- A native speaker's check of every Hindi string in the app (`frontend/src/i18n/messages/hi.json`).
+- A native speaker's check of every Hindi string in the app (`frontend/src/i18n/messages/hi.json`), in particular `verify.countsAsOf` (what a passport does not show after its issue day, rewritten 2026-12-30).
 - A trial on the pilot's real phones, including capture with no signal and the camera. The automated tests run desktop Chromium emulating a Pixel 7.
 - Recruit and onboard **at least two mentors per trade**.
 - The restore drill ([Backup and restore](#backup-and-restore)).

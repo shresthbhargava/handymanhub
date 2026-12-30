@@ -29,18 +29,37 @@ def test_the_strength_threshold_matches_the_vci_tolerance():
     assert list(phase2.strong(df)) == [False, True, True]
 
 
-def test_tested_pairs_without_counted_evidence_are_counted():
-    competency, _ = load(n_workers=50, n_tasks=4, seed=42, p_tested=0.6, p_uncounted=0.3)
+def test_tested_pairs_without_evidence_are_two_counts():
+    competency, _ = load(n_workers=50, n_tasks=4, seed=42, p_tested=0.6, p_uncounted=0.3, p_no_evidence=0.2)
     result = phase2.tested_without_evidence(competency)
     tested = competency["practical_test_score"].notna()
+    no_evidence = tested & competency["task_score"].isna()
+    not_counted = tested & (competency["counted_evidence"] == 0) & competency["task_score"].notna()
     assert result.n_tested == tested.sum()
-    assert result.n_without_counted_evidence == (tested & (competency["counted_evidence"] == 0)).sum()
-    assert 0 < result.n_without_counted_evidence < result.n_tested
+    assert result.n_no_submitted_evidence == no_evidence.sum()
+    assert result.n_submitted_not_counted == not_counted.sum()
+    assert 0 < result.n_no_submitted_evidence < result.n_tested
+    assert 0 < result.n_submitted_not_counted < result.n_tested
+    # The rows without evidence have no score, so the primary analysis leaves them out.
+    assert phase2.sample_size(competency)[1] == result.n_tested - result.n_no_submitted_evidence
+
+
+def test_the_summary_prints_both_counts():
+    competency, ratings = load(n_workers=30, n_tasks=4, seed=48, p_tested=0.7, p_uncounted=0.2,
+                               p_no_evidence=0.2)
+    counts = phase2.tested_without_evidence(competency)
+    lines = phase2.summary(competency, ratings, n_boot=100, seed=1).splitlines()
+    assert (f"tested pairs with no submitted evidence: {counts.n_no_submitted_evidence} of "
+            f"{counts.n_tested} tested") in lines[4]
+    assert "not in the primary analysis" in lines[4]
+    assert (f"tested pairs with submitted but no counted evidence: {counts.n_submitted_not_counted} of "
+            f"{counts.n_tested} tested") in lines[5]
+    assert "they score the prior 0.5 and are in the primary analysis" in lines[5]
 
 
 def test_the_file_must_name_one_bias_model():
     competency, _ = load(n_workers=6, n_tasks=2, seed=43)
-    assert phase2.bias_model(competency) == "synthetic"
+    assert phase2.bias_model(competency) == "synthetic run 1"
     mixed = competency.copy()
     mixed.loc[mixed.index[0], "bias_model"] = "dev-shrink-1 run 2"
     with pytest.raises(ValueError, match="one bias model"):
@@ -56,8 +75,9 @@ def test_the_summary_runs_every_analysis_and_always_prints_n():
     assert f"rho = {primary.rho:.3f}" in lines[0]
     assert f"[{primary.ci_low:.3f}, {primary.ci_high:.3f}]" in lines[0]
     assert f"n workers = {primary.n_workers}, n pairs = {primary.n_pairs}" in lines[0]
-    for label in ("SECONDARY task_score_raw", "SECONDARY n_eff >= 3", "tested pairs with no counted",
-                  "weighted kappa", "decision agreement", "bias model: synthetic"):
+    for label in ("SECONDARY task_score_raw", "SECONDARY n_eff >= 3", "tested pairs with no submitted",
+                  "tested pairs with submitted but no counted", "weighted kappa", "decision agreement",
+                  "bias model: synthetic run 1"):
         assert label in text, label
     assert "SECONDARY task-stratified" in text
     assert text.count("n workers =") == 4  # each ρ line names its n

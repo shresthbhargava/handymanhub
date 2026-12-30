@@ -113,6 +113,7 @@ Generate every password and secret with `openssl rand -hex 32`, run once per val
 | `BACKUP_PASSPHRASE` | the backups can't be decrypted |
 | `AUDIT_PSEUDONYM_KEY` | the audit log can't be linked to old rows |
 | `PILOT_EXPORT_KEY` | the research pseudonyms change mid-study |
+| `PASSPORT_SIGNING_KEY` (with `PASSPORT_PUBLIC_KEY`), once passports are on | no new passport can be signed with it: generate a new pair, and every passport already shown shows "can't check" once its old public key is no longer published (see [Passport keys](runbook.md#passport-keys)) |
 
 `.env` is listed in `.gitignore`. Never commit it, and never paste it into a chat or an issue.
 
@@ -144,8 +145,8 @@ It must answer `{"status":"UP"}`. Then delete the `ADMIN_EMAIL` and `ADMIN_PASSW
 
 ## 9. Connect the frontend
 
-1. In Vercel, set `NEXT_PUBLIC_API_BASE_URL=https://hunarsetu-api.duckdns.org` and `NEXT_PUBLIC_MEDIA_ORIGIN=https://<account-id>.r2.cloudflarestorage.com`, for Production and Preview. Then redeploy. See [Frontend on Vercel](runbook.md#frontend-on-vercel).
-2. Put the Vercel production URL in `.env` as `APP_CORS_ALLOWED_ORIGINS`, and the same URL in the R2 evidence bucket's CORS rule.
+1. In Vercel, set `NEXT_PUBLIC_API_BASE_URL=https://hunarsetu-api.duckdns.org`, `NEXT_PUBLIC_MEDIA_ORIGIN=https://<account-id>.r2.cloudflarestorage.com` and `NEXT_PUBLIC_VERIFY_ORIGIN=<the production app's origin>`, for Production and Preview. Then redeploy. See [Frontend on Vercel](runbook.md#frontend-on-vercel).
+2. Put the Vercel production URL in `.env` as `APP_CORS_ALLOWED_ORIGINS`, and the same URL in the R2 evidence bucket's CORS rule. **`NEXT_PUBLIC_VERIFY_ORIGIN` must be listed in `APP_CORS_ALLOWED_ORIGINS` too**, or every passport scan shows "can't check yet": `/verify/` on that origin asks the backend for the keys and the status. It is normally the production app's URL, already listed; if it is another origin, add it, comma-separated.
 3. Apply the new `.env`: `./scripts/deploy.sh --no-pull --no-build`.
 
 ## 10. Check it works before anyone relies on it
@@ -154,7 +155,7 @@ It must answer `{"status":"UP"}`. Then delete the `ADMIN_EMAIL` and `ADMIN_PASSW
 
    **Pilot switches, after this and every later deploy:** the [pilot switches check](runbook.md#pilot-switches-check-after-every-deploy). In short, every line must give the answer shown, or stop and fix it before anyone is onboarded:
    ```bash
-   docker compose logs backend | grep 'Pilot switches' | tail -1   # marketplace public=false, registration enabled=false, demo seed=false (profiles: vm,pilot)
+   docker compose logs backend | grep 'Pilot switches' | tail -1   # marketplace public=false, registration enabled=false, demo seed=false, passport enabled=false (profiles: vm,pilot)
    API=https://<API_DOMAIN>
    curl -s -o /dev/null -w '%{http_code}\n' "$API/api/v1/workers"                                    # 401
    curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" "$API/api/v1/workers"  # 403, with the test worker's token (never create a test mentor in a pilot trade)

@@ -37,6 +37,12 @@ public class PilotExportController {
         return csv("ratings.csv", export.ratingsCsv(admin));
     }
 
+    @Operation(summary = "The current mentor bias model run, as CSV")
+    @GetMapping("/bias_model.csv")
+    public ResponseEntity<byte[]> biasModel(@AuthenticationPrincipal User admin) {
+        return csv("bias_model.csv", export.biasModelCsv(admin));
+    }
+
     private static ResponseEntity<byte[]> csv(String file, String body) {
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_TYPE, "text/csv; charset=UTF-8")

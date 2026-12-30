@@ -30,14 +30,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // The pilot profile means "real participants are onboarded here", whatever the
 // host (vm, railway, ...). It, and only it, closes the marketplace, closes
-// self-registration, turns off the demo seed and adds the db/pilot clean-up.
+// self-registration, turns off the demo seed and passports, and adds the
+// db/pilot clean-up.
 // The host profiles carry host settings only, so the protections never depend
 // on which host profile a deployment happens to use.
 class PilotProfileConfigTest {
 
     private static final String BOTH_LOCATIONS = "classpath:db/migration,classpath:db/pilot";
     private static final List<String> SWITCHES =
-            List.of("app.marketplace.public", "app.registration.enabled", "app.seed.demo-data");
+            List.of("app.marketplace.public", "app.registration.enabled", "app.seed.demo-data",
+                    "app.passport.enabled");
 
     // db/pilot holds afterMigrate.sql, which removes the V7 demo rows.
     @Test
@@ -60,6 +62,13 @@ class PilotProfileConfigTest {
     @Test
     void theMarketplaceIsClosed() {
         assertEquals("false", pilot().getProperty("app.marketplace.public"));
+    }
+
+    // A shared passport can't be recalled, and consent v1 doesn't cover sharing
+    // one outside the pilot: off until a consent version does (owner decision).
+    @Test
+    void passportsAreOff() {
+        assertEquals("false", pilot().getProperty("app.passport.enabled"));
     }
 
     // Host profiles hold host settings only. In particular none of them sets

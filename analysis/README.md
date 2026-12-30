@@ -4,8 +4,9 @@ The pilot asks one question (spec §1 "Success looks like" and §8, Phase 2):
 
 > Does a worker's VCI `task_score` rank-correlate with their blinded practical-test score?
 
-The analysis reads two files from the admin export: `competency.csv` and `ratings.csv`. It
-reads nothing else, and it writes nothing back.
+The analysis reads three files from the admin export: `competency.csv`, `ratings.csv` and
+`bias_model.csv` **(amended 2026-12-30; was two files)**. It reads nothing else, and it writes
+nothing back.
 
 **A null result is the result.** If the interval includes 0, the report says that the pilot
 found no evidence of a rank correlation at this sample size. It gives the interval and stops
@@ -33,13 +34,16 @@ python3.13 -m venv .venv                 # .venv/ is gitignored
 
 For the real analysis:
 
-1. Download the two exports from the admin page and put them in `analysis/data/`. That
-   folder, and every `*.csv` under `analysis/`, is gitignored. **Never commit an export.**
-   - The notebook finds them by name: exactly one `*competency*.csv` and one
-     `*ratings*.csv`. The downloads are named `hunarsetu-competency-YYYY-MM-DD.csv` and
-     `hunarsetu-ratings-YYYY-MM-DD.csv`.
-   - If only one of the two is there, or there are two candidates for either, it stops with
-     an error naming the files. Keep only the analysis file pair (item 2 below) in the folder.
+1. Download the three exports from the admin page, one after the other, and put them in
+   `analysis/data/`. That folder, and every `*.csv` under `analysis/`, is gitignored. **Never
+   commit an export.**
+   - The notebook finds them by name: exactly one `*competency*.csv`, one `*ratings*.csv` and
+     one `*bias*model*.csv`. The downloads are named `hunarsetu-competency-YYYY-MM-DD.csv`,
+     `hunarsetu-ratings-YYYY-MM-DD.csv` and `hunarsetu-bias-model-YYYY-MM-DD.csv`.
+   - If one of the three is missing, there are two candidates for any, or their dates differ,
+     it stops with an error naming the files. Keep only the analysis file set (item 2 below)
+     in the folder.
+   - It also stops if `bias_model.csv` is not the run `competency.csv` names (item 2).
    - To read the exports from another folder, set `HUNARSETU_EXPORT_DIR`.
 2. Open `phase2_analysis.ipynb` and run all cells, or run it headless with nbclient.
 3. Clear the outputs before committing the notebook. `tests/test_notebook.py` fails if any
@@ -59,8 +63,9 @@ n.write(nb, f)"
 ## Pre-registered decisions (2026-12-29)
 
 These were fixed on 2026-12-29, before any pilot data existed. Items marked **(amended
-2026-12-29)** were changed on the same day after a review, also before any pilot data
-existed; the amendments are listed at the end of this section. Any change made after data
+2026-12-29)** were changed on the same day after a review, and items marked **(amended
+2026-12-30)** the day after, with the export changes; both before any pilot data existed. The
+amendments are listed at the end of this section. Any change made after data
 arrives is a **deviation**. A deviation is recorded in the deviations log below, dated, with
 its reason, and the analysis in this section is still reported as written.
 
@@ -74,12 +79,24 @@ its reason, and the analysis in this section is still reported as written.
      better. On small samples the two can swap places by chance. The notebook's synthetic
      dry run shows this: there the raw score comes out higher, although by construction it
      is the noisier of the two.
-   - **The analysis file (amended 2026-12-29).** The analysis uses the first pair of exports
-     (`competency.csv` and `ratings.csv`) downloaded after 02:00 IST on the day after the
-     last practical test is recorded. The nightly bias-model run is at 01:00 IST, so that
-     pair carries the model computed after the last test.
-     - The download time, the SHA-256 of both files and the file's `bias_model` label are
-       recorded in the deviations log.
+   - **The analysis file (amended 2026-12-29).** The analysis uses the first set of exports
+     downloaded after 02:00 IST on the day after the last practical test is recorded. The
+     nightly bias-model run is at 01:00 IST, so that set carries the model computed after the
+     last test.
+     - **(amended 2026-12-30)** The set is three files: `competency.csv`, `ratings.csv` and
+       `bias_model.csv`, downloaded one after the other on the same date (the notebook
+       refuses files whose dates differ). It was a pair before `bias_model.csv` existed.
+     - **(amended 2026-12-30)** The download time, the SHA-256 of **all three** files and the
+       `bias_model` label are recorded in the deviations log. Each download's
+       `EXPORT_DOWNLOADED` audit row holds the server's instant (`exportedAt`) and the SHA-256
+       of the body (`sha256`), so the logged hashes can be matched to the server's record.
+     - **(amended 2026-12-30) Run match.** `bias_model.csv` holds the current run only, and
+       `competency.csv` names its run as `{method} run {run_id}` (for example
+       `dev-shrink-1 run 12`). The files are separate downloads, so a run can land between
+       them. The analysis refuses a set whose `bias_model.csv` is not exactly the run
+       `competency.csv` names: one `run_id`, and `"{method} run {run_id}"` equal to the label.
+       A label of `none` goes only with a header-only `bias_model.csv`. On a refusal, download
+       all three again; that is not a deviation, but log it.
      - Analysing any other export is a deviation.
      - **(amended 2026-12-29)** The logged bias-model run must have been computed after the last
        practical test was recorded (compare the run's `computedAt` from
@@ -119,7 +136,8 @@ its reason, and the analysis in this section is still reported as written.
    - **(amended 2026-12-29)** A pair that was tested more than once uses its latest test by
      `conducted_at` (ties by id), as `PracticalTests.latestFor` does in the export.
    - **(amended 2026-12-29)** Workers who withdraw consent before the export are absent from
-     both files. The report gives the number of workers enrolled and the number exported.
+     both files. The report gives the number of workers enrolled and the number exported
+     ("exported" = distinct `worker_pid` with a `task_score`, the "with a score" count below).
      Withdrawals come from the ops report's `consentWithdrawals` count. The ops report has no
      enrolled-worker count, so that number comes from the coordinator's enrolment record.
    - **(amended 2026-12-29)** The enrolment record is the coordinator's signed enrolment list
@@ -146,9 +164,13 @@ its reason, and the analysis in this section is still reported as written.
          cannot consent again, so each row is one worker.
        - Either way, log the number, how it was counted and when. A test account (dry run) whose
          consent was withdrawn in the counted period is subtracted, and logged.
-     - **with a score**: distinct `worker_pid` in `competency.csv`;
-     - **tested**: distinct `worker_pid` with a `practical_test_score`.
-     - A consenting worker who never submitted evidence has no row in `competency.csv`, so
+     - **with a score**: distinct `worker_pid` with a `task_score` in `competency.csv`
+       **(amended 2026-12-30: a tested pair without evidence now has a row with no score, so
+       "in the file" is no longer the same as "with a score")**;
+     - **tested**: distinct `worker_pid` with a `practical_test_score`
+       **(amended 2026-12-30: now includes tested workers who never submitted evidence, who
+       appear only in the new unscored rows)**.
+     - A consenting worker who never submitted evidence has no scored row in `competency.csv`, so
        "with a score" can be lower than enrolled minus withdrawn. That difference is reported,
        not explained away.
 4. **Primary statistic: Spearman ρ with a 95% cluster-bootstrap CI.**
@@ -206,17 +228,18 @@ its reason, and the analysis in this section is still reported as written.
    2. The primary statistic on the subset `n_eff ≥ 3` (with the VCI's tolerance,
       `n_eff ≥ 3 − 1e-9`). This is the evidence strength at which the skill card shows a
       level.
-   3. **(amended 2026-12-29)** Tested pairs without evidence, out of all tested pairs.
-      - The primary analysis stays as defined: pairs that have a VCI row. Restricting it to
-        those is correct, since a pair with no row has no VCI to correlate.
-      - Today `competency.csv` has rows only for pairs with submitted evidence, so a tested
-        pair with no submitted evidence is invisible. A Java export change is planned before
-        the final export. It will add a row for each tested pair with no submitted
-        evidence, with empty scores and `counted_evidence = 0`.
-      - After that change this item is two counts: "tested, no submitted evidence" (the new
-        rows, which have no `task_score`) and "tested, submitted but not counted"
-        (`counted_evidence = 0` with a score).
-      - Until then the code reports only the second count.
+   3. **(amended 2026-12-29; amended 2026-12-30)** Tested pairs without evidence, out of all
+      tested pairs.
+      - The primary analysis stays as defined: pairs that have a `task_score`. Restricting it
+        to those is correct, since a pair with no score has no VCI to correlate.
+      - **(amended 2026-12-30)** The export change has landed: `competency.csv` has a row for
+        each tested pair with no submitted evidence. Its `task_score`, `task_score_raw`,
+        `bias_model` and `n_eff` are empty and `counted_evidence` is 0. The rows sit in
+        trade and task order among the worker's other rows.
+      - This item is two counts, both out of all tested pairs:
+        - "tested, no submitted evidence": `task_score` is empty. Not in the primary analysis.
+        - "tested, submitted but not counted": `counted_evidence = 0` and a `task_score`. These
+          score the prior, 0.5, and are in the primary analysis (item 3).
    4. **(added 2026-12-29) Task-stratified ρ.** This is the primary statistic on ranks
       centred within each task, so that differences between tasks drop out.
       - Within each (trade, task), each pair's score and test are given average ranks. Each
@@ -224,6 +247,16 @@ its reason, and the analysis in this section is still reported as written.
         Dividing by n_t keeps a large task from counting quadratically more.
       - ρ is the correlation of the centred ranks, pooled over tasks. A task with one tested
         pair contributes nothing.
+      - **(added 2026-12-30) What it estimates, in words.** With no ties, it equals the mean of
+        the per-task Spearman ρ, each task weighted by `(n_t² − 1)/n_t`. That weight is close
+        to n_t, so every tested pair counts about equally, and a task's ρ counts in
+        proportion to its number of tested pairs. With ties the exact form is
+        ρ = Σ_t ρ_t·√(S_xt·S_yt) / √(Σ_t S_xt · Σ_t S_yt), where S is a task's sum of squared
+        centred, scaled ranks; that is the weighted mean above only when S_xt = S_yt, so with
+        ties it is close to, not equal to, that mean. For example, tasks of 200, 20 and 60
+        pairs with ρ_t of 0.78, −0.74 and 0.10 give 0.526. Without the division by n_t the
+        weights would be `n_t(n_t² − 1)` and the largest task would dominate (0.759).
+        `tests/test_stratified.py` checks the equality.
       - It uses the same worker-cluster bootstrap, resampling workers and re-ranking within
         task each time, the same seed (`20261229`), 10 000 resamples and the same minimums.
 
@@ -275,6 +308,23 @@ tested on the same tasks.
     spans 90 days or less, otherwise a SQL count on `consents` since the first enrolment. This
     replaces summing 90-day windows (item 3).
 
+### Amendments (2026-12-30, before any pilot data existed)
+
+These came with the export changes (Day 2, task P1). No pilot data existed.
+
+14. The analysis set is three files: `competency.csv`, `ratings.csv` and the new
+    `bias_model.csv`, the current bias-model run per mentor (`run_id`, `method`,
+    `computed_at`, `items_used`, `mentor_pid`, `n`, `leniency`, `shrunk`). Their dates must
+    match (item 2, "Running it").
+15. The SHA-256 of all three files is logged. Each download's audit row holds the server's
+    instant and the body's SHA-256 (item 2).
+16. Run match: the analysis refuses a set whose `bias_model.csv` is not the run
+    `competency.csv` names, `"{method} run {run_id}"` (item 2).
+17. `competency.csv` has rows for tested pairs with no submitted evidence, so item 9.3 is two
+    counts, and "with a score" counts workers with a `task_score` (item 3). The "Known gaps" entries for the missing rows and the missing `bias_model.csv`
+    are closed.
+18. The estimand of the task-stratified ρ is stated in words (item 9.4).
+
 ### Deviations log
 
 Record the analysis file here when it is downloaded, and any later deviation, dated, with
@@ -282,7 +332,7 @@ its reason.
 
 | Date (IST) | What | Detail |
 |---|---|---|
-| | Analysis file downloaded | download time; SHA-256 of the competency file; SHA-256 of the ratings file; `bias_model` label |
+| | Analysis files downloaded | download time; SHA-256 of the competency file; SHA-256 of the ratings file; SHA-256 of the bias model file; `bias_model` label |
 
 ## What each number means
 
@@ -293,32 +343,33 @@ its reason.
 | `n workers`, `n pairs` | How many workers and how many tested (worker, task) pairs went into that ρ. Always printed, even when there is no ρ. |
 | `resamples N, dropped k` | Bootstrap resamples drawn, and how many had an undefined ρ and were left out of the CI. |
 | `not reported` | The sample is below the minimum in item 6, or ρ is undefined on the data. **This is not a zero.** |
-| `tested pairs with no counted evidence` | Tested pairs whose score is just the prior, 0.5. A high share means the VCI had little to say about the tested tasks. |
+| `tested pairs with no submitted evidence` | Tested pairs with no evidence at all: no `task_score`, so not in the primary analysis. |
+| `tested pairs with submitted but no counted evidence` | Tested pairs whose score is just the prior, 0.5. A high share means the VCI had little to say about the tested tasks. |
 | `task-stratified` | ρ with differences between tasks removed: does the VCI order workers *within* a task the way the test does? If the pooled ρ is clearly above the stratified one, part of the pooled ρ comes from task difficulty. |
 | `(descriptive, no interval)` | κ and the decision agreement describe the sample. They are not estimates with an interval and test nothing. |
 | `kappa` | Chance-corrected agreement between two mentors on the 1–5 rating. 1 is perfect, 0 is chance level, and below 0 is worse than chance. Quadratic weights count a 2-step disagreement as 4 times a 1-step one. |
 | `exact agreement` | The share of κ's items that both mentors rated identically. |
 | `decision agreement` | The share of co-rated items whose first two decisions match. The table shows where they differ. |
 | `co-rated items are not in kappa` | Co-rated items where at least one of the two raters did not approve, so there are not two ratings to compare. |
-| `bias model` | The model that corrected `task_score` in this file, for example `dev-shrink-1 run 12`; `none` if no model has run (the primary line then says UNCORRECTED); `(no rows)` for an export with only a header. |
+| `bias model` | The model that corrected `task_score` in this file, for example `dev-shrink-1 run 12`; `none` if no model has run (the primary line then says UNCORRECTED); `(no rows)` for an export with no scored row (only a header, or only rows for tested tasks without evidence). |
 
 ## Known gaps and caveats
 
-- **Tested tasks with no submitted evidence are not in the export yet.**
-  - `competency.csv` has a row only for a (worker, task) pair with submitted evidence:
-    `Competency.forWorker` builds the skill card from evidence. A practical test on a task
-    the worker never submitted evidence for therefore has no row.
-  - A Java export change is planned before the final export to add those rows (item 9.3).
-    Until it lands, the analysis cannot see such a test, and item 9.3 reports only tested
-    pairs that have submitted evidence but no counted evidence.
-- **There is no `bias_model.csv` (B1 review, M8).**
-  - The export carries only the model's label, in the `bias_model` column. It does not
-    carry the per-mentor leniency rows.
-  - Reproducing the corrected scores from the files alone is not possible. It needs the
-    `bias_model` label plus database access, to read `bias_model_runs` and that run's
-    `mentor_leniency` rows by `run_id`.
-  - Matching those rows to `mentor_pid` also needs the pseudonym key. The admin endpoint
-    `GET /api/v1/admin/bias-model` returns only the current model, by raw mentor profile id.
+- **(amended 2026-12-30) `bias_model.csv` is not consent-filtered.** It is the current run,
+  computed before the export. If a worker withdraws after that run, the run's per-mentor `n`,
+  `leniency` and `items_used` still derive partly from that worker's co-rated items until the
+  next nightly run, although `ratings.csv` already leaves them out. The corrected `task_score`
+  depends on the same run. To avoid it, take the analysis export after a run that follows the
+  last withdrawal, or recompute once before downloading, and log it.
+
+- **(updated 2026-12-30) Tested tasks with no submitted evidence are now in the export.**
+  They have a row with no scores (item 9.3). This gap is closed.
+- **(updated 2026-12-30) `bias_model.csv` now exists (B1 review, M8).**
+  - It holds the current run's per-mentor rows, by the same `mentor_pid` as `ratings.csv`, so
+    a rating's correction can be read from the files without database access or the key.
+  - It holds the current run only. An earlier run's rows still need database access
+    (`bias_model_runs` and `mentor_leniency`, by `run_id`). The run-match rule (item 2) makes
+    sure the analysis set's file is the run `competency.csv` used.
 - **Stored `shrunk` is rounded from the exact value (B1 review, M9).**
   - `BiasCorrection` works in exact fractions. `leniency = Σdev / n` and
     `shrunk = Σdev / (n + 5)` are each rounded once, from their exact values, to 4 decimals
@@ -345,13 +396,18 @@ its reason.
 - **Rounding in the export.** `task_score`, `task_score_raw` and `n_eff` are written with 6
   decimals. An `n_eff` within 5e-7 of 3 can therefore land on the other side of the
   threshold than the skill card's own comparison. This affects only secondary analysis 9.2.
-- **Both files should come from the same moment.** Export `competency.csv` and `ratings.csv`
-  together. Superseded rows stay in `ratings.csv`, marked, and the analysis ignores them.
+- **(updated 2026-12-30) The three files should come from the same moment.** Download them one
+  after the other. The run match catches a bias-model run that lands between the downloads, but
+  not a rating or a test recorded between them; the audit rows' `exportedAt` show how far apart
+  the downloads were. Superseded rows stay in `ratings.csv`, marked, and the analysis ignores
+  them.
 
 ## Synthetic data
 
 `synthetic.py` draws (worker, task) pairs from a model with a known population Spearman ρ,
 `(6/π)·asin(q/2)`, with workers clustered and mentor leniency and rater noise. Its docstring
-gives the model. Its files have the export's exact columns, checked against
-`PilotExportService.java` by `tests/test_exports.py`. Nothing it produces is a pilot result,
+gives the model. Its three files have the export's exact columns, checked against
+`PilotExportService.java` by `tests/test_exports.py`. With `p_no_evidence` it also writes rows
+for tested pairs without evidence, and its `bias_model.csv` is the run its `competency.csv`
+names (`synthetic run 1`). Nothing it produces is a pilot result,
 and the notebook says so in the cell that uses it.

@@ -216,6 +216,7 @@
     "withdrawn": "Consent withdrawn and data erased.",
     "problems": {
       "name": "Enter a name (up to 100 characters).",
+      "nameCharacters": "The name has a character that can't be shown, such as a tab or an invisible character. Type the name again.",
       "phone": "Enter a 10-digit mobile number.",
       "pin": "Enter a 6-digit PIN.",
       "tradeId": "Choose a trade.",
@@ -298,6 +299,7 @@
     "exportHelp": "Data for the study, with pseudonyms instead of names.",
     "downloadCompetency": "Download scores (CSV)",
     "downloadRatings": "Download ratings (CSV)",
+    "downloadBiasModel": "Download mentor bias model (CSV)",
     "downloading": "Preparing the file…",
     "downloaded": "Downloaded {file}.",
     "exportNotConfigured": "Export is not set up on the server. Ask whoever runs it to set PILOT_EXPORT_KEY.",
@@ -399,5 +401,107 @@
       "loginAgain": "You need to log in again. This mark was not saved: write it down, log in and send it again."
     },
     "pastFailed": "Could not load the past tests. Check your connection and try again."
+  },
+  "verify": {
+    "title": "Check a skill passport",
+    "intro": "This page checks on this phone that HunarSetu issued the passport and that nobody has changed it.",
+    "checking": "Checking the passport…",
+    "noToken": "There is no passport to check. Scan the worker's QR code again, or paste the passport below.",
+    "nameOnPassport": "Name on the passport",
+    "countsOnly": "The passport shows only how much work was assessed and by how many mentors, not a level or a score.",
+    "countsAsOf": "These counts are as of the day it was issued, {date}. Anything that changed after that day is not shown: work assessed since then, and any new limit on the work, such as a trade where the work must now be supervised.",
+    "items": "Work assessed: {count}",
+    "mentors": "Mentors who assessed it: {count}",
+    "noTrades": "No trade is shown on this passport.",
+    "issued": "Issued: {date}",
+    "validUntil": "Valid until: {date}",
+    "offlineNote": "Open this page with internet to check a passport. Without internet, this phone can check that a passport is genuine only if it can still open this page and has checked a passport here before. Even then it cannot tell whether the passport is still current.",
+    "state": {
+      "current": {
+        "title": "Genuine and current",
+        "body": "HunarSetu issued this passport, nobody has changed it, and it is still current."
+      },
+      "not_current": {
+        "title": "Genuine, but no longer current",
+        "body": "HunarSetu issued this passport, but it is no longer current. Ask the worker to show their latest passport."
+      },
+      "expired": {
+        "title": "Genuine, but expired",
+        "body": "HunarSetu issued this passport on {date}. By this phone's clock it has expired."
+      },
+      "status_unknown": {
+        "title": "Genuine, but not known to be current",
+        "body": "HunarSetu issued this passport and nobody has changed it. This phone could not get an answer from HunarSetu about whether it is still current. Check again later with internet."
+      },
+      "key_unknown": {
+        "title": "This phone cannot check this passport yet",
+        "body": "This phone cannot check this passport yet. Connect to the internet and open it again; if that does not help, this page may need updating. This does not mean the passport is fake."
+      },
+      "not_issued_here": {
+        "title": "Passports are not issued here",
+        "body": "Passports are not issued on this server. This does not mean the passport is fake."
+      },
+      "browser": {
+        "title": "This browser cannot check passports",
+        "body": "This browser cannot check the signature: it needs a secure (https) page and an up-to-date browser. Open the link in Chrome or another current browser. This does not mean the passport is fake."
+      },
+      "not_genuine": {
+        "title": "Not genuine",
+        "body": "HunarSetu did not issue this passport, or it was changed after it was issued. Do not rely on it."
+      }
+    },
+    "paste": {
+      "label": "Passport code or link",
+      "hint": "If the page opened without a passport, paste the passport code or the whole link here.",
+      "submit": "Check"
+    }
+  },
+  "passport": {
+    "title": "My passport",
+    "back": "Back to home",
+    "about": {
+      "title": "What a passport shows",
+      "shows": "Your skill passport shows your name and, for each trade, how many pieces of your work were assessed and by how many mentors. It shows counts only: no level and no score. A trade where your work must still be supervised is left off.",
+      "who": "Anyone you show or share it with, and anyone they pass it on to, can see it and check that it is genuine. You cannot take back a passport you have shown or shared, but you can make it \"not current\": anyone who then checks it with internet is told it is no longer current."
+    },
+    "name": {
+      "legend": "Name on the passport",
+      "full": "Full name: {name}",
+      "first": "First name only: {name}",
+      "tooLong": "Your full name is too long for a passport, so only your first name can go on it."
+    },
+    "issue": "Get my passport",
+    "issueAgain": "Get a new passport",
+    "issueHint": "A new passport makes your earlier passports not current.",
+    "issuing": "Getting your passport…",
+    "qrLabel": "QR code of your skill passport",
+    "validUntil": "Valid until: {date}",
+    "share": "Share link",
+    "showLink": "Show link",
+    "copied": "Link copied. Paste it into a message to share it.",
+    "copyFailed": "The link could not be copied. Copy it from here:",
+    "linkLabel": "Passport link",
+    "revoke": "Make my passports not current",
+    "confirm": {
+      "text": "Anyone who checks one of your passports with internet will be told it is no longer current. This cannot be undone, but you can get a new passport later.",
+      "yes": "Yes, make them not current",
+      "no": "Cancel"
+    },
+    "revoked": "Your passports are no longer current.",
+    "notCurrent": "Your last passport is no longer current. Get a new one to share.",
+    "expired": "Your last passport expired on {date}. Get a new one to share.",
+    "offline": {
+      "kept": "You are offline. This is the last passport saved on this phone, and it may be out of date. Getting a new passport or making it not current needs internet.",
+      "none": "You are offline. Getting a passport needs internet."
+    },
+    "error": {
+      "no_trades": "No work counted yet, or only work that must be supervised: there is nothing to show on a passport.",
+      "no_consent": "A passport can only be issued while you have agreed to take part in the pilot. Ask the pilot team.",
+      "no_keys": "Passports cannot be issued right now. Try again later.",
+      "not_available": "Passports are not available here yet.",
+      "name": "Your name cannot go on a passport as it is. Ask the pilot team to check your name.",
+      "network": "Could not reach HunarSetu. Try again with internet.",
+      "failed": "Something went wrong. Try again later."
+    }
   }
 }

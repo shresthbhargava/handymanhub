@@ -2,6 +2,7 @@ package com.handymanhub.scoring;
 
 import com.handymanhub.assessment.AssessmentQueries;
 import com.handymanhub.assessment.EvidenceRatings;
+import com.handymanhub.assessment.RaterAssessment;
 import com.handymanhub.catalogue.TaskInfo;
 import com.handymanhub.catalogue.TradeCatalogue;
 import com.handymanhub.catalogue.TradeInfo;
@@ -52,6 +53,32 @@ public class Competency {
      * code. Ratings are corrected by {@code model}, which the caller loads once.
      */
     public List<TradeCompetency> forWorker(Long workerProfileId, BiasModel model) {
+        return scored(workerProfileId, model).trades();
+    }
+
+    /**
+     * Per trade with submitted evidence, by trade code: the counted items and
+     * their distinct approving mentors. With the current bias model, so that
+     * safetyCapped matches the worker's skill card.
+     */
+    public List<TradeEvidenceCount> evidenceCounts(Long workerProfileId) {
+        Scored scored = scored(workerProfileId, biasModels.current());
+        return scored.trades().stream().map(trade -> {
+            // A trade's terms are exactly its counted items (VciCalculator.counts).
+            long mentors = trade.tasks().stream()
+                    .flatMap(task -> task.terms().stream())
+                    .flatMap(term -> scored.ratings().get(term.evidenceId()).latestPerRater().stream())
+                    .map(RaterAssessment::mentorProfileId)
+                    .distinct()
+                    .count();
+            return new TradeEvidenceCount(trade.tradeId(), trade.tradeCode(), trade.evidenceCount(),
+                    (int) mentors, trade.level().safetyCapped());
+        }).toList();
+    }
+
+    private record Scored(List<TradeCompetency> trades, Map<UUID, EvidenceRatings> ratings) {}
+
+    private Scored scored(Long workerProfileId, BiasModel model) {
         Instant now = clock.instant();
         List<SubmittedEvidence> items = evidence.submittedEvidenceOf(workerProfileId);
         Map<UUID, EvidenceRatings> ratings =
@@ -68,10 +95,11 @@ public class Competency {
                 })
                 .collect(Collectors.groupingBy(Map.Entry::getKey,
                         Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
-        return byTrade.entrySet().stream()
+        List<TradeCompetency> trades = byTrade.entrySet().stream()
                 .map(entry -> toTrade(catalogue.findTrade(entry.getKey()).orElseThrow(), entry.getValue()))
                 .sorted(Comparator.comparing(TradeCompetency::tradeCode))
                 .toList();
+        return new Scored(trades, ratings);
     }
 
     private static TradeCompetency toTrade(TradeInfo trade, List<TaskScore> tasks) {

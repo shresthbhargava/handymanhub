@@ -139,6 +139,9 @@ PY
     db_password=${SPRING_DATASOURCE_PASSWORD:-$db_password}
   fi
 
+  # The app is served on localhost:3000; passport links point at 127.0.0.1:3000
+  # (NEXT_PUBLIC_VERIFY_ORIGIN in playwright.config.ts), so /verify/ is opened
+  # from that origin too.
   # Test-only values. The keys are new on every run. Scheduling is off, as in
   # the backend's own tests: a run that crosses 01:00 IST must not get a new
   # bias model mid-test.
@@ -146,6 +149,12 @@ PY
   key_jwt=$(openssl rand -hex 32)
   key_audit=$(openssl rand -hex 32)
   key_export=$(openssl rand -hex 32)
+  # Passports are signed with the public RFC 8032 TEST 1 key pair, the one
+  # behind the backend's golden token: a test vector, not a secret. A real
+  # deployment refuses it; APP_PASSPORT_ALLOWTESTKEY lets this stack use it.
+  local passport_fixture="$ROOT/src/test/resources/passport/golden-token.json" passport_signing passport_public
+  passport_signing=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["signingKeyPkcs8"])' "$passport_fixture")
+  passport_public=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["publicKeySpki"])' "$passport_fixture")
   SERVER_PORT=8081 \
     SPRING_DATASOURCE_URL="$db_url" \
     SPRING_DATASOURCE_USERNAME="$db_user" \
@@ -162,10 +171,13 @@ PY
     MEDIA_S3_SECRET_ACCESS_KEY=e2esecret \
     RATE_LIMIT_MAX_REQUESTS=1000 \
     RATE_LIMIT_REFRESH_MAX_REQUESTS=1000 \
-    APP_CORS_ALLOWED_ORIGINS=http://localhost:3000 \
+    APP_CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000 \
     JWT_SECRET="$key_jwt" \
     AUDIT_PSEUDONYM_KEY="$key_audit" \
     PILOT_EXPORT_KEY="$key_export" \
+    PASSPORT_SIGNING_KEY="$passport_signing" \
+    PASSPORT_PUBLIC_KEY="$passport_public" \
+    APP_PASSPORT_ALLOWTESTKEY=true \
     ADMIN_EMAIL=admin@e2e.local \
     ADMIN_PASSWORD='E2eAdmin123!' \
     APP_SCHEDULING_ENABLED=false \

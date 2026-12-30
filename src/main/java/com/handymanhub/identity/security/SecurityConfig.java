@@ -136,6 +136,14 @@ public class SecurityConfig {
                         // scores is checked in SkillCardService.
                         .requestMatchers("/api/v1/workers/*/competency").hasAnyRole("WORKER", "ADMIN")
                         .requestMatchers("/api/v1/me/skill-card").hasRole("WORKER")
+                        // A worker's own passport: issue and revoke. Every method.
+                        .requestMatchers("/api/v1/me/passport", "/api/v1/me/passport/**").hasRole("WORKER")
+
+                        // Anyone checks a passport: its keys (HEAD closes with GET) and
+                        // whether it is still current. POST, so the pid stays out of URLs.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/passport/keys").permitAll()
+                        .requestMatchers(HttpMethod.HEAD, "/api/v1/passport/keys").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/passport/status").permitAll()
 
                         // Marketplace reads: public (anyone can browse), or admin-only
                         // where app.marketplace.public is false. Pilot participants'

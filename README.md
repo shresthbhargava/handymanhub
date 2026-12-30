@@ -72,6 +72,8 @@ Controller → Service → Repository → MySQL
 | `APP_CORS_ALLOWED_ORIGINS` | For a web frontend | Comma-separated exact origins that may call the API from a browser. Defaults to `http://localhost:3000`. |
 | `AUDIT_PSEUDONYM_KEY` | Required | Keys the pseudonym that stands in for a worker's id in the audit log; the app refuses to start without it. Keep it stable. |
 | `PILOT_EXPORT_KEY` | For the research export | Keys the export's pseudonyms. Without it the export answers 503 and everything else works. Generate with `openssl rand -hex 32` and keep it for the whole study: changing it changes every pseudonym. |
+| `PASSPORT_SIGNING_KEY` | For skill passports | The Ed25519 signing key, base64 PKCS#8 (generate it as in [docs/runbook.md](docs/runbook.md#passport-keys)). Never logged; keep it in the password manager. Without it, or with the public RFC 8032 test key, issuing a passport answers 503 and everything else works. Passports are off on the pilot server (`pilot` profile) anyway. |
+| `PASSPORT_PUBLIC_KEY` | With `PASSPORT_SIGNING_KEY` | Its public key, base64 X.509 SPKI (JDK 17 cannot derive it). Published at `/api/v1/passport/keys`. Rotation and retired keys (`PASSPORT_RETIRED_PUBLIC_KEY`, `PASSPORT_RETIRED_NOT_AFTER`): [docs/runbook.md](docs/runbook.md#passport-keys). |
 | `MEDIA_S3_PUBLIC_ENDPOINT` (`media.s3.public-endpoint`) | Optional | Where phones reach the photo store, when that differs from `MEDIA_S3_ENDPOINT` (a self-hosted store behind a proxy, as in the home set-up). Presigned links use it; the backend itself keeps using `MEDIA_S3_ENDPOINT`. |
 | `MEDIA_STORE` (`media.store`) | Optional | `memory` (default; photos are lost on restart) or `s3`. The `vm` and `railway` host profiles set `s3`; the `prod` demo keeps `memory`. |
 | `MEDIA_S3_ENDPOINT`, `MEDIA_S3_BUCKET`, `MEDIA_S3_ACCESS_KEY_ID`, `MEDIA_S3_SECRET_ACCESS_KEY` | With `s3` | The S3-compatible bucket (Cloudflare R2). Without an endpoint and bucket the app refuses to start. |
@@ -157,10 +159,16 @@ A worker can never hold two overlapping bookings, even when requests arrive at t
 | GET | `/api/v1/admin/assessment-backlog` | Admin |
 | POST | `/api/v1/pilot/practical-tests` | Assessor |
 | GET | `/api/v1/pilot/practical-tests?workerProfileId=` | Admin or assessor |
-| GET | `/api/v1/pilot/export/competency.csv` · `/pilot/export/ratings.csv` | Admin; pseudonymised |
+| GET | `/api/v1/pilot/export/competency.csv` · `/pilot/export/ratings.csv` · `/pilot/export/bias_model.csv` | Admin; pseudonymised |
 | POST | `/api/v1/admin/workers/{workerProfileId}/consent-withdrawal` | Admin; irreversible |
+| POST | `/api/v1/me/passport` | Worker; issues a signed skill passport (`{"name":"FULL"}` or `"FIRST"`), earlier ones stop being current |
+| POST | `/api/v1/me/passport/revoke` | Worker; their passports stop being current |
+| POST | `/api/v1/admin/workers/{workerProfileId}/passports/revoke` | Admin; that worker's passports stop being current (a lost phone) |
+| POST | `/api/v1/passport/status` | Public; `{"pid":"…"}` answers only `current` or `not_current`; rate-limited, not logged |
+| GET | `/api/v1/passport/keys` | Public; the public keys that verify passports, cached for a day |
 
 - **Rubrics:** `GET /trades/{code}/tasks` returns each task's `rubricJson`. A `PUT /admin/tasks/{taskId}` without `rubricJson` keeps the stored rubric; `"[]"` clears it.
+- **Passports:** every passport endpoint answers 404 where `app.passport.enabled` is false, as on the pilot server (`pilot` profile).
 - **Scores are experimental:** the skill card and competency responses carry `experimental: true`. A score or level is not a certification.
 
 Interactive docs: `/swagger-ui/index.html` once the app is running.
@@ -292,12 +300,16 @@ scripts/e2e-stack.sh down
 
 ### Environment
 
-Both are read at build time; see [`frontend/.env.example`](frontend/.env.example).
+All of these are read at build time; see [`frontend/.env.example`](frontend/.env.example).
 
 | Variable | Default | What it is |
 |---|---|---|
 | `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:8081` | The backend, no trailing slash. |
 | `NEXT_PUBLIC_MEDIA_ORIGIN` | none | The origin of the backend's presigned photo URLs (for R2, `https://<account-id>.r2.cloudflarestorage.com`). It goes into the Content-Security-Policy; the build refuses to run without it for production or a non-local API. |
+| `NEXT_PUBLIC_PASSPORT_ENABLED` | off | `true` shows workers "My passport"; anything else is off. Keep it off until a consent version covers passports. |
+| `NEXT_PUBLIC_VERIFY_ORIGIN` | this page's origin (local builds only) | The production app's origin, where passport QR codes point (`<origin>/verify/#<passport>`). The build refuses to run without it for production or a non-local API. |
+| `NEXT_PUBLIC_PASSPORT_KEYS` | none | Optional: the `/api/v1/passport/keys` JSON, built into `/verify/` for a phone that has never fetched the keys. |
+| `NEXT_PUBLIC_PASSPORT_ALLOW_TEST_KEY` | off | Only the e2e build sets `true`: a production build otherwise ignores the public RFC 8032 test key. Never set it on Vercel. |
 
 The backend must list the app's origin in `APP_CORS_ALLOWED_ORIGINS`. Vercel's build settings and headers are in [`frontend/vercel.json`](frontend/vercel.json). Deploying on Vercel, the R2 CORS rule and the post-deploy smoke test: [docs/runbook.md](docs/runbook.md#frontend-on-vercel).
 

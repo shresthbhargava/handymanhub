@@ -3,6 +3,7 @@ package com.handymanhub.integration;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.handymanhub.AbstractIntegrationTest;
+import com.handymanhub.shared.ShowableText;
 import com.handymanhub.audit.AuditService;
 import com.handymanhub.audit.model.AuditEvent;
 import com.handymanhub.audit.repository.AuditEventRepository;
@@ -205,6 +206,39 @@ class AdminOnboardingIntegrationTest extends AbstractIntegrationTest {
         call(post("/api/v1/admin/users/{id}/pin", admin.userId()), admin.token(), Map.of("pin", "abc"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors.pin").exists());
+    }
+
+    // The passport's rule for names (ShowableText): a name that could display as
+    // something else is refused at onboarding, with a message the admin screen
+    // can show, and nothing is created.
+    @Test
+    void aNameWithAnUnshowableCharacterIs400() throws Exception {
+        for (String bad : new String[] {"Ravi\tKumar", "Ravi\u200BKumar", "Ravi\u202EKumar", "Ravi\u2028Kumar",
+                "Ravi\uE000"}) {
+            String phone = phone();
+            Map<String, Object> body = new HashMap<>(worker(phone, listing(phone), null, "SELF", null));
+            body.put("name", bad);
+            call(post("/api/v1/admin/workers"), admin.token(), body)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value(ShowableText.NAME_PROBLEM));
+            assertTrue(users.findByPhone(phone).isEmpty(), bad);
+        }
+        Map<String, Object> mentor = new HashMap<>(mentor(phone(), fixtures.trade().tradeId()));
+        mentor.put("name", "Ravi\tKumar");
+        call(post("/api/v1/admin/mentors"), admin.token(), mentor)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(ShowableText.NAME_PROBLEM));
+    }
+
+    // NFC first: the name is kept composed, and Devanagari's joiners are kept.
+    @Test
+    void theNameIsKeptInNfc() throws Exception {
+        String phone = phone();
+        Map<String, Object> body = new HashMap<>(worker(phone, listing(phone), null, "SELF", null));
+        body.put("name", "Jose\u0301 क्\u200Dष");
+        call(post("/api/v1/admin/workers"), admin.token(), body).andExpect(status().isCreated());
+
+        assertEquals("José क्\u200Dष", users.findByPhone(phone).orElseThrow().getName());
     }
 
     @Test

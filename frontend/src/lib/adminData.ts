@@ -29,7 +29,12 @@ export function mentorName(mentors: MentorSummary[], mentorProfileId: number): s
 
 // ---- Exports ----
 
-export type ExportKind = "competency" | "ratings";
+export type ExportKind = "competency" | "ratings" | "bias-model";
+
+/** The server names its files with underscores: bias-model is bias_model.csv. */
+export function exportPath(kind: ExportKind): string {
+  return `/api/v1/pilot/export/${kind.replace("-", "_")}.csv`;
+}
 
 /** hunarsetu-<kind>-<yyyy-mm-dd>.csv, by the phone's own date. */
 export function exportFileName(kind: ExportKind, now = new Date()): string {

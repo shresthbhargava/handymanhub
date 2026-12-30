@@ -119,7 +119,7 @@ cd ~/handymanhub/deploy/vm && cp .env.home.example .env && chmod 600 .env && nan
 - `MEDIA_S3_PUBLIC_ENDPOINT` is filled in from `API_DOMAIN` automatically. Leave it as `https://${API_DOMAIN}`.
 - `APP_CORS_ALLOWED_ORIGINS` is your Vercel URL.
 - Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` for the first start.
-- **Save a copy of the finished `.env` in a password manager.** Losing `BACKUP_PASSPHRASE` makes backups unreadable. Losing `AUDIT_PSEUDONYM_KEY` or `PILOT_EXPORT_KEY` breaks the research data's continuity.
+- **Save a copy of the finished `.env` in a password manager.** Losing `BACKUP_PASSPHRASE` makes backups unreadable. Losing `AUDIT_PSEUDONYM_KEY` or `PILOT_EXPORT_KEY` breaks the research data's continuity. Once passports are on, keep `PASSPORT_SIGNING_KEY` and `PASSPORT_PUBLIC_KEY` there too: without them no passport can be signed with that key again (see [Passport keys](runbook.md#passport-keys)).
 
 ## 5. Deploy
 
@@ -154,8 +154,11 @@ In Vercel, set these for Production and Preview, then redeploy:
 |---|---|
 | `NEXT_PUBLIC_API_BASE_URL` | `https://<API_DOMAIN>` |
 | `NEXT_PUBLIC_MEDIA_ORIGIN` | `https://<API_DOMAIN>`. Photos are served from the same address here. |
+| `NEXT_PUBLIC_VERIFY_ORIGIN` | The production app's origin, e.g. `https://<app-domain>`. Passport QR codes point here; use the production origin for Preview too. |
 
 See [Frontend on Vercel](runbook.md#frontend-on-vercel) for the rest of the Vercel settings.
+
+**`NEXT_PUBLIC_VERIFY_ORIGIN` must be listed in `APP_CORS_ALLOWED_ORIGINS` too**, or every passport scan shows "can't check yet": `/verify/` on that origin asks the backend for the keys and the status. It is normally the production app's URL, already listed; if it is another origin, add it, comma-separated.
 
 ## 7. Off-site backups to Google Drive (encrypted)
 
@@ -207,7 +210,7 @@ How retention works off-site:
 
    **Pilot switches, after this and every later deploy:** the [pilot switches check](runbook.md#pilot-switches-check-after-every-deploy). In short, every line must give the answer shown, or stop and fix it before anyone is onboarded:
    ```bash
-   docker compose logs backend | grep 'Pilot switches' | tail -1   # marketplace public=false, registration enabled=false, demo seed=false (profiles: vm,pilot)
+   docker compose logs backend | grep 'Pilot switches' | tail -1   # marketplace public=false, registration enabled=false, demo seed=false, passport enabled=false (profiles: vm,pilot)
    API=https://<API_DOMAIN>
    curl -s -o /dev/null -w '%{http_code}\n' "$API/api/v1/workers"                                    # 401
    curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" "$API/api/v1/workers"  # 403, with the test worker's token (never create a test mentor in a pilot trade)

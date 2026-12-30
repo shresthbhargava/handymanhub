@@ -23,13 +23,16 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // WHAT THIS DOES:
-//   Intercepts requests to /auth/login, /auth/pin-login, /auth/register, /auth/refresh.
+//   Intercepts requests to /auth/login, /auth/pin-login, /auth/register, /auth/refresh
+//   and the public /passport/status.
 //   Tracks how many times each IP has called these endpoints.
 //   If an IP exceeds the limit → returns 429 without touching the controller.
 //   Login, pin-login and register share one bucket per IP (rate-limit.max-requests).
 //   Refresh has its own (rate-limit.refresh-max-requests): phones behind one
 //   hotspot or carrier NAT share an IP and each renew their token every 15
 //   minutes, and a refresh token is random, so there is nothing to guess.
+//   Passport status has its own too (rate-limit.passport-status-max-requests,
+//   60 per 15 minutes): anyone may call it, and a pid is random.
 //
 // WHY A FILTER AND NOT AN INTERCEPTOR/AOP?
 //   Filter runs BEFORE Spring Security. An attacker sending 10,000
@@ -62,11 +65,15 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private static final Logger log = LoggerFactory.getLogger(RateLimitFilter.class);
     private static final String REFRESH_PATH = "/api/v1/auth/refresh";
+    // Public, so its own bucket: a /verify/ page asks once per scan. The pid is
+    // in the body, so the exact (normalised) path is enough.
+    private static final String PASSPORT_STATUS_PATH = "/api/v1/passport/status";
     private static final Set<String> LIMITED_PATHS = Set.of(
             "/api/v1/auth/login",
             "/api/v1/auth/pin-login",
             "/api/v1/auth/register",
-            REFRESH_PATH);
+            REFRESH_PATH,
+            PASSPORT_STATUS_PATH);
 
     // Decodes the path, drops ;params and merges repeated slashes, as routing does.
     private static final UrlPathHelper PATHS = new UrlPathHelper();
@@ -74,6 +81,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     // Key = client IP, Value = request bucket for this window
     private final ConcurrentHashMap<String, RateBucket> buckets = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, RateBucket> refreshBuckets = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, RateBucket> passportStatusBuckets = new ConcurrentHashMap<>();
 
     // Configurable from application.yml, or RATE_LIMIT_MAX_REQUESTS etc.
     @Value("${rate-limit.max-requests:5}")
@@ -84,6 +92,12 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     @Value("${rate-limit.window-minutes:15}")
     private int windowMinutes;
+
+    @Value("${rate-limit.passport-status-max-requests:60}")
+    private int passportStatusMaxRequests;
+
+    @Value("${rate-limit.passport-status-window-minutes:15}")
+    private int passportStatusWindowMinutes;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -101,10 +115,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
 
         String clientId = resolveClientIp(request);
-        long windowMs = (long) windowMinutes * 60 * 1000;
         boolean refresh = path.equals(REFRESH_PATH);
-        ConcurrentHashMap<String, RateBucket> pathBuckets = refresh ? refreshBuckets : buckets;
-        int limit = refresh ? refreshMaxRequests : maxRequests;
+        boolean passportStatus = path.equals(PASSPORT_STATUS_PATH);
+        int minutes = passportStatus ? passportStatusWindowMinutes : windowMinutes;
+        long windowMs = (long) minutes * 60 * 1000;
+        ConcurrentHashMap<String, RateBucket> pathBuckets = refresh ? refreshBuckets
+                : passportStatus ? passportStatusBuckets : buckets;
+        int limit = refresh ? refreshMaxRequests : passportStatus ? passportStatusMaxRequests : maxRequests;
 
         // ── Get or create the bucket for this IP ──────────────────
         // ConcurrentHashMap.compute() is ATOMIC per key.
@@ -129,7 +146,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         } else {
             // Request BLOCKED — too many attempts
             log.warn("Rate limit exceeded for IP={} on path={} (limit={}/{})",
-                    clientId, path, limit, windowMinutes + "min");
+                    clientId, path, limit, minutes + "min");
 
             response.setStatus(429);
             response.setContentType("application/json");
