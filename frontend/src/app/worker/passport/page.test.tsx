@@ -237,6 +237,27 @@ describe("My passport", () => {
     expect(services.session.keepSaved).toHaveBeenCalledWith(7, "passport", null);
   });
 
+  // Only a clear "not_current" hides a kept passport: no answer is not an answer.
+  for (const [what, answer] of [
+    ["Throws", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["Answers500", () => Promise.reject(new ApiError(500, null))],
+    ["Answers404", () => Promise.reject(new ApiError(404, null))],
+  ] as const) {
+    it(`aKeptPassportStaysWhenTheStatusCall${what}`, async () => {
+      services.session.loadSaved.mockImplementation(async () => issued);
+      answers.set("POST /api/v1/passport/status", answer);
+      await open();
+      await vi.waitFor(() =>
+        expect(services.api.request).toHaveBeenCalledWith("POST", "/api/v1/passport/status", { pid: issued.pid }, expect.anything()),
+      );
+      await act(async () => {});
+
+      expect(qr()).not.toBeNull();
+      expect(services.session.keepSaved).not.toHaveBeenCalledWith(7, "passport", null);
+      expect(screen.queryByText(hi.passport.notCurrent)).toBeNull();
+    });
+  }
+
   it("anExpiredKeptPassportIsNotShown", async () => {
     services.session.loadSaved.mockImplementation(async () => ({ ...issued, expiresAt: "2027-01-01T00:00:00Z" }));
     await open();
