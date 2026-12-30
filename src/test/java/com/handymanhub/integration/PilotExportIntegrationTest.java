@@ -61,7 +61,8 @@ class PilotExportIntegrationTest extends AbstractIntegrationTest {
     private static final String RATINGS = "/api/v1/pilot/export/ratings.csv";
     private static final String BIAS_MODEL = "/api/v1/pilot/export/bias_model.csv";
     private static final String COMPETENCY_HEADER = "worker_pid,trade_code,task_code,difficulty,safety_critical,"
-            + "task_score,task_score_raw,bias_model,n_eff,counted_evidence,practical_test_score,practical_test_date";
+            + "task_score,task_score_raw,bias_model,n_eff,counted_evidence,practical_test_score,practical_test_date,"
+            + "practical_test_list_version";
     private static final String RATINGS_HEADER = "evidence_pid,worker_pid,task_code,capture_mode,mentor_pid,"
             + "assignment_reason,decision,rating,confidence,assessed_at,superseded";
     private static final String BIAS_MODEL_HEADER = "run_id,method,computed_at,items_used,mentor_pid,n,leniency,shrunk";
@@ -166,6 +167,7 @@ class PilotExportIntegrationTest extends AbstractIntegrationTest {
         assertEquals("1", score.get("counted_evidence"));
         assertEquals("72", score.get("practical_test_score"));
         assertEquals(conductedAt.toString(), score.get("practical_test_date"));
+        assertEquals("1", score.get("practical_test_list_version"));
 
         assertEquals(2, ratings.size());
         Map<String, String> primary = byMentor(ratings, s.mentor());
@@ -221,6 +223,53 @@ class PilotExportIntegrationTest extends AbstractIntegrationTest {
      * has neither. Each tested task without evidence gets a row with no score, in
      * trade and task order among the worker's other rows, not after them.
      */
+    // A row's version is its own list's, not the trade's current one.
+    @Test
+    void aTestKeepsItsListVersionAfterTheNextIsFrozen() throws Exception {
+        Scenario s = scenario();
+        TaskRef second = fixtures.task(s.trade().tradeId(), 2, false);
+        TestStaff assessor = fixtures.assessor();
+        Instant early = clock.instant().minus(Duration.ofDays(1)).truncatedTo(ChronoUnit.SECONDS);
+        practicalTest(assessor, s.worker(), s.task(), 61, early);
+
+        String admin = fixtures.admin().token();
+        long v2 = json.readTree(mvc.perform(post("/api/v1/admin/practical-test-lists")
+                        .header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("tradeId", s.trade().tradeId(),
+                                "taskIds", List.of(s.task().taskId(), second.taskId())))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString()).get("id").asLong();
+        mvc.perform(post("/api/v1/admin/practical-test-lists/" + v2 + "/freeze")
+                        .header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("confirm", true, "reason", "Next cohort"))))
+                .andExpect(status().isOk());
+        practicalTest(assessor, s.worker(), second, 62, clock.instant());
+
+        List<Map<String, String>> rows = ownCompetency(s);
+        assertEquals("61", byTask(rows, s.task()).get("practical_test_score"));
+        assertEquals("1", byTask(rows, s.task()).get("practical_test_list_version"));
+        assertEquals("62", byTask(rows, second).get("practical_test_score"));
+        assertEquals("2", byTask(rows, second).get("practical_test_list_version"));
+    }
+
+    // Dev and demo databases may hold tests from before V28: their version is
+    // blank, and the analysis refuses them (README amendment 19).
+    @Test
+    void aTestFromBeforeTheListsHasABlankVersion() throws Exception {
+        Scenario s = scenario();
+        TestStaff assessor = fixtures.assessor();
+        Instant at = clock.instant().minus(Duration.ofDays(1)).truncatedTo(ChronoUnit.SECONDS);
+        jdbc.update("INSERT INTO practical_tests (worker_profile_id, task_id, assessor_user_id, score, conducted_at, "
+                        + "created_at) VALUES (?, ?, ?, 44, ?, ?)", s.worker().workerProfileId(), s.task().taskId(),
+                assessor.userId(), java.sql.Timestamp.from(at), java.sql.Timestamp.from(at));
+
+        Map<String, String> row = byTask(ownCompetency(s), s.task());
+        assertEquals("44", row.get("practical_test_score"));
+        assertEquals("", row.get("practical_test_list_version"));
+    }
+
     @Test
     void testedTasksWithoutEvidenceGetARowInTradeAndTaskOrder() throws Exception {
         Scenario s = scenario();

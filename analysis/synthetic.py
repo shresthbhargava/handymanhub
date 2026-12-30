@@ -134,6 +134,7 @@ def generate(n_workers: int = 20, n_tasks: int = 6, q: float = 0.5, icc: float =
         "counted_evidence": counted.ravel(),
         "practical_test_score": np.where(tested_flat, test.ravel().astype(str), ""),
         "practical_test_date": np.where(tested_flat, _TEST_DAY, ""),
+        "practical_test_list_version": np.where(tested_flat, "1", ""),
     }, columns=list(COMPETENCY_COLUMNS))
     no_evidence_flat = no_evidence.ravel()
     competency.loc[no_evidence_flat, ["task_score", "task_score_raw", "bias_model", "n_eff"]] = ""

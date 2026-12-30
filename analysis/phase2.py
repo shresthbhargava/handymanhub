@@ -17,7 +17,7 @@ from scipy.stats import rankdata
 COMPETENCY_COLUMNS = (
     "worker_pid", "trade_code", "task_code", "difficulty", "safety_critical",
     "task_score", "task_score_raw", "bias_model", "n_eff", "counted_evidence",
-    "practical_test_score", "practical_test_date",
+    "practical_test_score", "practical_test_date", "practical_test_list_version",
 )
 
 RATINGS_COLUMNS = (
@@ -94,27 +94,79 @@ def find_exports(folder) -> tuple[Path, Path, Path] | None:
     return files
 
 
-def load_exports(paths) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """(competency, ratings, bias model), as find_exports gives them, once check_same_run passes."""
+def load_exports(paths, version: int | None = None) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """(competency, ratings, bias model), as find_exports gives them, once check_same_run passes.
+
+    version is the practical-test list version to analyse; see load_competency.
+    """
     competency_path, ratings_path, bias_model_path = paths
-    competency = load_competency(competency_path)
+    competency = load_competency(competency_path, version=version)
     model = load_bias_model(bias_model_path)
     check_same_run(competency, model)
     return competency, load_ratings(ratings_path), model
 
 
-def load_competency(source) -> pd.DataFrame:
+def load_competency(source, version: int | None = None) -> pd.DataFrame:
     """competency.csv: one row per worker and task with submitted evidence or a practical test.
 
     A tested task without submitted evidence has empty task_score, task_score_raw,
     bias_model and n_eff, and counted_evidence 0.
+
+    Every tested row names the practical-test list version it was recorded under
+    (README amendment 19). Results are only pooled within one version: a trade
+    tested under more than one is refused unless ``version`` chooses one. Then
+    only that version's tests are kept; a row of another version keeps its
+    evidence and loses its test, and a row that was only that test is dropped.
     """
     df = _read(source, COMPETENCY_COLUMNS, "competency.csv")
     _booleans(df, "safety_critical")
     _numbers(df, ["difficulty", "task_score", "task_score_raw", "n_eff", "counted_evidence",
                   "practical_test_score"])
     _instants(df, "practical_test_date")
-    return df
+    _list_versions(df)
+    return _one_list_version(df, version)
+
+
+_VERSION = "practical_test_list_version"
+_TEST = ["practical_test_score", "practical_test_date", _VERSION]
+
+
+def _list_versions(df: pd.DataFrame) -> None:
+    cells = df[_VERSION]
+    odd = sorted(set(cells.dropna()[~cells.dropna().str.fullmatch(r"[1-9]\d*")]))
+    if odd:
+        raise ValueError(f"{_VERSION}: expected a whole number from 1, found {odd}")
+    tested = df["practical_test_score"].notna()
+    if (tested & cells.isna()).any():
+        raise ValueError(f"{_VERSION}: {int((tested & cells.isna()).sum())} tested rows have no list version. "
+                         "They were recorded without the in-app list, so which tasks the cohort was tested "
+                         "on is unknown")
+    if (~tested & cells.notna()).any():
+        raise ValueError(f"{_VERSION}: {int((~tested & cells.notna()).sum())} untested rows have a list version")
+    df[_VERSION] = pd.to_numeric(cells).astype("Int64")
+
+
+def _one_list_version(df: pd.DataFrame, version: int | None) -> pd.DataFrame:
+    tested = df[_VERSION].notna()
+    by_trade = {trade: sorted(int(v) for v in versions.unique())
+                for trade, versions in df.loc[tested, _VERSION].groupby(df.loc[tested, "trade_code"])}
+    if version is None:
+        mixed = {trade: versions for trade, versions in by_trade.items() if len(versions) > 1}
+        if mixed:
+            trades = "; ".join(f"{trade} under versions {versions}" for trade, versions in sorted(mixed.items()))
+            raise ValueError(f"{_VERSION}: practical tests are only pooled within one list version, but "
+                             f"{trades}. Choose one with version=")
+        return df
+    lacking = sorted(trade for trade, versions in by_trade.items() if version not in versions)
+    if lacking or not by_trade:
+        raise ValueError(f"{_VERSION}: no practical test under list version {version} in "
+                         f"{', '.join(lacking) or 'this file'}")
+    df = df.copy()
+    other = tested & (df[_VERSION] != version)
+    df.loc[other, _TEST] = pd.NA
+    # A row that was only another version's test now has neither a score nor a test.
+    df = df.loc[~(other & df["task_score"].isna())]
+    return df.reset_index(drop=True)
 
 
 def load_bias_model(source) -> pd.DataFrame:

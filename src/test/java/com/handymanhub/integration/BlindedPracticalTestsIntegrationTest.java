@@ -343,12 +343,13 @@ class BlindedPracticalTestsIntegrationTest extends AbstractIntegrationTest {
         Map<Long, Map<Long, PracticalTestResult>> latest = practicalTests.latestFor(
                 List.of(worker.workerProfileId(), second.workerProfileId(), untested.workerProfileId()));
 
+        // setUp froze version 1; this test's list is version 2.
         assertEquals(Map.of(
                 worker.workerProfileId(), Map.of(
-                        task.taskId(), new PracticalTestResult(80, late),
-                        other.taskId(), new PracticalTestResult(55, early)),
+                        task.taskId(), new PracticalTestResult(80, late, 2),
+                        other.taskId(), new PracticalTestResult(55, early, 2)),
                 second.workerProfileId(), Map.of(
-                        task.taskId(), new PracticalTestResult(65, late))), latest);
+                        task.taskId(), new PracticalTestResult(65, late, 2))), latest);
         assertEquals(Map.of(), practicalTests.latestFor(List.of()));
     }
 

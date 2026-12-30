@@ -274,10 +274,14 @@ tested on the same tasks.
 - **Independent of evidence.** The list is chosen from the task catalogue for coverage of the
   trade (a spread of difficulties, and every safety-critical task), not from what any worker
   has submitted or is known to be good at.
-- **Recorded.** Before the first test, record in the deviations log: the trade, the task codes
-  on the list, the date the list was fixed, and who fixed it. That is version 1 of the list.
+- **Recorded (amended 2026-12-30, #19).** The list is kept in the app, not written down by
+  hand: the admin makes it and freezes it before the first test, and the app keeps the trade,
+  the task codes, when it was frozen and by whom. At the first test, one line goes in the
+  deviations log: the list id, its version and the SHA-256 of its task codes. ~~Before the
+  first test, record in the deviations log: the trade, the task codes on the list, the date the
+  list was fixed, and who fixed it. That is version 1 of the list.~~
 - **Between cohorts the list may change.** A later cohort can use a revised list (version 2,
-  and so on), recorded the same way. Results are only pooled within one list version.
+  and so on), frozen the same way. Results are only pooled within one list version.
 - If an assessor cannot test a listed task for a worker (no materials, safety), that pair is
   missing and the reason is logged; no other task is substituted.
 
@@ -325,6 +329,37 @@ These came with the export changes (Day 2, task P1). No pilot data existed.
     are closed.
 18. The estimand of the task-stratified ρ is stated in words (item 9.4).
 
+### Amendment (2026-12-30, before any pilot data existed)
+
+This came with the in-app practical-test lists (Day 3, task T1). It was written before any
+pilot data existed: no practical test had been held.
+
+19. The practical-test list is kept in the app. This replaces the hand-written list step in
+    "Practical-test task selection".
+    - **Made and frozen in the app.** The admin makes each trade's list and freezes it before
+      the first practical test. A frozen list never changes. The trade's current list is its
+      highest frozen version.
+    - **Tests only against the current list.** An assessor can record a test only against
+      the trade's current list, for a task on it, and not dated before the list was frozen.
+      A trade with no frozen list cannot be tested.
+    - **The version is in the export.** Each test row names its list. `competency.csv` has a
+      new last column, `practical_test_list_version`, taken from the tested row's own list.
+    - **The analysis checks it.** It refuses a tested row whose version is blank (a test
+      recorded without the in-app list) and an untested row that has one. Results are only
+      pooled within one version: a trade tested under more than one is refused unless
+      `version=` chooses one (`LIST_VERSION` in the notebook). Choosing one is a deviation,
+      logged with its reason. Only that version's tests are then kept.
+    - **A new version ends a cohort.** Freezing a new version while tests exist under the
+      current one needs a confirmation and a reason, and is audited.
+    - **One deviations-log line at the first test:** the list id, its version and the SHA-256
+      of its task codes. The admin's list screen and the `PRACTICAL_TEST_LIST_FROZEN` audit row
+      show it as `taskCodesSha256`: the task codes sorted, joined by `\n`, as UTF-8. The trade,
+      the codes, when the list was frozen and by whom are kept by the app and the audit row.
+    - **Safety-critical tasks.** Freezing a list that leaves out one of the trade's
+      safety-critical tasks warns, and the audit row names it, but is not refused. The
+      coverage rule above still holds, so leaving one out is a deviation, logged with its
+      reason.
+
 ### Deviations log
 
 Record the analysis file here when it is downloaded, and any later deviation, dated, with
@@ -332,6 +367,7 @@ its reason.
 
 | Date (IST) | What | Detail |
 |---|---|---|
+| | First practical test | practical-test list id; its version; SHA-256 of its task codes (`taskCodesSha256`) |
 | | Analysis files downloaded | download time; SHA-256 of the competency file; SHA-256 of the ratings file; SHA-256 of the bias model file; `bias_model` label |
 
 ## What each number means
