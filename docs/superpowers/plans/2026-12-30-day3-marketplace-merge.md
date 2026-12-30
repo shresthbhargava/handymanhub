@@ -21,7 +21,7 @@
 - **Booking photos are taken in a customer's home.** The customer never agreed to that. Spec §4.7 says the customer is not asked to rate the skill, but it says nothing about photo permission.
 - **`evidence.booking_id` already exists** (V21, nullable). No code uses it yet.
 
-## Owner decisions to confirm (the plan's defaults are shown)
+## Owner decisions (confirmed by the owner, 2026-12-30: "Agree with defaults")
 
 1. **Search shows counts only, not levels.** This is the same rule the owner set for the passport: "N assessed pieces of work, M mentors", with the experimental label, shown next to customer stars. The spec's "verified level + strength" waits until Phase 2 validates the score.
 2. **Customer permission for photos.** Before attaching photos to a booking, the worker ticks "The customer agreed to photos of this job". The photo rules (EXIF stripping, no faces guidance) apply as they do today. The customer is never asked to rate skill.
