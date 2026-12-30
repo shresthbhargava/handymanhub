@@ -1,0 +1,33 @@
+{
+  "_comment": "RFC 8032 section 7.1 TEST 1 key pair (public test vector, not a secret). token is header.payload.signature, each base64url without padding; the signature is Ed25519 over the ASCII of header.payload. Produced with openssl pkeyutl; JUnit (PassportGoldenTokenTest) and the frontend's Vitest both check it.",
+  "signingKeyPkcs8": "MC4CAQAwBQYDK2VwBCIEIJ1hsZ3v/VpguoRK9JLsLMREScVpezJpGXA7rAMcrn9g",
+  "publicKeySpki": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+  "publicKeyRaw": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+  "kid": "If4x36FU",
+  "header": {
+    "alg": "EdDSA",
+    "kid": "If4x36FU"
+  },
+  "payload": {
+    "v": 1,
+    "pid": "AAECAwQFBgcICQoLDA0ODw",
+    "name": "सुनीता देवी",
+    "trades": [
+      {
+        "trade": "ELECTRICIAN",
+        "items": 12,
+        "mentors": 3
+      },
+      {
+        "trade": "PLUMBER",
+        "items": 4,
+        "mentors": 1
+      }
+    ],
+    "iat": 1798761600,
+    "exp": 1806537600
+  },
+  "headerJson": "{\"alg\":\"EdDSA\",\"kid\":\"If4x36FU\"}",
+  "payloadJson": "{\"v\":1,\"pid\":\"AAECAwQFBgcICQoLDA0ODw\",\"name\":\"सुनीता देवी\",\"trades\":[{\"trade\":\"ELECTRICIAN\",\"items\":12,\"mentors\":3},{\"trade\":\"PLUMBER\",\"items\":4,\"mentors\":1}],\"iat\":1798761600,\"exp\":1806537600}",
+  "token": "eyJhbGciOiJFZERTQSIsImtpZCI6IklmNHgzNkZVIn0.eyJ2IjoxLCJwaWQiOiJBQUVDQXdRRkJnY0lDUW9MREEwT0R3IiwibmFtZSI6IuCkuOClgeCkqOClgOCkpOCkviDgpKbgpYfgpLXgpYAiLCJ0cmFkZXMiOlt7InRyYWRlIjoiRUxFQ1RSSUNJQU4iLCJpdGVtcyI6MTIsIm1lbnRvcnMiOjN9LHsidHJhZGUiOiJQTFVNQkVSIiwiaXRlbXMiOjQsIm1lbnRvcnMiOjF9XSwiaWF0IjoxNzk4NzYxNjAwLCJleHAiOjE4MDY1Mzc2MDB9.nP4LA7hfBHAn_x0aURMHUpVYjtVFQjhqDiv1QVQq4HnIz2gkMxQaiuj0aVYsJi-aRnzN_zZYm7KQB8AB9cnLAw"
+}

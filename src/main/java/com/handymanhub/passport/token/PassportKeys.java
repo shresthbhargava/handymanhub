@@ -1,0 +1,114 @@
+package com.handymanhub.passport.token;
+
+import com.handymanhub.shared.NotConfiguredException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.PrivateKey;
+import java.security.PublicKey;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * The passport keys: the signing key (PASSPORT_SIGNING_KEY, base64 PKCS#8),
+ * its public key (PASSPORT_PUBLIC_KEY, base64 X.509 SPKI; JDK 17 cannot derive
+ * it) and the retired public keys still trusted. At construction a fixed probe
+ * is signed and verified. Missing keys, unreadable keys or a pair that does
+ * not match leave the app running and make issuing answer 503. Keys are never
+ * logged.
+ */
+public class PassportKeys {
+
+    /** A retired public key (base64 SPKI) and the last instant it is trusted. */
+    public record Retired(String publicKey, Instant notAfter) {}
+
+    private static final Logger log = LoggerFactory.getLogger(PassportKeys.class);
+    private static final byte[] PROBE = "HunarSetu passport key probe".getBytes(StandardCharsets.US_ASCII);
+
+    private final PassportSigner signer;
+    private final PassportKey current;
+    private final List<PassportKey> retired;
+    private final String problem;
+
+    public PassportKeys(String signingKey, String publicKey, List<Retired> retiredKeys) {
+        PassportSigner readySigner = null;
+        PassportKey readyKey = null;
+        String trouble = null;
+        if (blank(signingKey) || blank(publicKey)) {
+            trouble = "PASSPORT_SIGNING_KEY or PASSPORT_PUBLIC_KEY is not configured";
+        } else {
+            try {
+                PrivateKey privateKey = Ed25519.privateKey(signingKey);
+                PublicKey pub = Ed25519.publicKey(publicKey);
+                if (!Ed25519.verify(pub, PROBE, Ed25519.sign(privateKey, PROBE))) {
+                    trouble = "PASSPORT_SIGNING_KEY and PASSPORT_PUBLIC_KEY are not one key pair";
+                } else {
+                    byte[] raw = Ed25519.raw(pub);
+                    readyKey = new PassportKey(Ed25519.kid(raw), pub, Ed25519.b64url(raw), null);
+                    readySigner = new PassportSigner(privateKey, readyKey.kid());
+                }
+            } catch (GeneralSecurityException | IllegalArgumentException | IllegalStateException e) {
+                // Not the exception's message: it might quote the key.
+                trouble = "PASSPORT_SIGNING_KEY or PASSPORT_PUBLIC_KEY is not a valid Ed25519 key";
+            }
+        }
+        this.signer = readySigner;
+        this.current = readyKey;
+        this.problem = trouble;
+        this.retired = retired(retiredKeys);
+        if (trouble != null) {
+            log.warn("Passports cannot be issued (503): {}", trouble);
+        } else {
+            log.info("Passport signing key kid={}, {} retired key(s)", current.kid(), retired.size());
+        }
+    }
+
+    public Optional<String> problem() {
+        return Optional.ofNullable(problem);
+    }
+
+    /** @throws NotConfiguredException (503) unless the key pair passed the probe. */
+    public PassportSigner signer() {
+        if (problem != null) {
+            throw new NotConfiguredException(problem);
+        }
+        return signer;
+    }
+
+    public Optional<PassportKey> current() {
+        return Optional.ofNullable(current);
+    }
+
+    /** The current key, if usable, then the retired keys still trusted at {@code now}. */
+    public List<PassportKey> published(Instant now) {
+        List<PassportKey> keys = new ArrayList<>();
+        current().ifPresent(keys::add);
+        retired.stream().filter(k -> k.trustedAt(now)).forEach(keys::add);
+        return keys;
+    }
+
+    private static List<PassportKey> retired(List<Retired> configured) {
+        List<PassportKey> keys = new ArrayList<>();
+        for (Retired entry : configured == null ? List.<Retired>of() : configured) {
+            try {
+                if (entry.notAfter() == null) {
+                    throw new IllegalArgumentException("no notAfter");
+                }
+                PublicKey key = Ed25519.publicKey(entry.publicKey());
+                byte[] raw = Ed25519.raw(key);
+                keys.add(new PassportKey(Ed25519.kid(raw), key, Ed25519.b64url(raw), entry.notAfter()));
+            } catch (GeneralSecurityException | RuntimeException e) {
+                log.warn("A retired passport key is not a valid Ed25519 SPKI with a not-after; it is ignored");
+            }
+        }
+        return List.copyOf(keys);
+    }
+
+    private static boolean blank(String value) {
+        return value == null || value.isBlank();
+    }
+}
