@@ -23,10 +23,16 @@ import com.handymanhub.scoring.VciCalculator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -52,11 +58,12 @@ public class PilotExportService {
     private final TradeCatalogue catalogue;
     private final BiasModelService biasModels;
     private final AuditService audit;
+    private final Clock clock;
 
     public PilotExportService(Pseudonymiser pseudonymiser, ProfileDirectory profiles, ConsentRegistry consents,
                               Competency competency, PracticalTests practicalTests, AssessmentQueries assessments,
                               EvidenceQueries evidence, TradeCatalogue catalogue, BiasModelService biasModels,
-                              AuditService audit) {
+                              AuditService audit, Clock clock) {
         this.pseudonymiser = pseudonymiser;
         this.profiles = profiles;
         this.consents = consents;
@@ -67,6 +74,7 @@ public class PilotExportService {
         this.catalogue = catalogue;
         this.biasModels = biasModels;
         this.audit = audit;
+        this.clock = clock;
     }
 
     /**
@@ -196,9 +204,25 @@ public class PilotExportService {
                         worker -> pseudonymiser.of("worker", worker.workerProfileId())));
     }
 
+    /**
+     * Audits the download with the server's instant and the SHA-256 of the body as
+     * sent (UTF-8), so the analysis file's logged hash can be matched to its row.
+     */
     private String downloaded(User admin, String file, Csv csv) {
+        String body = csv.toString();
         audit.record(new AuditActor(admin.getId(), admin.getRole().name()), "EXPORT_DOWNLOADED",
-                "pilot_export", file, Map.of("rows", csv.rows()));
-        return csv.toString();
+                "pilot_export", file, Map.of("rows", csv.rows(),
+                        "exportedAt", clock.instant().truncatedTo(ChronoUnit.MICROS).toString(),
+                        "sha256", sha256(body)));
+        return body;
+    }
+
+    private static String sha256(String body) {
+        try {
+            return HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(body.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("Every Java platform has SHA-256", e);
+        }
     }
 }

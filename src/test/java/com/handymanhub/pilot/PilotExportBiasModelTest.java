@@ -17,7 +17,9 @@ import com.handymanhub.scoring.MentorLeniency;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -41,7 +43,7 @@ class PilotExportBiasModelTest {
     private final PilotExportService export = new PilotExportService(pseudonymiser, mock(ProfileDirectory.class),
             mock(ConsentRegistry.class), mock(Competency.class), mock(PracticalTests.class),
             mock(AssessmentQueries.class), mock(EvidenceQueries.class), mock(TradeCatalogue.class), biasModels,
-            audit);
+            audit, Clock.fixed(COMPUTED_AT, ZoneOffset.UTC));
 
     @Test
     void withNoModelTheFileIsTheHeaderOnly() {

@@ -1,5 +1,6 @@
 package com.handymanhub.integration;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.handymanhub.AbstractIntegrationTest;
 import com.handymanhub.audit.model.AuditEvent;
@@ -34,11 +35,13 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -432,25 +435,36 @@ class PilotExportIntegrationTest extends AbstractIntegrationTest {
     void everyDownloadIsAudited() throws Exception {
         Scenario s = scenario();
         approve(s.mentor(), submit(s), 4, 5, null);
+        Instant first = clock.instant();
 
-        int competencyRows = rows(download(s.admin(), COMPETENCY)).size();
-        int ratingRows = rows(download(s.admin(), RATINGS)).size();
+        String competencyBody = download(s.admin(), COMPETENCY);
+        clock.set(first.plusSeconds(1));
+        String ratingsBody = download(s.admin(), RATINGS);
+        clock.set(first.plusSeconds(2));
         download(s.admin(), RATINGS);
-        int modelRows = rows(download(s.admin(), BIAS_MODEL)).size();
+        clock.set(first.plusSeconds(3));
+        String modelBody = download(s.admin(), BIAS_MODEL);
 
         List<AuditEvent> competency = exportsBy(s.admin(), "competency.csv");
         assertEquals(1, competency.size());
         assertEquals("EXPORT_DOWNLOADED", competency.get(0).getAction());
         assertEquals("ADMIN", competency.get(0).getActorRole());
-        assertEquals(json.readTree("{\"rows\":" + competencyRows + "}"),
-                json.readTree(competency.get(0).getDetailsJson()));
+        assertEquals(details(competencyBody, first), json.readTree(competency.get(0).getDetailsJson()));
         List<AuditEvent> ratings = exportsBy(s.admin(), "ratings.csv");
         assertEquals(2, ratings.size());
-        assertEquals(json.readTree("{\"rows\":" + ratingRows + "}"),
-                json.readTree(ratings.get(0).getDetailsJson()));
+        assertEquals(details(ratingsBody, first.plusSeconds(1)), json.readTree(ratings.get(0).getDetailsJson()));
+        assertEquals(first.plusSeconds(2).toString(),
+                json.readTree(ratings.get(1).getDetailsJson()).get("exportedAt").asText());
         List<AuditEvent> model = exportsBy(s.admin(), "bias_model.csv");
         assertEquals(1, model.size());
-        assertEquals(json.readTree("{\"rows\":" + modelRows + "}"), json.readTree(model.get(0).getDetailsJson()));
+        assertEquals(details(modelBody, first.plusSeconds(3)), json.readTree(model.get(0).getDetailsJson()));
+    }
+
+    /** What a download's audit row holds: its row count, the server's instant and the body's SHA-256. */
+    private JsonNode details(String body, Instant at) throws Exception {
+        String sha256 = HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256").digest(body.getBytes(StandardCharsets.UTF_8)));
+        return json.valueToTree(Map.of("rows", rows(body).size(), "exportedAt", at.toString(), "sha256", sha256));
     }
 
     /** A second application context, started without the key. */
