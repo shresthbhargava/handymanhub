@@ -1,10 +1,16 @@
 const LOCAL_HOSTS = ["localhost", "127.0.0.1"];
 
-const isOrigin = (value: string) => {
+/** A local build (the e2e run included): the API on this machine, and not Vercel's production. */
+const isLocalBuild = (env: Record<string, string | undefined>) =>
+  env.VERCEL_ENV !== "production" &&
+  LOCAL_HOSTS.includes(new URL(env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8081").hostname);
+
+const isOrigin = (value: string, localBuild: boolean) => {
   try {
     const url = new URL(value);
-    // Plain http only on this machine (local builds and the e2e run).
-    const secure = url.protocol === "https:" || (url.protocol === "http:" && LOCAL_HOSTS.includes(url.hostname));
+    // Plain http only on this machine, and only for a local build.
+    const secure =
+      url.protocol === "https:" || (localBuild && url.protocol === "http:" && LOCAL_HOSTS.includes(url.hostname));
     return secure && value.replace(/\/$/, "") === url.origin;
   } catch {
     return false;
@@ -19,15 +25,15 @@ const isOrigin = (value: string) => {
  */
 export function requireVerifyOrigin(env: Record<string, string | undefined>): void {
   const origin = env.NEXT_PUBLIC_VERIFY_ORIGIN;
+  const localBuild = isLocalBuild(env);
   if (origin) {
-    if (isOrigin(origin)) return;
+    if (isOrigin(origin, localBuild)) return;
     throw new Error(
       "NEXT_PUBLIC_VERIFY_ORIGIN must be an https origin only, such as https://<app-domain> " +
-        `(http only for localhost or 127.0.0.1), not ${JSON.stringify(origin)}`,
+        `(http only for localhost or 127.0.0.1, in a local build), not ${JSON.stringify(origin)}`,
     );
   }
-  const api = new URL(env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8081");
-  if (env.VERCEL_ENV !== "production" && LOCAL_HOSTS.includes(api.hostname)) return;
+  if (localBuild) return;
   throw new Error(
     "NEXT_PUBLIC_VERIFY_ORIGIN is not set, so passport QR codes would have no lasting address. Set it to " +
       "the production app's origin, e.g. https://<app-domain>",

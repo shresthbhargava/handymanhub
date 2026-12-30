@@ -45,6 +45,24 @@ describe("requireVerifyOrigin", () => {
       expect(() => requireVerifyOrigin({ NEXT_PUBLIC_VERIFY_ORIGIN: local }), local).not.toThrow();
     }
   });
+
+  // As requireMediaOrigin: plain http on this machine only for a local build,
+  // never for a remote API or Vercel's production build.
+  it("refusesPlainHttpLocalhostForARemoteApiOrVercelsProduction", () => {
+    for (const local of ["http://localhost:3000", "http://127.0.0.1:3000"]) {
+      expect(
+        () => requireVerifyOrigin({ NEXT_PUBLIC_VERIFY_ORIGIN: local, NEXT_PUBLIC_API_BASE_URL: REMOTE }),
+        local,
+      ).toThrow(/https/);
+      expect(() => requireVerifyOrigin({ NEXT_PUBLIC_VERIFY_ORIGIN: local, VERCEL_ENV: "production" }), local).toThrow(
+        /https/,
+      );
+      expect(
+        () => requireVerifyOrigin({ NEXT_PUBLIC_VERIFY_ORIGIN: local, NEXT_PUBLIC_API_BASE_URL: "http://127.0.0.1:8081" }),
+        local,
+      ).not.toThrow();
+    }
+  });
 });
 
 describe("passportLink", () => {
