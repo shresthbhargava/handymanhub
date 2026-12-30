@@ -145,7 +145,8 @@ class PassportIntegrationTest extends AbstractIntegrationTest {
         assertEquals(2, checked.payload().trades().get(0).items());
         assertEquals(1, checked.payload().trades().get(0).mentors());
         assertEquals(Duration.ofDays(90).toSeconds(), checked.payload().exp() - checked.payload().iat());
-        assertEquals(clock.instant().getEpochSecond(), checked.payload().iat());
+        // The issue day only: 00:00 Asia/Kolkata.
+        assertEquals(PassportService.issueDay(clock.instant()).getEpochSecond(), checked.payload().iat());
         assertEquals(Instant.ofEpochSecond(checked.payload().exp()), Instant.parse(issued.get("expiresAt").asText()));
 
         Map<String, Object> row = jdbc.queryForMap("SELECT * FROM passports WHERE pid = ?", pid);
@@ -164,6 +165,37 @@ class PassportIntegrationTest extends AbstractIntegrationTest {
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM audit_events WHERE entity_id = ? "
                 + "OR details_json LIKE ?", Integer.class, pid, "%" + pid + "%"));
         assertEquals("current", statusOf(pid));
+    }
+
+    // An exact iat could be matched to the PASSPORT_ISSUED audit row's time, and
+    // from there to the worker's rows near it: the passport carries the day only.
+    @Test
+    void theIssueTimeIsMidnightInIndiaOnTheIssueDay() throws Exception {
+        TestWorker worker = workerWithEvidence(1);
+        Instant midnight = Instant.parse("2027-01-14T18:30:00Z"); // 2027-01-15 00:00 IST
+
+        clock.set(Instant.parse("2027-01-15T09:00:00+05:30"));
+        JsonNode morning = issued(worker, "FULL");
+        clock.set(Instant.parse("2027-01-15T17:00:00+05:30"));
+        JsonNode evening = issued(worker, "FULL");
+
+        for (JsonNode issued : List.of(morning, evening)) {
+            JsonNode payload = payload(issued);
+            assertEquals(midnight.getEpochSecond(), payload.get("iat").asLong());
+            assertEquals(midnight.plus(Duration.ofDays(90)).getEpochSecond(), payload.get("exp").asLong());
+            assertEquals(midnight.plus(Duration.ofDays(90)), Instant.parse(issued.get("expiresAt").asText()));
+            assertEquals(java.sql.Timestamp.from(midnight), jdbc.queryForObject(
+                    "SELECT issued_at FROM passports WHERE pid = ?", java.sql.Timestamp.class,
+                    issued.get("pid").asText()));
+        }
+        assertEquals("not_current", statusOf(morning.get("pid").asText()));
+        assertEquals("current", statusOf(evening.get("pid").asText()));
+        // 23:59 IST is still that day; 00:00 the next one.
+        clock.set(Instant.parse("2027-01-15T23:59:59+05:30"));
+        assertEquals(midnight.getEpochSecond(), payload(issued(worker, "FULL")).get("iat").asLong());
+        clock.set(Instant.parse("2027-01-16T00:00:00+05:30"));
+        assertEquals(midnight.plus(Duration.ofDays(1)).getEpochSecond(),
+                payload(issued(worker, "FULL")).get("iat").asLong());
     }
 
     // Counts and a name: no phone, no internal ids, no practical-test fields.
@@ -390,7 +422,7 @@ class PassportIntegrationTest extends AbstractIntegrationTest {
     void anExpiredPassportIsNotCurrent() throws Exception {
         TestWorker worker = workerWithEvidence(1);
         String pid = issued(worker, "FULL").get("pid").asText();
-        Instant issuedAt = clock.instant();
+        Instant issuedAt = PassportService.issueDay(clock.instant());
 
         clock.set(issuedAt.plus(Duration.ofDays(90)).minusSeconds(2));
         assertEquals("current", statusOf(pid));

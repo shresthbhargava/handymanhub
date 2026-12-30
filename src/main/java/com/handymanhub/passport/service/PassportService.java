@@ -28,6 +28,7 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.List;
@@ -42,6 +43,8 @@ import java.util.regex.Pattern;
 public class PassportService {
 
     public static final Duration VALIDITY = Duration.ofDays(90);
+    /** The pilot's time zone: a passport carries only its issue day there. */
+    public static final ZoneId ISSUE_ZONE = ZoneId.of("Asia/Kolkata");
 
     private static final Pattern PID = Pattern.compile("[A-Za-z0-9_-]{22}");
     // Passport audit rows name no passport and no worker (entity_id is NOT NULL).
@@ -96,7 +99,8 @@ public class PassportService {
             throw new ConflictException("No trade has assessed work to show yet");
         }
 
-        Instant issuedAt = clock.instant().truncatedTo(ChronoUnit.SECONDS);
+        // The day only (issueDay); so expiry is up to a day short of 90 days.
+        Instant issuedAt = issueDay(clock.instant());
         Instant expiresAt = issuedAt.plus(VALIDITY);
         int superseded = passports.endOpen(worker.workerProfileId(), issuedAt, EndReason.SUPERSEDED);
         String pid = newPid();
@@ -167,6 +171,16 @@ public class PassportService {
     /** Whether the key pair passed the startup probe, so a current key is published. */
     public boolean hasCurrentKey() {
         return keys.current().isPresent();
+    }
+
+    /**
+     * 00:00 Asia/Kolkata on the day of {@code now}: issued_at, the token's iat
+     * and (with VALIDITY) its exp. An exact time could be matched to the audit
+     * row written as it was issued, and from there to the worker's rows near
+     * it. No jitter: the same day always gives the same instant.
+     */
+    public static Instant issueDay(Instant now) {
+        return now.atZone(ISSUE_ZONE).toLocalDate().atStartOfDay(ISSUE_ZONE).toInstant();
     }
 
     private WorkerRef ownProfile(User actor) {
