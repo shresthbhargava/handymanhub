@@ -22,7 +22,11 @@ function storage(): Storage | null {
   }
 }
 
-/** Keys built in at build time (NEXT_PUBLIC_PASSPORT_KEYS, as /passport/keys answers), if any. */
+/**
+ * Keys built in at build time (NEXT_PUBLIC_PASSPORT_KEYS, as /passport/keys
+ * answers), if any. parseKeys drops the public RFC 8032 test key in a
+ * production build, here as for keys fetched or kept on this device.
+ */
 function bundledKeys() {
   try {
     return parseKeys(JSON.parse(process.env.NEXT_PUBLIC_PASSPORT_KEYS ?? "null")) ?? undefined;

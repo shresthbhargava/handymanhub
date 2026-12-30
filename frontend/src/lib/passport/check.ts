@@ -27,16 +27,35 @@ export type CheckDeps = {
 
 const TIMEOUT_MS = 10_000;
 
+/**
+ * The RFC 8032 section 7.1 TEST 1 key: the tests' and the e2e stack's. Its
+ * private key is published, so anyone could sign a passport with it.
+ */
+export const TEST_KEY_KID = "If4x36FU";
+const TEST_KEY_X = "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo";
+
+// Read where it is used: Next inlines both at build time. Only the e2e build
+// sets NEXT_PUBLIC_PASSPORT_ALLOW_TEST_KEY.
+const testKeyRefused = () =>
+  process.env.NODE_ENV === "production" && process.env.NEXT_PUBLIC_PASSPORT_ALLOW_TEST_KEY !== "true";
+
+/** Without the TEST 1 key (by kid or by key) in a production build. */
+function withoutTestKey(keys: PassportKey[]): PassportKey[] {
+  return testKeyRefused() ? keys.filter((key) => key.kid !== TEST_KEY_KID && key.x !== TEST_KEY_X) : keys;
+}
+
 /** The keys in a /api/v1/passport/keys answer (JWKs), or null if it is not one. */
 export function parseKeys(body: unknown): PassportKey[] | null {
   const keys = (body as { keys?: unknown } | null)?.keys;
   if (!Array.isArray(keys)) return null;
-  return keys.flatMap((key): PassportKey[] => {
-    const { kid, kty, crv, x, notAfter } = (key ?? {}) as Record<string, unknown>;
-    if (kty !== "OKP" || crv !== "Ed25519" || typeof kid !== "string" || typeof x !== "string") return [];
-    if (notAfter !== null && notAfter !== undefined && !Number.isSafeInteger(notAfter)) return [];
-    return [{ kid, x, notAfter: (notAfter as number | null | undefined) ?? null }];
-  });
+  return withoutTestKey(
+    keys.flatMap((key): PassportKey[] => {
+      const { kid, kty, crv, x, notAfter } = (key ?? {}) as Record<string, unknown>;
+      if (kty !== "OKP" || crv !== "Ed25519" || typeof kid !== "string" || typeof x !== "string") return [];
+      if (notAfter !== null && notAfter !== undefined && !Number.isSafeInteger(notAfter)) return [];
+      return [{ kid, x, notAfter: (notAfter as number | null | undefined) ?? null }];
+    }),
+  );
 }
 
 function storedKeys(deps: CheckDeps): PassportKey[] | null {
@@ -95,7 +114,8 @@ export async function checkPassport(token: string, deps: CheckDeps): Promise<Che
   try {
     // Fresh keys when online (the HTTP cache may answer); else those kept here.
     const fetched = await fetchKeys(deps, "default");
-    const keys = (Array.isArray(fetched) ? fetched : null) ?? storedKeys(deps) ?? deps.bundled ?? [];
+    const bundled = deps.bundled && withoutTestKey(deps.bundled);
+    const keys = (Array.isArray(fetched) ? fetched : null) ?? storedKeys(deps) ?? bundled ?? [];
     let result: Verification = await verifyPassport(token, keys, deps.now());
     let missing = false;
     if (result.verdict === "cannot_check" && result.reason === "key") {

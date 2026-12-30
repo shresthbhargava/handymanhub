@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { checkPassport, KEYS_STORAGE_KEY, parseKeys, type CheckDeps } from "./check";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { checkPassport, KEYS_STORAGE_KEY, parseKeys, TEST_KEY_KID, type CheckDeps } from "./check";
 import { golden, goldenKey, signed, withPayload } from "./testTokens";
 
 const API = "https://api.example.test";
@@ -187,5 +187,49 @@ describe("parseKeys", () => {
     expect(parseKeys(body)).toEqual([goldenKey, { kid: "old", x: "abc", notAfter: 1_700_000_000 }]);
     expect(parseKeys({})).toBeNull();
     expect(parseKeys(null)).toBeNull();
+  });
+});
+
+// The RFC 8032 TEST 1 key's private key is public: a production build never
+// trusts it, from the server, this device or the build, unless the e2e build
+// asks for it (NEXT_PUBLIC_PASSPORT_ALLOW_TEST_KEY=true).
+describe("theRfcTestKey", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("isTheGoldenKey", () => {
+    expect(TEST_KEY_KID).toBe("If4x36FU");
+    expect(golden.kid).toBe(TEST_KEY_KID);
+  });
+
+  it("isDroppedInAProductionBuild", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("NEXT_PUBLIC_PASSPORT_ALLOW_TEST_KEY", "");
+    const other = { kid: "other", kty: "OKP", crv: "Ed25519", x: "abc", notAfter: null };
+
+    expect(parseKeys({ keys: [KEYS.keys[0], other] })).toEqual([{ kid: "other", x: "abc", notAfter: null }]);
+    // By its key too, whatever kid it is given.
+    expect(parseKeys({ keys: [{ ...KEYS.keys[0], kid: "renamed" }] })).toEqual([]);
+  });
+
+  it("isKeptInAProductionBuildThatAllowsIt", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("NEXT_PUBLIC_PASSPORT_ALLOW_TEST_KEY", "true");
+
+    expect(parseKeys(KEYS)).toEqual([goldenKey]);
+  });
+
+  it("isKeptOutsideAProductionBuild", () => {
+    vi.stubEnv("NODE_ENV", "development");
+
+    expect(parseKeys(KEYS)).toEqual([goldenKey]);
+  });
+
+  it("cannotCheckThePassportItSignsInAProductionBuild", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const { deps } = setup({ stored: JSON.stringify(KEYS) });
+
+    expect(await checkPassport(golden.token, { ...deps, bundled: [goldenKey] })).toEqual({ state: "key_unknown" });
   });
 });
