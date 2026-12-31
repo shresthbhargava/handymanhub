@@ -7,10 +7,14 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.Optional;
 
 public interface ConsentRepository extends JpaRepository<Consent, Long> {
 
     boolean existsByWorkerUserIdAndWithdrawnAtIsNull(Long workerUserId);
+
+    // First, not the only one: no constraint stops a second active row.
+    Optional<Consent> findFirstByWorkerUserIdAndWithdrawnAtIsNullOrderByGivenAtDescIdDesc(Long workerUserId);
 
     long countByWithdrawnAtGreaterThanEqualAndWithdrawnAtLessThan(Instant from, Instant to);
 

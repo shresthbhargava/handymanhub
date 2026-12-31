@@ -29,7 +29,12 @@ export interface OutboxItem {
   createdAt: number;
 }
 
-export type FailureCode = "WITHDRAWN" | "PHOTO_MISSING" | "BOOKING_TOO_OLD" | "BOOKING_HAS_EVIDENCE";
+export type FailureCode =
+  | "WITHDRAWN"
+  | "PHOTO_MISSING"
+  | "BOOKING_TOO_OLD"
+  | "BOOKING_HAS_EVIDENCE"
+  | "BOOKING_CONSENT_NOT_COVERED";
 
 /** What subscribers are told: the item being sent right now, if any. */
 export type OutboxState = { activeId: string | null };
@@ -422,6 +427,7 @@ const CONFLICT_CODES = new Map<string, FailureCode>([
   ["Evidence was withdrawn", "WITHDRAWN"],
   ["bookingTooOld", "BOOKING_TOO_OLD"],
   ["bookingAlreadyHasEvidence", "BOOKING_HAS_EVIDENCE"],
+  ["consentDoesNotCoverBookingPhotos", "BOOKING_CONSENT_NOT_COVERED"],
 ]);
 
 /** The server's message where it sent one. */

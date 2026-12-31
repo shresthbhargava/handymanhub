@@ -101,7 +101,8 @@
       "PHOTO_MISSING": "A photo is missing from this phone. Delete this and add the work again.",
       "generic": "Could not be sent.",
       "BOOKING_TOO_OLD": "This job is too old to add photos to",
-      "BOOKING_HAS_EVIDENCE": "Photos were already added for this job"
+      "BOOKING_HAS_EVIDENCE": "Photos were already added for this job",
+      "BOOKING_CONSENT_NOT_COVERED": "Your consent does not yet cover photos from booked jobs."
     }
   },
   "mentor": {
@@ -548,6 +549,7 @@
     "error": {
       "no_trades": "No work counted yet, or only work that must be supervised: there is nothing to show on a passport.",
       "no_consent": "A passport can only be issued while you have agreed to take part in the pilot. Ask the pilot team.",
+      "consent_not_covered": "Your consent does not yet cover a skill passport. Ask the pilot coordinator.",
       "no_keys": "Passports cannot be issued right now. Try again later.",
       "not_available": "Passports are not available here yet.",
       "name": "Your name cannot go on a passport as it is. Ask the pilot team to check your name.",

@@ -735,6 +735,7 @@ describe("photos of a finished job", () => {
   it.each([
     ["bookingTooOld", "BOOKING_TOO_OLD"],
     ["bookingAlreadyHasEvidence", "BOOKING_HAS_EVIDENCE"],
+    ["consentDoesNotCoverBookingPhotos", "BOOKING_CONSENT_NOT_COVERED"],
   ])("givesUpOn %s and keeps the photos", async (message, code) => {
     const outbox = makeOutbox();
     await capture(outbox, { bookingId: 41, customerAgreedToPhotos: true });

@@ -22,6 +22,13 @@ describe("failureOf", () => {
   });
 });
 
+describe("failureOf on the consent version", () => {
+  it("tellsAConsentThatDoesNotCoverPassportsFromNoCountedWork", () => {
+    expect(failureOf(new ApiError(409, { message: "consentDoesNotCoverPassports" }))).toBe("consent_not_covered");
+    expect(failureOf(new ApiError(409, { message: "No trade has assessed work to show yet" }))).toBe("no_trades");
+  });
+});
+
 describe("issuePassport", () => {
   it("asksAsThisUserForTheNameFormChosen", async () => {
     const api = answering(async () => issued);

@@ -28,6 +28,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -184,6 +185,31 @@ class ConsentIntegrationTest extends AbstractIntegrationTest {
         Long second = registry.record(worker.getId(), VERSION, "hi", ConsentMethod.SELF, null);
         assertNotEquals(first, second);
         assertTrue(registry.hasActiveConsent(worker.getId()));
+    }
+
+    @Test
+    void activeVersionIsTheVersionConsentedToAndEmptyAfterWithdrawal() {
+        User worker = user(User.Role.WORKER);
+        assertEquals(Optional.empty(), registry.activeVersion(worker.getId()));
+        registry.record(worker.getId(), VERSION, "hi", ConsentMethod.SELF, null);
+        assertEquals(Optional.of(VERSION), registry.activeVersion(worker.getId()));
+
+        registry.withdraw(worker.getId());
+
+        assertEquals(Optional.empty(), registry.activeVersion(worker.getId()));
+    }
+
+    // No constraint stops two active rows (a manual fix could add one); the
+    // passport and booking-photo checks must still answer, not fail with a 500.
+    @Test
+    void activeVersionIsTheNewestWhenTwoConsentsAreActive() {
+        User worker = user(User.Role.WORKER);
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        consents.saveAndFlush(new Consent(worker.getId(), "consent-old", "hi", ConsentMethod.SELF, null,
+                now.minus(Duration.ofDays(1))));
+        consents.saveAndFlush(new Consent(worker.getId(), "consent-new", "hi", ConsentMethod.SELF, null, now));
+
+        assertEquals(Optional.of("consent-new"), registry.activeVersion(worker.getId()));
     }
 
     @Test

@@ -5,8 +5,14 @@ import { useEffect, useState } from "react";
 import { CaptureFlow } from "@/components/CaptureFlow";
 import { Loading } from "@/components/Loading";
 import { useLocale } from "@/i18n/I18nProvider";
+import { ApiError } from "@/lib/api/errors";
 import type { AttachableBookingDto } from "@/lib/api/types";
 import { useServices } from "@/lib/services";
+
+const isNotCovered = (e: unknown) =>
+  e instanceof ApiError &&
+  e.status === 409 &&
+  (e.body as { message?: unknown } | null)?.message === "consentDoesNotCoverBookingPhotos";
 
 /**
  * Pick a finished job, then photograph it as any other work. The list needs the
@@ -14,12 +20,15 @@ import { useServices } from "@/lib/services";
  */
 export function BookingPhotos({ ownerUserId, onDone }: { ownerUserId: number; onDone: () => void }) {
   const t = useTranslations("jobPhotos");
+  // The outbox's words for the same refusal, met while sending.
+  const tError = useTranslations("outbox.errors");
   const { locale } = useLocale();
   const { api, outbox } = useServices();
   // A date with no time: read and written as UTC, so no time zone moves it.
   const format = new Intl.DateTimeFormat(`${locale}-IN`, { dateStyle: "medium", timeZone: "UTC" });
-  // undefined while loading; null when it could not be loaded.
-  const [bookings, setBookings] = useState<AttachableBookingDto[] | null>();
+  // undefined while loading; null when it could not be loaded; "notCovered" when
+  // the worker's consent does not cover photos of booked jobs.
+  const [bookings, setBookings] = useState<AttachableBookingDto[] | null | "notCovered">();
   const [booking, setBooking] = useState<AttachableBookingDto | null>(null);
   const [attempt, setAttempt] = useState(0);
 
@@ -39,7 +48,7 @@ export function BookingPhotos({ ownerUserId, onDone }: { ownerUserId: number; on
       },
       (e) => {
         console.warn("Could not load the finished jobs", e);
-        if (current) setBookings(null);
+        if (current) setBookings(isNotCovered(e) ? "notCovered" : null);
       },
     );
     return () => {
@@ -66,6 +75,13 @@ export function BookingPhotos({ ownerUserId, onDone }: { ownerUserId: number; on
   }
 
   if (bookings === undefined) return <Loading />;
+  if (bookings === "notCovered") {
+    return (
+      <p role="alert">
+        <span aria-hidden="true">⚠️</span> {tError("BOOKING_CONSENT_NOT_COVERED")}
+      </p>
+    );
+  }
   if (bookings === null) {
     return (
       <>

@@ -561,6 +561,26 @@ class BookingEvidenceIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
+    // ── the consent version ──────────────────────────────────────
+
+    // A replay creates nothing, so it answers as before even once the worker's
+    // version is no longer listed; anything new is refused.
+    @Test
+    void aReplayStillAnswers200AfterTheVersionStopsBeingListed() throws Exception {
+        long booking = completed(worker, mappedSkill, now);
+        UUID id = UUID.randomUUID();
+        assertEquals(201, attach(worker, id, booking).status());
+        assertEquals(1, jdbc.update("UPDATE consents SET version = 'consent-v0' WHERE worker_user_id = ?",
+                worker.userId()));
+
+        assertEquals(200, attach(worker, id, booking).status());
+        Answer another = attach(worker, UUID.randomUUID(), booking);
+        assertEquals(409, another.status());
+        assertEquals("consentDoesNotCoverBookingPhotos", another.message());
+        // The draft that holds the booking was not superseded.
+        assertTrue(evidence.existsById(id));
+    }
+
     // ── helpers ──────────────────────────────────────────────────
 
     private static void assertNoBooking(String body) {

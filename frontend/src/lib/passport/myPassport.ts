@@ -11,7 +11,8 @@ export type NameForm = "FULL" | "FIRST";
 
 /**
  * Why a passport could not be issued or made not current. no_trades: no
- * counted work, or only safety-capped trades. no_keys: the server has no
+ * counted work, or only safety-capped trades. consent_not_covered: the
+ * worker's consent version does not cover a passport. no_keys: the server has no
  * signing keys. not_available: passports are off on this server. name: the
  * server cannot put the account's name on a passport (400); only the pilot
  * team can correct it.
@@ -19,6 +20,7 @@ export type NameForm = "FULL" | "FIRST";
 export type PassportFailure =
   | "no_trades"
   | "no_consent"
+  | "consent_not_covered"
   | "no_keys"
   | "not_available"
   | "name"
@@ -32,7 +34,10 @@ const STATUS_TIMEOUT_MS = 10_000;
 
 export function failureOf(e: unknown): PassportFailure {
   if (e instanceof ApiError) {
-    if (e.status === 409) return "no_trades";
+    if (e.status === 409) {
+      const message = (e.body as { message?: unknown } | null)?.message;
+      return message === "consentDoesNotCoverPassports" ? "consent_not_covered" : "no_trades";
+    }
     if (e.status === 403) return "no_consent";
     if (e.status === 503) return "no_keys";
     if (e.status === 404) return "not_available";

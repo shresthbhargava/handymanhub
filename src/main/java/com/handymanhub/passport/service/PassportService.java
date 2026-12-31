@@ -7,6 +7,7 @@ import com.handymanhub.identity.ProfileDirectory;
 import com.handymanhub.identity.User;
 import com.handymanhub.identity.UserDirectory;
 import com.handymanhub.identity.WorkerRef;
+import com.handymanhub.passport.config.PassportProperties;
 import com.handymanhub.passport.dto.IssuedPassportDto;
 import com.handymanhub.passport.dto.PassportKeysDto;
 import com.handymanhub.passport.model.Passport;
@@ -55,6 +56,7 @@ public class PassportService {
     private final PassportRepository passports;
     private final ProfileDirectory profiles;
     private final ConsentRegistry consents;
+    private final PassportProperties properties;
     private final UserDirectory users;
     private final Competency competency;
     private final AuditService audit;
@@ -62,12 +64,14 @@ public class PassportService {
     private final SecureRandom random = new SecureRandom();
 
     public PassportService(PassportKeys keys, PassportRepository passports, ProfileDirectory profiles,
-                           ConsentRegistry consents, UserDirectory users, Competency competency,
+                           ConsentRegistry consents, PassportProperties properties,
+                           UserDirectory users, Competency competency,
                            AuditService audit, Clock clock) {
         this.keys = keys;
         this.passports = passports;
         this.profiles = profiles;
         this.consents = consents;
+        this.properties = properties;
         this.users = users;
         this.competency = competency;
         this.audit = audit;
@@ -78,6 +82,7 @@ public class PassportService {
      * A new passport for the calling worker; the ones before it stop being
      * current. Trades with no counted item, and safety-capped trades, are left
      * off (owner decision, 2026-12-30); with none left, 409.
+     * 409 too unless the worker's consent version is one that covers passports.
      */
     // READ_COMMITTED so the consent check, made once the worker's lock is
     // granted, sees what a withdrawal that held it committed.
@@ -88,6 +93,9 @@ public class PassportService {
         consents.lockWorker(worker.userId());
         if (!consents.hasActiveConsent(worker.userId())) {
             throw new AccessDeniedException("Worker has no active consent");
+        }
+        if (consents.activeVersion(worker.userId()).filter(properties.consentVersions()::contains).isEmpty()) {
+            throw new ConflictException("consentDoesNotCoverPassports");
         }
         // Read under the lock: the name as the admin onboarded it.
         String name = PassportName.of(users.byIds(List.of(worker.userId())).get(worker.userId()).getName(), form);

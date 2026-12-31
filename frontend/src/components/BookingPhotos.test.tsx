@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/i18n/I18nProvider";
 import hi from "@/i18n/messages/hi.json";
+import { ApiError } from "@/lib/api/errors";
 import { BookingPhotos } from "./BookingPhotos";
 
 const booking = (id: number, skillName: string) => ({
@@ -81,6 +82,16 @@ describe("photos from a finished job", () => {
     show();
 
     expect(await screen.findByText(hi.jobPhotos.empty)).toBeDefined();
+  });
+
+  // Not "no jobs", and not "no internet": trying again would change nothing.
+  it("saysWhenTheConsentDoesNotCoverBookingPhotos", async () => {
+    services.api.request.mockRejectedValue(new ApiError(409, { message: "consentDoesNotCoverBookingPhotos" }));
+    show();
+
+    expect((await screen.findByRole("alert")).textContent).toContain(hi.outbox.errors.BOOKING_CONSENT_NOT_COVERED);
+    expect(screen.queryByRole("button", { name: new RegExp(hi.jobPhotos.retry) })).toBeNull();
+    expect(screen.queryByText(hi.jobPhotos.empty)).toBeNull();
   });
 
   it("offersTryAgainWithoutANetwork", async () => {
