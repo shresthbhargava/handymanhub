@@ -247,6 +247,8 @@ A skill passport is signed with an Ed25519 key pair; anyone checks it against th
 
 **Passports are off on the pilot server.** The `pilot` profile sets `app.passport.enabled: false`, and every passport endpoint answers 404 (the startup line says `passport enabled=false`). Turn it on there only once a consent version covers sharing a passport outside the pilot. That consent must say that the passport goes to anyone the worker shows it to, and that a shared passport cannot be recalled, only marked "not current" online. Consent v1 does not cover this: its "Who sees it" names only the pilot team, mentors and assessors. Writing that text is an owner/ethics item. The keys can be set before then; they do nothing while passports are off.
 
+**The consent version must be listed too.** Before turning passports on, list the approved consent version in `app.passport.consent-versions` (for example `[consent-v2]`, set where `enabled` is turned on, in a release). The list ships empty, and an empty list refuses everyone: issuing answers 409 `consentDoesNotCoverPassports`, as it does for a worker whose active consent is a version not listed. A worker who consented to an earlier version stays on it: the app has no way yet to record a newer consent for a worker who has an active one.
+
 **Generating the pair.** On a trusted machine, not the server:
 
 ```bash
@@ -291,6 +293,8 @@ A worker sees their bookings under **My bookings**: they accept or decline a new
 This only matters once bookings exist. A pilot worker's listing is linked, so on a public server customers can't book it (404), and on the pilot server `/api/v1/bookings/**` is admin-only: every booking a pilot worker acts on was created by an admin through the API, and a worker with none sees an empty list. The end-to-end test (`frontend/e2e/bookings.spec.ts`) runs without the pilot profile.
 
 **Photos of a finished job** (off on the pilot server: `app.booking-evidence.enabled: false`). For 30 days after a booking is completed its worker can add photos of it, once, if an admin has linked the booking's skill to a trade (**Trades and tasks**, under "Skills and their trades").
+
+Before turning this on, list the approved consent version in `app.booking-evidence.consent-versions`, as for [passports](#passport-keys). The list ships empty, and an empty list refuses everyone: the list of finished jobs, and adding photos to one, answer 409 `consentDoesNotCoverBookingPhotos`, as they do for a worker whose active consent is a version not listed. Photos of other work are unaffected. The compose files in `deploy/vm/` do not pass either list through from `.env`, so setting it there alone does nothing.
 
 The list on the worker's phone keeps a completed or cancelled job for 30 days, without its address or notes.
 
