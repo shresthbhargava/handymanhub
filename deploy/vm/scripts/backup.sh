@@ -52,13 +52,13 @@ mv "$backup_dir/$name.part" "$backup_dir/$name"
 log "wrote $name ($(du -h "$backup_dir/$name" | cut -f1))"
 
 if [ -n "${BACKUP_S3_BUCKET:-}" ]; then
-log "uploading to R2 bucket ${BACKUP_S3_BUCKET}"
+log "uploading to S3 bucket ${BACKUP_S3_BUCKET}"
 # Keys are passed by name (-e VAR), so their values stay out of the process list.
 export AWS_ACCESS_KEY_ID="$BACKUP_S3_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$BACKUP_S3_SECRET_ACCESS_KEY"
 for file in "$name" "$name.sha256"; do
   docker run --rm -v "$backup_dir:/backups:ro" \
     -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY \
-    -e AWS_DEFAULT_REGION=auto \
+    -e AWS_DEFAULT_REGION="${MEDIA_S3_REGION:-auto}" \
     -e AWS_REQUEST_CHECKSUM_CALCULATION=when_required \
     -e AWS_RESPONSE_CHECKSUM_VALIDATION=when_required \
     amazon/aws-cli:latest \

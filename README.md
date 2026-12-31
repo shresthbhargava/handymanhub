@@ -375,6 +375,7 @@ src/main/resources/db/migration/   Flyway V1–V30
 docs/runbook.md                    Operating the pilot
 docs/deploy-oracle.md              Deploying the backend on a cloud VM (Oracle Always Free or a VPS)
 docs/deploy-home.md                Deploying it on a home computer with Tailscale Funnel
+docs/deploy-aws.md                 Deploying it on one AWS EC2 server with S3
 deploy/vm/                         Compose stack and scripts for both
 frontend/                          HunarSetu pilot app (Next.js static export)
 scripts/e2e-stack.sh               Backend stack for the frontend's end-to-end tests
@@ -387,6 +388,7 @@ scripts/e2e-stack.sh               Backend stack for the frontend's end-to-end t
 The pilot backend runs from [`deploy/vm/`](deploy/vm/): MySQL 8.4, the backend and Caddy in Docker Compose, with nightly encrypted off-site backups. Two ways to host it:
 
 - **A cloud VM** (Oracle Cloud Always Free, or any Ubuntu VPS): photos in Cloudflare R2, HTTPS from Let's Encrypt. Guide: [docs/deploy-oracle.md](docs/deploy-oracle.md).
+- **AWS** (one small EC2 server, photos and backups in S3, about US$22 a month, covered at first by Free Tier credits). Guide: [docs/deploy-aws.md](docs/deploy-aws.md).
 - **A home computer, no card needed:** photos stored locally in Garage, a public HTTPS address from Tailscale Funnel, backups to Google Drive through rclone. Guide: [docs/deploy-home.md](docs/deploy-home.md).
 
 ---
