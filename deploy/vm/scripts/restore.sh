@@ -5,7 +5,7 @@
 #
 # <backup> is a local file (backups/hunarsetu-....sql.gz.enc), or a name under
 # db/ off-site (db/hunarsetu-....sql.gz.enc): from the rclone remote when
-# BACKUP_RCLONE_REMOTE is set (home), otherwise from the R2 backup bucket (VM).
+# BACKUP_RCLONE_REMOTE is set (home), otherwise from the S3 backup bucket, R2 or AWS (VM).
 # Photos (home set-up) are restored separately; see docs/deploy-home.md.
 #
 # Restore drill (before onboarding, and every few weeks): restore into a
@@ -16,7 +16,7 @@
 # decrypted and checked to be complete.
 . "$(dirname "$0")/lib.sh"
 
-usage="usage: restore.sh <backup file or R2 key> <target database> [--into-live]"
+usage="usage: restore.sh <backup file or S3 key> <target database> [--into-live]"
 backup="${1:?$usage}"
 target="${2:?$usage}"
 : "${BACKUP_PASSPHRASE:?set BACKUP_PASSPHRASE in .env}"

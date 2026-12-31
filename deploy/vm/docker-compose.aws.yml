@@ -5,16 +5,17 @@
 #
 # What changes: only memory. docker-compose.yml is sized for a large VM (3 GB
 # per container); here MySQL, the backend and Caddy share about 2 GB plus the
-# swap file the guide creates. Photos and backups go to AWS S3 through the
+# 2 GB swap file setup-host.sh creates. Photos and backups go to AWS S3 through the
 # existing MEDIA_S3_* and BACKUP_S3_* settings; nothing else differs.
 
 services:
   mysql:
-    mem_limit: 640m
+    mem_limit: 768m
     command: ["--innodb-buffer-pool-size=256M"]
 
   backend:
     mem_limit: 1g
     environment:
-      # 70% of this container's 1 GB, as in the base file's 3 GB.
-      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=70
+      # 60% of this container's 1 GB as heap, leaving about 400 MB for the rest
+      # of the JVM (the base file's 70% assumes 3 GB).
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60

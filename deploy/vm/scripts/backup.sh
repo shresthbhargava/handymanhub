@@ -1,7 +1,7 @@
 #!/bin/bash
 # Nightly backup: dump the database, compress, encrypt, copy it off this machine.
 # This machine's own disk is not a backup: if it is lost, so is anything on it.
-#   VM set-up:   to a separate R2 bucket (BACKUP_S3_BUCKET). Photos are in R2 already.
+#   VM set-up:   to a separate S3 bucket, R2 or AWS (BACKUP_S3_BUCKET). Photos are there already.
 #   Home set-up: to an encrypted rclone remote such as Google Drive
 #                (BACKUP_RCLONE_REMOTE), together with every photo from Garage.
 # Cron (installed by setup-host.sh) runs it daily; run it by hand before upgrades.
@@ -71,7 +71,7 @@ if [ -n "${BACKUP_RCLONE_REMOTE:-}" ]; then
   log "copying the database backup to ${remote}db/"
   rclone_run copy "/backups/$name" "${remote}db/" -q
   rclone_run copy "/backups/$name.sha256" "${remote}db/" -q
-  # Off-site database backups older than 30 days are removed, like R2's lifecycle rule.
+  # Off-site database backups older than 30 days are removed, like the S3 bucket's lifecycle rule.
   rclone_run delete "${remote}db/" --min-age 30d -q
 
   bucket="${MEDIA_S3_BUCKET:-hunarsetu-evidence}"
