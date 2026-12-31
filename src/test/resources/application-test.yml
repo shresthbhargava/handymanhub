@@ -44,6 +44,12 @@ app:
     # That pair is public, so a real deployment refuses it (503, not published);
     # only here and in scripts/e2e-stack.sh is it allowed.
     allow-test-key: true
+    # The fixtures' workers consent to consent-v1 (ConsentCoverageIntegrationTest empties both).
+    consent-versions:
+      - consent-v1
+  booking-evidence:
+    consent-versions:
+      - consent-v1
   # The nightly bias model job must not fire mid-test.
   scheduling:
     enabled: false

@@ -310,6 +310,28 @@ class PassportIntegrationTest extends AbstractIntegrationTest {
         assertEquals(0, passportRows(worker));
     }
 
+    // application-test.yml lists consent-v1, which the fixtures' workers hold.
+    @Test
+    void aListedVersionIssuesAsBefore() throws Exception {
+        TestWorker worker = workerWithEvidence(1);
+
+        String pid = issued(worker, "FULL").get("pid").asText();
+
+        assertEquals("current", statusOf(pid));
+        assertEquals(1, passportRows(worker));
+    }
+
+    // A list with versions in it is not enough: the worker's own must be one.
+    @Test
+    void aVersionOtherThanTheListedOnesCannotIssue() throws Exception {
+        TestWorker worker = workerWithEvidence(1);
+        jdbc.update("UPDATE consents SET version = 'consent-v0' WHERE worker_user_id = ?", worker.userId());
+
+        issue(worker.token(), "FULL").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("consentDoesNotCoverPassports"));
+        assertEquals(0, passportRows(worker));
+    }
+
     // ── status ───────────────────────────────────────────────────
 
     @Test

@@ -7,6 +7,7 @@ import com.handymanhub.shared.ResourceNotFoundException;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -24,7 +25,8 @@ class BookingEvidenceRefusalsTest {
         User actor = User.builder().name("x").role(User.Role.WORKER).build();
         when(profiles.workerByUserId(actor.getId())).thenReturn(Optional.empty());
         when(bookings.byId(5L)).thenReturn(Optional.empty());
-        BookingEvidence rules = new BookingEvidence(bookings, null, profiles, null, Clock.systemUTC(), true);
+        BookingEvidence rules = new BookingEvidence(bookings, null, profiles, null, Clock.systemUTC(), true,
+                null, new BookingEvidenceProperties(List.of()));
 
         assertThrows(ResourceNotFoundException.class, () -> rules.check(actor, 5L, 1L, true));
     }

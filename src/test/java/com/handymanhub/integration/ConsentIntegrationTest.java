@@ -28,6 +28,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -184,6 +185,18 @@ class ConsentIntegrationTest extends AbstractIntegrationTest {
         Long second = registry.record(worker.getId(), VERSION, "hi", ConsentMethod.SELF, null);
         assertNotEquals(first, second);
         assertTrue(registry.hasActiveConsent(worker.getId()));
+    }
+
+    @Test
+    void activeVersionIsTheVersionConsentedToAndEmptyAfterWithdrawal() {
+        User worker = user(User.Role.WORKER);
+        assertEquals(Optional.empty(), registry.activeVersion(worker.getId()));
+        registry.record(worker.getId(), VERSION, "hi", ConsentMethod.SELF, null);
+        assertEquals(Optional.of(VERSION), registry.activeVersion(worker.getId()));
+
+        registry.withdraw(worker.getId());
+
+        assertEquals(Optional.empty(), registry.activeVersion(worker.getId()));
     }
 
     @Test

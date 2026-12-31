@@ -228,6 +228,7 @@ public class EvidenceService {
         }
         Long bookingId = draft.getBookingId();
         if (bookingId != null) {
+            bookingEvidence.requireConsentCovers(worker.userId());
             // A mentor can't say what a customer agreed to on the worker's job.
             if (draft.getCaptureMode() != CaptureMode.SELF) {
                 throw new IllegalArgumentException("Only the worker can add photos of a booking");

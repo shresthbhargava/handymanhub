@@ -178,6 +178,8 @@ PY
     PASSPORT_SIGNING_KEY="$passport_signing" \
     PASSPORT_PUBLIC_KEY="$passport_public" \
     APP_PASSPORT_ALLOWTESTKEY=true \
+    APP_PASSPORT_CONSENT_VERSIONS=consent-v1 \
+    APP_BOOKING_EVIDENCE_CONSENT_VERSIONS=consent-v1 \
     ADMIN_EMAIL=admin@e2e.local \
     ADMIN_PASSWORD='E2eAdmin123!' \
     APP_SCHEDULING_ENABLED=false \

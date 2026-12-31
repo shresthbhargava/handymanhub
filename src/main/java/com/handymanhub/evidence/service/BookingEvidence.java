@@ -5,6 +5,7 @@ import com.handymanhub.catalogue.TradeInfo;
 import com.handymanhub.evidence.dto.AttachableBookingDto;
 import com.handymanhub.evidence.model.EvidenceStatus;
 import com.handymanhub.evidence.repository.EvidenceRepository;
+import com.handymanhub.identity.ConsentRegistry;
 import com.handymanhub.identity.ProfileDirectory;
 import com.handymanhub.identity.User;
 import com.handymanhub.marketplace.CompletedBooking;
@@ -12,6 +13,7 @@ import com.handymanhub.marketplace.CompletedBookings;
 import com.handymanhub.shared.ConflictException;
 import com.handymanhub.shared.ResourceNotFoundException;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,15 +27,18 @@ import java.util.Optional;
 /**
  * The rules by which a finished job becomes evidence (spec 4.7): the worker's
  * own, completed in the last 30 days, of a skill linked to a trade, and once
- * submitted: a draft that holds a booking is replaced by the next attach.
+ * submitted: a draft that holds a booking is replaced by the next attach. And
+ * only under a consent version that covers photos of a booked job.
  */
 @Service
+@EnableConfigurationProperties(BookingEvidenceProperties.class)
 public class BookingEvidence {
 
     /** Sent as the answer's message: the phone has its own words for each. */
     static final String TOO_OLD = "bookingTooOld";
     static final String NOT_ATTACHABLE = "bookingNotAttachable";
     static final String ALREADY_HAS_EVIDENCE = "bookingAlreadyHasEvidence";
+    static final String CONSENT_NOT_COVERED = "consentDoesNotCoverBookingPhotos";
 
     private static final Duration OFFERED_FOR = Duration.ofDays(30);
 
@@ -43,16 +48,21 @@ public class BookingEvidence {
     private final TradeCatalogue catalogue;
     private final Clock clock;
     private final boolean enabled;
+    private final ConsentRegistry consents;
+    private final List<String> consentVersions;
 
     public BookingEvidence(CompletedBookings bookings, EvidenceRepository evidence, ProfileDirectory profiles,
                            TradeCatalogue catalogue, Clock clock,
-                           @Value("${app.booking-evidence.enabled:true}") boolean enabled) {
+                           @Value("${app.booking-evidence.enabled:true}") boolean enabled,
+                           ConsentRegistry consents, BookingEvidenceProperties properties) {
         this.bookings = bookings;
         this.evidence = evidence;
         this.profiles = profiles;
         this.catalogue = catalogue;
         this.clock = clock;
         this.enabled = enabled;
+        this.consents = consents;
+        this.consentVersions = properties.consentVersions();
     }
 
     /** 404 where the pilot switch is off. */
@@ -66,12 +76,23 @@ public class BookingEvidence {
     public List<AttachableBookingDto> attachableFor(User actor) {
         requireEnabled();
         return profiles.workerByUserId(actor.getId())
-                .map(worker -> bookings.forWorker(worker.workerListingId(), oldest()).stream()
-                        .filter(booking -> booking.tradeId() != null && !hasSubmittedEvidence(booking.id()))
-                        .map(this::toDto)
-                        .flatMap(Optional::stream)
-                        .toList())
+                .map(worker -> {
+                    // A 409, not an empty list, which would read as "no jobs".
+                    requireConsentCovers(worker.userId());
+                    return bookings.forWorker(worker.workerListingId(), oldest()).stream()
+                            .filter(booking -> booking.tradeId() != null && !hasSubmittedEvidence(booking.id()))
+                            .map(this::toDto)
+                            .flatMap(Optional::stream)
+                            .toList();
+                })
                 .orElseGet(List::of);
+    }
+
+    /** 409 unless the worker's active consent version covers photos of a booked job. */
+    void requireConsentCovers(Long workerUserId) {
+        if (consents.activeVersion(workerUserId).filter(consentVersions::contains).isEmpty()) {
+            throw new ConflictException(CONSENT_NOT_COVERED);
+        }
     }
 
     /**

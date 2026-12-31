@@ -16,6 +16,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -84,6 +85,16 @@ public class ConsentRegistry {
     @Transactional(readOnly = true)
     public boolean hasActiveConsent(Long workerUserId) {
         return consents.existsByWorkerUserIdAndWithdrawnAtIsNull(workerUserId);
+    }
+
+    /**
+     * The version of the worker's active consent, if they have one. A feature
+     * that only some versions' text covers checks it, holding the worker's lock
+     * where it adds data.
+     */
+    @Transactional(readOnly = true)
+    public Optional<String> activeVersion(Long workerUserId) {
+        return consents.findByWorkerUserIdAndWithdrawnAtIsNull(workerUserId).map(Consent::getVersion);
     }
 
     /**
