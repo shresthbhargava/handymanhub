@@ -441,7 +441,7 @@ These need the owner, not code:
 
 - Create the Vercel project ([Frontend on Vercel](#frontend-on-vercel)) and add the R2 CORS rule ([Photo storage](#photo-storage-cloudflare-r2)).
 - The ethics committee's answer, and the final approved consent text in Hindi and English, replacing the `DRAFT` line.
-- A native speaker's check of every Hindi string in the app (`frontend/src/i18n/messages/hi.json`), in particular the practical-test list strings (`admin.lists.*` and the assessor's list messages), `bookings.*`, `jobPhotos.*`, `verify.countsAsOf` (what a passport does not show after its issue day, rewritten 2026-12-30).
+- A native speaker's check of every Hindi string in the app (`frontend/src/i18n/messages/hi.json`), in particular the practical-test list strings (`admin.lists.*` and the assessor's list messages), `bookings.*`, `jobPhotos.*`, the two consent-version refusals (`passport.error.consent_not_covered` and `outbox.errors.BOOKING_CONSENT_NOT_COVERED`, draft translations), `verify.countsAsOf` (what a passport does not show after its issue day, rewritten 2026-12-30).
 - A trial on the pilot's real phones, including capture with no signal and the camera. The automated tests run desktop Chromium emulating a Pixel 7.
 - Recruit and onboard **at least two mentors per trade**.
 - Choose each trade's tasks and freeze its version-1 [practical-test list](#practical-test-lists).

@@ -234,6 +234,17 @@ describe("My passport", () => {
     });
   }
 
+  it("saysWhenTheConsentDoesNotCoverAPassport", async () => {
+    answers.set("POST /api/v1/me/passport", () => {
+      throw new ApiError(409, { message: "consentDoesNotCoverPassports" });
+    });
+    await open();
+
+    fireEvent.click(button(hi.passport.issue));
+
+    expect((await screen.findByRole("alert")).textContent).toContain(hi.passport.error.consent_not_covered);
+  });
+
   it("theKeptPassportShowsAtOnceAndANewOneReplacesIt", async () => {
     services.session.loadSaved.mockImplementation(async () => issued);
     answers.set("POST /api/v1/me/passport", () => newer);
