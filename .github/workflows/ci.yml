@@ -222,6 +222,12 @@ jobs:
         env:
           E2E_EXTERNAL_MYSQL: '1'
         run: scripts/e2e-stack.sh up
+      # TEMPORARY diagnostic: MySQL commit latency against disk writeback.
+      - name: Start the I/O probe
+        run: |
+          pip install pymysql
+          nohup python scripts/ci-io-probe.py > "$RUNNER_TEMP/io-probe.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/io-probe.pid"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -233,6 +239,12 @@ jobs:
         working-directory: frontend
       - run: npm run e2e -- --trace off
         working-directory: frontend
+      - name: Stop the I/O probe
+        if: always()
+        run: |
+          kill "$(cat "$RUNNER_TEMP/io-probe.pid")" || true
+          sleep 2
+          cat "$RUNNER_TEMP/io-probe.log"
       - name: Upload logs and reports
         if: failure()
         uses: actions/upload-artifact@v4
