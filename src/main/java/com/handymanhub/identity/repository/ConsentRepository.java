@@ -13,7 +13,8 @@ public interface ConsentRepository extends JpaRepository<Consent, Long> {
 
     boolean existsByWorkerUserIdAndWithdrawnAtIsNull(Long workerUserId);
 
-    Optional<Consent> findByWorkerUserIdAndWithdrawnAtIsNull(Long workerUserId);
+    // First, not the only one: no constraint stops a second active row.
+    Optional<Consent> findFirstByWorkerUserIdAndWithdrawnAtIsNullOrderByGivenAtDescIdDesc(Long workerUserId);
 
     long countByWithdrawnAtGreaterThanEqualAndWithdrawnAtLessThan(Instant from, Instant to);
 

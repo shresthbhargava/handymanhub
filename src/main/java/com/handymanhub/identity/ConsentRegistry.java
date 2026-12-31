@@ -94,7 +94,8 @@ public class ConsentRegistry {
      */
     @Transactional(readOnly = true)
     public Optional<String> activeVersion(Long workerUserId) {
-        return consents.findByWorkerUserIdAndWithdrawnAtIsNull(workerUserId).map(Consent::getVersion);
+        return consents.findFirstByWorkerUserIdAndWithdrawnAtIsNullOrderByGivenAtDescIdDesc(workerUserId)
+                .map(Consent::getVersion);
     }
 
     /**

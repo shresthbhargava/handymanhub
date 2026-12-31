@@ -199,6 +199,19 @@ class ConsentIntegrationTest extends AbstractIntegrationTest {
         assertEquals(Optional.empty(), registry.activeVersion(worker.getId()));
     }
 
+    // No constraint stops two active rows (a manual fix could add one); the
+    // passport and booking-photo checks must still answer, not fail with a 500.
+    @Test
+    void activeVersionIsTheNewestWhenTwoConsentsAreActive() {
+        User worker = user(User.Role.WORKER);
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        consents.saveAndFlush(new Consent(worker.getId(), "consent-old", "hi", ConsentMethod.SELF, null,
+                now.minus(Duration.ofDays(1))));
+        consents.saveAndFlush(new Consent(worker.getId(), "consent-new", "hi", ConsentMethod.SELF, null, now));
+
+        assertEquals(Optional.of("consent-new"), registry.activeVersion(worker.getId()));
+    }
+
     @Test
     void withdrawWithoutConsentDoesNothing() {
         User worker = user(User.Role.WORKER);

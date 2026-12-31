@@ -175,7 +175,7 @@ An overlapping booking is answered 409, for a worker and a contractor alike, as 
 | GET | `/api/v1/passport/keys` | Public; the public keys that verify passports, cached for a day |
 
 - **Rubrics:** `GET /trades/{code}/tasks` returns each task's `rubricJson`. A `PUT /admin/tasks/{taskId}` without `rubricJson` keeps the stored rubric; `"[]"` clears it.
-- **Passports:** every passport endpoint answers 404 where `app.passport.enabled` is false, as on the pilot server (`pilot` profile).
+- **Passports:** every passport endpoint answers 404 where `app.passport.enabled` is false, as on the pilot server (`pilot` profile). `POST /me/passport` answers 409 `consentDoesNotCoverPassports` unless the worker's active consent version is listed in `app.passport.consent-versions` (empty by default); `GET /me/bookings/attachable` and a capture with a `bookingId` answer 409 `consentDoesNotCoverBookingPhotos` the same way for `app.booking-evidence.consent-versions`.
 - **Scores are experimental:** the skill card and competency responses carry `experimental: true`. A score or level is not a certification.
 
 Interactive docs: `/swagger-ui/index.html` once the app is running.

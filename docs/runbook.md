@@ -294,7 +294,7 @@ This only matters once bookings exist. A pilot worker's listing is linked, so on
 
 **Photos of a finished job** (off on the pilot server: `app.booking-evidence.enabled: false`). For 30 days after a booking is completed its worker can add photos of it, once, if an admin has linked the booking's skill to a trade (**Trades and tasks**, under "Skills and their trades").
 
-Before turning this on, list the approved consent version in `app.booking-evidence.consent-versions`, as for [passports](#passport-keys). The list ships empty, and an empty list refuses everyone: the list of finished jobs, and adding photos to one, answer 409 `consentDoesNotCoverBookingPhotos`, as they do for a worker whose active consent is a version not listed. Photos of other work are unaffected. The compose files in `deploy/vm/` do not pass either list through from `.env`, so setting it there alone does nothing.
+Before turning this on, list the approved consent version in `app.booking-evidence.consent-versions`, as for [passports](#passport-keys). Consent v1 does not cover photos of booked jobs: never list `consent-v1` here. The list ships empty, and an empty list refuses everyone: the list of finished jobs, and adding photos to one, answer 409 `consentDoesNotCoverBookingPhotos`, as they do for a worker whose active consent is a version not listed. Photos of other work are unaffected. The compose files in `deploy/vm/` do not pass either list through from `.env`, so setting it there alone does nothing.
 
 The list on the worker's phone keeps a completed or cancelled job for 30 days, without its address or notes.
 
