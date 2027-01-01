@@ -181,6 +181,82 @@
   }
 }
 
+/*
+ * The giant, faint word behind every app screen (ui/ScreenWord.tsx), as the
+ * public site has behind its sections. Fixed to the window, under all content
+ * (z-index -1 in the root's stacking context), clipped, never a target.
+ * Fainter than the site's: these screens are forms and lists.
+ */
+@layer components {
+  .screen-word {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: -1;
+    overflow: hidden;
+    overflow: clip;
+    pointer-events: none;
+    user-select: none;
+    --screen-word-ink: rgb(197 154 61 / 0.05);
+  }
+
+  .screen-word[data-tone="calm"] {
+    --screen-word-ink: rgb(197 154 61 / 0.095);
+  }
+
+  .screen-word::before {
+    content: attr(data-screen-word);
+    position: absolute;
+    bottom: -0.38em;
+    inset-inline-start: -0.22em;
+    /* background-clip: text paints only inside the box: room for matras. */
+    padding: 0.25em 0.2em;
+    font-family: var(--font-display);
+    font-size: clamp(8.5rem, 24vw, 24rem);
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    white-space: nowrap;
+    /* Fades from faint to nothing, as if pressed into the surface. */
+    color: transparent;
+    background-image: linear-gradient(180deg, var(--screen-word-ink) 20%, transparent 92%);
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+
+  .screen-word:lang(hi)::before {
+    letter-spacing: -0.01em;
+  }
+
+  /* Wide screens only: the word drifts a little as the page scrolls. */
+  @supports (animation-timeline: scroll()) {
+    @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+      .screen-word::before {
+        animation: screen-word-drift linear both;
+        animation-timeline: scroll(root block);
+      }
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .screen-word::before {
+      animation: none !important;
+      transform: none !important;
+    }
+  }
+}
+
+@keyframes screen-word-drift {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-4vw);
+  }
+}
+
 /* The passport band's edge: a measuring tape, a mark every 6 px and a long one every 30. */
 @utility ruler {
   background-image:

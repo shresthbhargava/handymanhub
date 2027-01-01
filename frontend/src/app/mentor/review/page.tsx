@@ -106,7 +106,7 @@ function Item({ userId, evidenceId }: { userId: number; evidenceId: string }) {
   if (item === undefined) return <Loading />;
 
   return (
-    <Screen>
+    <Screen word="mentorReview">
       <BackToQueue disabled={sending} />
       {item === null ? (
         <>

@@ -129,7 +129,7 @@ function BookingsFor({ customer: { client, session } }: { customer: Customer }) 
 
   if (customerId === undefined)
     return (
-      <Screen>
+      <Screen word="bookings">
         {header}
         <Notice tone="info" role="alert" className="mt-5">
           {t("noCustomer")}
@@ -138,7 +138,7 @@ function BookingsFor({ customer: { client, session } }: { customer: Customer }) 
     );
   if (loaded.state === "loading")
     return (
-      <Screen>
+      <Screen word="bookings">
         {header}
         <Loading inline />
       </Screen>
@@ -146,7 +146,7 @@ function BookingsFor({ customer: { client, session } }: { customer: Customer }) 
   if (loaded.state === "failed") {
     const offline = !online || classify(loaded.error) === "network";
     return (
-      <Screen>
+      <Screen word="bookings">
         {header}
         <Notice tone={offline ? "offline" : "danger"} role="alert" className="mt-5">
           {offline ? tResults("offline") : t("failed")}
@@ -163,7 +163,7 @@ function BookingsFor({ customer: { client, session } }: { customer: Customer }) 
   const ratings = { ...loaded.data.ratings, ...rated };
 
   return (
-    <Screen>
+    <Screen word="bookings">
       {header}
       <div aria-live="polite">
         {sending && <p className="mt-4 text-muted">{t("sending")}</p>}

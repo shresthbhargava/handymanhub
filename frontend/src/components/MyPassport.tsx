@@ -70,7 +70,7 @@ function QrCode({ text, label }: { text: string; label: string }) {
 export function PassportsOff() {
   const t = useTranslations("passport");
   return (
-    <Screen>
+    <Screen word="passport">
       <BackLink href="/worker/">{t("back")}</BackLink>
       <Title>{t("title")}</Title>
       <p className="mt-4 text-muted">{t("error.not_available")}</p>
@@ -199,7 +199,7 @@ export function MyPassport({ session: { userId, name } }: { session: Session }) 
   const disabled = !online || busy !== null;
 
   return (
-    <Screen>
+    <Screen word="passport">
       <BackLink href="/worker/">{t("back")}</BackLink>
       <Title>{t("title")}</Title>
       <ExperimentalLabel className="mt-2" />

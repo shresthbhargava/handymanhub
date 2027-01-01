@@ -31,7 +31,7 @@ function JobPhotos() {
   if (!session) return <Loading />;
 
   return (
-    <Screen>
+    <Screen word="jobPhotos">
       <BackLink href="/worker/">{t("back")}</BackLink>
       <Title>{t("title")}</Title>
       <BookingPhotos ownerUserId={session.userId} onDone={() => router.replace("/worker/")} />

@@ -6,6 +6,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { Loading } from "@/components/Loading";
 import { RequireRole } from "@/components/RequireRole";
 import { BackLink, Screen, Title } from "@/components/ui/Screen";
+import type { ScreenWordKey } from "@/components/ui/ScreenWord";
 import { useStoredSession } from "@/lib/services";
 
 type Props = {
@@ -19,6 +20,17 @@ type Props = {
 
 const HOME = { href: "/admin/", label: "back" } as const;
 
+/** The faint word behind each of the admin's screens. */
+const WORD: Record<Props["title"], ScreenWordKey> = {
+  onboard: "adminOnboard",
+  workers: "adminWorkers",
+  catalogue: "adminCatalogue",
+  testLists: "adminTestLists",
+  export: "adminExport",
+  competency: "adminCompetency",
+  report: "adminReport",
+};
+
 /** The frame of one of the admin's screens: admin only, with the way back. */
 export function AdminScreen({ title, back = HOME, wide = false, children }: Props) {
   const t = useTranslations("admin");
@@ -27,7 +39,7 @@ export function AdminScreen({ title, back = HOME, wide = false, children }: Prop
     <RequireRole role="ADMIN">
       <AppHeader />
       {session ? (
-        <Screen wide={wide}>
+        <Screen word={WORD[title]} wide={wide}>
           <BackLink href={back.href}>{t(back.label)}</BackLink>
           <Title>{t(title)}</Title>
           {children(session.userId)}

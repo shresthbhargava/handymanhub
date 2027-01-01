@@ -49,7 +49,7 @@ function Capture() {
   if (!session || catalogue === undefined) return <Loading />;
 
   return (
-    <Screen>
+    <Screen word="capture">
       <BackLink href="/worker/">{tCommon("backHome")}</BackLink>
       <Title>{t("title")}</Title>
       {catalogue === null ? (

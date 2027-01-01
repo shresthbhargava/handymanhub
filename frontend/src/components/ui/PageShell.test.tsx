@@ -19,7 +19,7 @@ afterEach(cleanup);
 describe("PageShell", () => {
   it("putsTheTitleTheActionsAndTheContentInPlace", () => {
     render(
-      <PageShell title="My bookings" actions={<button type="button">Log out</button>}>
+      <PageShell title="My bookings" word="bookings" actions={<button type="button">Log out</button>}>
         <p>Nothing booked yet.</p>
       </PageShell>,
       { wrapper: I18nProvider },

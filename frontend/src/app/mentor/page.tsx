@@ -70,7 +70,7 @@ function Home({ userId }: { userId: number }) {
   }
 
   return (
-    <Screen>
+    <Screen word="mentor">
       {notice && (
         <Notice tone={notice === "sent" ? "ok" : "info"} role="status" className="mb-4">
           {t(`notices.${notice}`)}

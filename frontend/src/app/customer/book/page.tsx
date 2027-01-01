@@ -61,7 +61,7 @@ function BookFor({ customer: { client, session } }: { customer: Customer }) {
   const gone = !valid || (loaded.state === "failed" && classify(loaded.error) === "permanent");
   if (gone)
     return (
-      <Screen>
+      <Screen word="customerBook">
         <BackLink href="/customer/">{tWorker("back")}</BackLink>
         <Notice tone="info" role="alert" className="mt-5">
           {tWorker("gone")}
@@ -72,7 +72,7 @@ function BookFor({ customer: { client, session } }: { customer: Customer }) {
   if (loaded.state === "failed") {
     const offline = !online || classify(loaded.error) === "network";
     return (
-      <Screen>
+      <Screen word="customerBook">
         <BackLink href="/customer/">{tWorker("back")}</BackLink>
         <Notice tone={offline ? "offline" : "danger"} role="alert" className="mt-5">
           {offline ? tResults("offline") : tWorker("failed")}
@@ -122,7 +122,7 @@ function BookFor({ customer: { client, session } }: { customer: Customer }) {
 
   if (booked)
     return (
-      <Screen>
+      <Screen word="customerBook">
         <Title>{t("title", { name })}</Title>
         <Notice tone="ok" role="status" className="mt-5">
           {t("done", { name })}
@@ -136,7 +136,7 @@ function BookFor({ customer: { client, session } }: { customer: Customer }) {
 
   const profile = `/customer/worker/?id=${workerId}${chosen ? `&skill=${chosen.skillId}` : ""}`;
   return (
-    <Screen>
+    <Screen word="customerBook">
       <BackLink href={profile}>{t("back", { name })}</BackLink>
       <Title>{t("title", { name })}</Title>
       {!online && (

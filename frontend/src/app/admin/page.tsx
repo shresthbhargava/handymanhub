@@ -42,7 +42,7 @@ export default function AdminPage() {
   return (
     <RequireRole role="ADMIN">
       <AppHeader />
-      <Screen wide>
+      <Screen word="admin" wide>
         <Title>{tHome("admin")}</Title>
         <nav className="mt-6">
           {/* Rows in columns, not a grid of cards: a menu. */}

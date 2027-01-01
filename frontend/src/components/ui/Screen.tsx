@@ -3,8 +3,11 @@
 import Link from "next/link";
 import type { ComponentType, ReactNode, SVGProps } from "react";
 import { ChevronLeftIcon } from "./icons";
+import { ScreenWord, type ScreenWordKey } from "./ScreenWord";
 
 type ScreenProps = {
+  /** The giant faint word behind this screen. */
+  word: ScreenWordKey;
   /** A screen with a table or columns: the admin's lists. */
   wide?: boolean;
   className?: string;
@@ -12,10 +15,11 @@ type ScreenProps = {
 };
 
 /** The content of a signed-in screen, under the app's header. */
-export function Screen({ wide = false, className, children }: ScreenProps) {
+export function Screen({ word, wide = false, className, children }: ScreenProps) {
   const width = wide ? "max-w-5xl" : "max-w-2xl";
   return (
     <main className={`ds mx-auto w-full ${width} px-4 pt-4 pb-20 sm:px-6 sm:pt-8 ${className ?? ""}`.trim()}>
+      <ScreenWord word={word} />
       {children}
     </main>
   );

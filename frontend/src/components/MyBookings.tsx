@@ -102,7 +102,7 @@ export function MyBookings({ userId }: { userId: number }) {
   const disabled = !online || offline || waiting;
 
   return (
-    <Screen>
+    <Screen word="bookings">
       <BackLink href="/worker/">{t("back")}</BackLink>
       <Title>{t("title")}</Title>
       {!online && (

@@ -134,7 +134,7 @@ function Capture({ userId }: { userId: number }) {
   }
 
   return (
-    <Screen>
+    <Screen word="capture">
       <BackLink href="/mentor/">{t("back")}</BackLink>
       <Title>{t("capture")}</Title>
       {content()}

@@ -78,7 +78,7 @@ function ProfileFor({ customer: { client } }: { customer: Customer }) {
 
   if (gone)
     return (
-      <Screen>
+      <Screen word="customerWorker">
         {back}
         <Notice tone="info" role="alert" className="mt-5">
           {t("gone")}
@@ -89,7 +89,7 @@ function ProfileFor({ customer: { client } }: { customer: Customer }) {
   if (loaded.state === "failed") {
     const offline = !online || classify(loaded.error) === "network";
     return (
-      <Screen>
+      <Screen word="customerWorker">
         {back}
         <Notice tone={offline ? "offline" : "danger"} role="alert" className="mt-5">
           {offline ? tResults("offline") : t("failed")}
@@ -107,7 +107,7 @@ function ProfileFor({ customer: { client } }: { customer: Customer }) {
   const bookHref = `/customer/book/?worker=${worker.id}${chosen ? `&skill=${chosen.skillId}` : ""}`;
 
   return (
-    <Screen>
+    <Screen word="customerWorker">
       {back}
       {!online && (
         <Notice tone="offline" role="status" className="mt-4">

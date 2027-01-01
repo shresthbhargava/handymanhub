@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { BridgeMark } from "./icons";
+import { ScreenWord, type ScreenWordKey } from "./ScreenWord";
 
 /** The name and mark, leading home. `small` in the signed-in screens' bar. */
 export function Wordmark({ small = false }: { small?: boolean }) {
@@ -24,6 +25,8 @@ export function Wordmark({ small = false }: { small?: boolean }) {
 
 type PageShellProps = {
   title: string;
+  /** The giant faint word behind this screen. */
+  word: ScreenWordKey;
   /** Beside the name: the language, logging out. */
   actions?: ReactNode;
   /** A page laid out in columns on wide screens, such as the login. */
@@ -32,7 +35,7 @@ type PageShellProps = {
 };
 
 /** A screen: the bar with the name and actions, then the title and content. */
-export function PageShell({ title, actions, wide = false, children }: PageShellProps) {
+export function PageShell({ title, word, actions, wide = false, children }: PageShellProps) {
   const width = wide ? "max-w-5xl" : "max-w-2xl";
   return (
     <div className="ds min-h-dvh">
@@ -43,6 +46,7 @@ export function PageShell({ title, actions, wide = false, children }: PageShellP
         {actions}
       </header>
       <main className={`mx-auto ${width} px-4 pt-6 pb-16 sm:px-6`}>
+        <ScreenWord word={word} tone="calm" />
         <h1 className="text-2xl font-extrabold wrap-break-word">{title}</h1>
         {children}
       </main>

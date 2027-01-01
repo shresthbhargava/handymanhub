@@ -133,7 +133,7 @@ function PracticalTests({ userId }: { userId: number }) {
   }
 
   return (
-    <Screen>
+    <Screen word="assessor">
       <Title>{tHome("assessor")}</Title>
       <p className="mt-2 max-w-prose text-muted">{t("intro")}</p>
       {content()}

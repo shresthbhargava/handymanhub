@@ -130,7 +130,7 @@ export default function LoginPage() {
   }
 
   return (
-    <PageShell title={t("title")} wide actions={<LanguageToggle className={buttonClass("quiet")} />}>
+    <PageShell title={t("title")} word="login" wide actions={<LanguageToggle className={buttonClass("quiet")} />}>
       <div className="mt-6 grid gap-x-14 gap-y-8 lg:mt-10 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
         <section aria-labelledby="login-who">
           <h2 id="login-who" className="font-body text-base font-semibold text-muted">

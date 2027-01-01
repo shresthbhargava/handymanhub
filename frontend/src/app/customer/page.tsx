@@ -96,7 +96,7 @@ function FindFor({ customer: { client } }: { customer: Customer }) {
   }
 
   return (
-    <Screen>
+    <Screen word="customer">
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
           <Title>{t("title")}</Title>
