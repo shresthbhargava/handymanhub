@@ -169,7 +169,7 @@ An overlapping booking is answered 409, for a worker and a contractor alike, as 
 | GET | `/api/v1/pilot/export/competency.csv` · `/pilot/export/ratings.csv` · `/pilot/export/bias_model.csv` | Admin; pseudonymised |
 | GET | `/api/v1/me/consent` | Worker; `activeVersion`, `currentVersion`, `upToDate` |
 | POST | `/api/v1/me/consent` | Worker; agrees to the current version (`{"version","language"}`): 201, or 200 if already on it |
-| POST | `/api/v1/admin/workers/{workerProfileId}/consent` | Admin; records a worker's agreement to the current version (`{"version","language","method","witnessUserId"}`) |
+| POST | `/api/v1/admin/workers/{workerProfileId}/consent` | Admin; records a worker's witnessed agreement to the current version (`{"version","language","method":"WITNESSED","witnessUserId"}`) |
 | POST | `/api/v1/admin/workers/{workerProfileId}/consent-withdrawal` | Admin; irreversible |
 | POST | `/api/v1/me/passport` | Worker; issues a signed skill passport (`{"name":"FULL"}` or `"FIRST"`), earlier ones stop being current |
 | POST | `/api/v1/me/passport/revoke` | Worker; their passports stop being current |
