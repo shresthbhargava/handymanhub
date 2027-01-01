@@ -10,15 +10,19 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "HunarSetu",
   manifest: "/manifest.webmanifest",
-  icons: { icon: "/icons/icon-192.png", apple: "/icons/icon-192.png" },
+  // The Setu mark: the SVG where the browser takes it, the PNG where it does not.
+  icons: {
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/icons/icon-192.png", type: "image/png", sizes: "192x192" },
+    ],
+    apple: "/icons/icon-192.png",
+  },
 };
 
 export const viewport: Viewport = {
-  // Limewash by day, site slate at night: the page's own background.
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f6f7f2" },
-    { media: "(prefers-color-scheme: dark)", color: "#22303f" },
-  ],
+  // Obsidian, day and night: the dark band at the top of every screen.
+  themeColor: "#0e0e0d",
 };
 
 // Both are drawn for Devanagari and Latin together. next/font copies the files

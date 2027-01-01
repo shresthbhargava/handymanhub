@@ -25,22 +25,6 @@ function Icon({ children, ...props }: IconProps) {
   );
 }
 
-/** Setu, a bridge: the mark beside the name. */
-export function BridgeMark(props: IconProps) {
-  return (
-    <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false" {...props}>
-      <rect width="32" height="32" rx="8" fill="var(--color-helmet)" />
-      <path
-        d="M5 21.5h22M7.5 21.5v-3.2a8.5 8.5 0 0 1 17 0v3.2M12 21.5v-4M16 21.5v-5.5M20 21.5v-4"
-        fill="none"
-        stroke="var(--color-site-slate)"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
 export function HelmetIcon(props: IconProps) {
   return (
     <Icon {...props}>

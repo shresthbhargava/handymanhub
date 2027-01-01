@@ -93,7 +93,7 @@ function NewConsent({ userId }: { userId: number }) {
   }
 
   return (
-    <Screen>
+    <Screen word="consent">
       <BackLink href="/worker/">{tCommon("backHome")}</BackLink>
       <Title>{t("title")}</Title>
       {!online && (

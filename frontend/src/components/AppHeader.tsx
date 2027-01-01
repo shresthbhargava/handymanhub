@@ -36,7 +36,7 @@ export function AppHeader() {
   const session = useStoredSession();
 
   return (
-    <header className="ds border-b border-line">
+    <header data-screen-band="" className="ds band-dark band-top bg-page">
       <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-1 px-3 py-1 sm:gap-x-2 sm:px-5">
         <span className="me-auto">
           <Wordmark small />

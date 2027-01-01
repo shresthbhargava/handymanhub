@@ -88,7 +88,7 @@ function Home({ session: { userId, name } }: { session: Session }) {
 
   return (
     // On a wide screen the skill card stands beside the rest; on a phone it comes before my work.
-    <Screen className="lg:grid lg:max-w-5xl lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:content-start lg:gap-x-14">
+    <Screen word="worker" className="lg:grid lg:max-w-5xl lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:content-start lg:gap-x-14">
       <Title>{t("greeting", { name })}</Title>
       {/* An offer only: capture below works whatever the consent version. */}
       {consentBehind && (
@@ -138,7 +138,7 @@ function Home({ session: { userId, name } }: { session: Session }) {
           </ul>
         </nav>
       )}
-      <SkillCard card={card} className="lg:col-start-2 lg:row-span-6 lg:row-start-1 lg:mt-3 lg:self-start" />
+      <SkillCard card={card} className="lg:col-start-2 lg:row-span-6 lg:row-start-2 lg:mt-3 lg:self-start" />
       <MyWork work={work} taskName={taskName} />
     </Screen>
   );

@@ -822,5 +822,29 @@
       "retry": "Try again",
       "noCustomer": "Log out and log in again to see your bookings."
     }
+  },
+  "screenWord": {
+    "login": "Welcome",
+    "worker": "Skill",
+    "capture": "Photo",
+    "jobPhotos": "Work",
+    "bookings": "Bookings",
+    "passport": "Passport",
+    "consent": "Consent",
+    "mentor": "Review",
+    "mentorReview": "Decide",
+    "assessor": "Assess",
+    "admin": "Manage",
+    "adminOnboard": "New",
+    "adminWorkers": "Workers",
+    "adminCatalogue": "Trades",
+    "adminTestLists": "Tests",
+    "adminExport": "Data",
+    "adminCompetency": "Score",
+    "adminReport": "Report",
+    "verify": "Trust",
+    "customer": "Service",
+    "customerBook": "Hire",
+    "customerWorker": "Artisan"
   }
 }

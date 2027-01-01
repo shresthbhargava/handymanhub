@@ -7,7 +7,7 @@
  */
 
 // Paths relative to out/, as build-sw.mjs lists them.
-const MARKETING = /^(?:photos\/|og-card\.png$|icon\.svg$|(?:about|faq|how-it-works|workers|mentors|customers)\/)/;
+const MARKETING = /^(?:photos\/|og-card\.png$|(?:about|faq|how-it-works|workers|mentors|customers)\/)/;
 
 /** The fonts only the marketing pages load (components/site/siteFonts.ts). */
 export const MARKETING_FONT_FAMILIES = ["IBM Plex Sans", "Instrument Serif"];

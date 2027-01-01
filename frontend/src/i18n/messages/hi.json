@@ -822,5 +822,29 @@
       "retry": "फिर कोशिश करें",
       "noCustomer": "अपनी बुकिंग देखने के लिए लॉग आउट करके फिर लॉग इन करें।"
     }
+  },
+  "screenWord": {
+    "login": "स्वागत",
+    "worker": "हुनर",
+    "capture": "फ़ोटो",
+    "jobPhotos": "काम",
+    "bookings": "बुकिंग",
+    "passport": "पासपोर्ट",
+    "consent": "सहमति",
+    "mentor": "जाँच",
+    "mentorReview": "फ़ैसला",
+    "assessor": "परख",
+    "admin": "प्रबंधन",
+    "adminOnboard": "नया",
+    "adminWorkers": "कामगार",
+    "adminCatalogue": "क्षेत्र",
+    "adminTestLists": "परीक्षा",
+    "adminExport": "डेटा",
+    "adminCompetency": "स्कोर",
+    "adminReport": "रिपोर्ट",
+    "verify": "भरोसा",
+    "customer": "सेवा",
+    "customerBook": "बुलाएँ",
+    "customerWorker": "कारीगर"
   }
 }

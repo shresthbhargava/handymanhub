@@ -21,7 +21,7 @@ import {
   XCircleIcon,
 } from "@/components/ui/icons";
 import { Badge, Notice } from "@/components/ui/Notice";
-import { BackLink, Screen, Title } from "@/components/ui/Screen";
+import { BackLink, Screen, ScreenHead, Title } from "@/components/ui/Screen";
 import { useLocale } from "@/i18n/I18nProvider";
 import type { Decision, QueueItemDto } from "@/lib/api/types";
 import {
@@ -79,6 +79,7 @@ function BackToQueue({ disabled }: { disabled: boolean }) {
 /** The item from the queue already fetched, or from a fresh one. */
 function Item({ userId, evidenceId }: { userId: number; evidenceId: string }) {
   const t = useTranslations("mentor");
+  const { locale } = useLocale();
   const { api } = useServices();
   // Assisted captures keep being sent while the mentor reviews.
   useOutbox(userId);
@@ -106,8 +107,12 @@ function Item({ userId, evidenceId }: { userId: number; evidenceId: string }) {
   if (item === undefined) return <Loading />;
 
   return (
-    <Screen>
-      <BackToQueue disabled={sending} />
+    <Screen word="mentorReview">
+      <ScreenHead>
+        <BackToQueue disabled={sending} />
+      </ScreenHead>
+      {/* The task's name, in the dark band with the way back. */}
+      {item && item !== "missing" && <Title>{locale === "hi" ? item.task.nameHi : item.task.nameEn}</Title>}
       {item === null ? (
         <>
           <Notice tone="offline" role="alert" className="mt-5">
@@ -244,7 +249,6 @@ function ReviewForm({ userId, item, sending, setSending }: FormProps) {
 
   return (
     <>
-      <Title>{locale === "hi" ? item.task.nameHi : item.task.nameEn}</Title>
       {item.captureMode === "ASSISTED" && (
         <p className="mt-2">
           <Badge tone="neutral">

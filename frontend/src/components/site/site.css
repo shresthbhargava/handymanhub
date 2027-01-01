@@ -40,6 +40,8 @@
   --color-focus: #c84b2a;
   --color-accent: #c84b2a;
   --color-on-accent: #f4f1ea;
+  /* The app's own tokens are dark (globals.css); these pages are light by default. */
+  --color-danger: #a8322d;
 
   --site-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --site-hero-size: clamp(2.6rem, 6.1vw, 5.4rem);

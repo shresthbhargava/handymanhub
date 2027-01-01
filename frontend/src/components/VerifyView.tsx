@@ -147,7 +147,7 @@ export function VerifyView({
   }
 
   return (
-    <PageShell title={t("title")} actions={<LanguageToggle className={buttonClass("quiet")} />}>
+    <PageShell title={t("title")} word="verify" actions={<LanguageToggle className={buttonClass("quiet")} />}>
       <ExperimentalLabel className="mt-2" />
       <p className="mt-3 max-w-prose text-muted">{t("intro")}</p>
       <div aria-live="polite">

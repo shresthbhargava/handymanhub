@@ -36,7 +36,7 @@ function AfterPilot() {
   const tLanding = useTranslations("landing");
   const tCommon = useTranslations("common");
   return (
-    <PageShell title={t("title")} actions={<LanguageToggle className={compactButtonClass("quiet")} />}>
+    <PageShell title={t("title")} word="customer" actions={<LanguageToggle className={compactButtonClass("quiet")} />}>
       <Notice tone="info" className="mt-5">
         {tLanding("roles.customer.afterPilot")}
       </Notice>

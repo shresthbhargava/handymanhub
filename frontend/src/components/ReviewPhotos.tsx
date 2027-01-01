@@ -112,7 +112,7 @@ function Zoomed({ url, alt, close }: { url: string; alt: string; close: () => vo
       ref={dialog}
       aria-label={alt}
       onClose={close}
-      className="ds m-0 size-full max-h-none max-w-none border-0 bg-site-slate p-2 text-limewash backdrop:bg-site-slate/80"
+      className="ds band-dark m-0 size-full max-h-none max-w-none border-0 bg-site-slate p-2 text-limewash backdrop:bg-site-slate/80"
     >
       <div className="flex h-full flex-col gap-2">
         <Button variant="primary" onClick={close} className="self-end">

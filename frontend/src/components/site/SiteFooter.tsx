@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { LanguageToggle } from "@/components/LanguageToggle";
-import { HSetuMark } from "./HSetuMark";
+import { LogoMark } from "@/components/ui/LogoMark";
 import { useSiteMessages } from "./useSiteMessages";
 
 export function SiteFooter() {
@@ -33,7 +33,7 @@ export function SiteFooter() {
         <div className="grid gap-10 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)] lg:gap-12">
           <div className="space-y-4">
             <p className="site-display flex items-center gap-3 text-xl font-bold text-[#f4f1ea]">
-              <HSetuMark className="size-9 shrink-0" />
+              <LogoMark size={36} className="shrink-0" />
               <span>{tCommon("appName")}</span>
             </p>
             <p className="max-w-[38ch] text-base font-semibold text-[#f4f1ea]">{tCommon("tagline")}</p>

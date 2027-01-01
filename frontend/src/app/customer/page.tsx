@@ -11,7 +11,7 @@ import { Card } from "@/components/ui/Card";
 import { Field, INPUT } from "@/components/ui/Field";
 import { ListIcon, MapPinIcon, RetryIcon, SearchIcon } from "@/components/ui/icons";
 import { Notice } from "@/components/ui/Notice";
-import { Screen, Title } from "@/components/ui/Screen";
+import { Screen, ScreenHead, Title } from "@/components/ui/Screen";
 import { classify } from "@/lib/api/errors";
 import { isPincode, type Rating, type WorkerMatch } from "@/lib/api/customer";
 import { useIsOnline } from "@/lib/useIsOnline";
@@ -96,8 +96,8 @@ function FindFor({ customer: { client } }: { customer: Customer }) {
   }
 
   return (
-    <Screen>
-      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+    <Screen word="customer">
+      <ScreenHead className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
           <Title>{t("title")}</Title>
           <p className="mt-1 text-muted">{t("lead")}</p>
@@ -106,7 +106,7 @@ function FindFor({ customer: { client } }: { customer: Customer }) {
           <ListIcon className="size-5 shrink-0" />
           {t("myBookings")}
         </Link>
-      </div>
+      </ScreenHead>
 
       {!online && (
         <Notice tone="offline" role="status" className="mt-5">

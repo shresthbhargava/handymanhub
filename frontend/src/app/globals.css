@@ -11,34 +11,51 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
 
-/* The spec's tokens, and only those: Tailwind's own palette and scale are off. */
+/* The spec's tokens, and only those: Tailwind's own palette and scale are off.
+   The app wears the public site's Obsidian & Terracotta colours as the site
+   does: a dark obsidian band at the top of each screen (`.band-dark`, below)
+   and the site's light cream sections for everything under it. The marketing
+   pages override these again inside `.site` (site.css). */
 @theme {
   --color-*: initial;
-  /* The palette, by name. */
-  --color-site-slate: #22303f;
-  --color-limewash: #f6f7f2;
-  --color-helmet: #f2b705;
+  /* The palette, by name. Slate and helmet keep their old names, now obsidian and brass. */
+  --color-site-slate: #0e0e0d;
+  --color-limewash: #f4f1ea;
+  --color-helmet: #c59a3d;
+  --color-terracotta: #c84b2a;
   --color-pipe: #2f6f9f;
   --color-verified: #2e7d4f;
   --color-rule-grey: #c9ced4;
 
-  /* What the screens use. Dark mode swaps them below; yellow stays. */
-  --color-page: #f6f7f2;
-  --color-ink: #22303f;
-  /* Secondary text: 5.4:1 on the page. */
-  --color-muted: #5a6675;
-  --color-surface: #ffffff;
-  --color-line: #c9ced4;
-  /* Input borders must reach 3:1 against the page; rule grey does not. */
-  --color-field: #6b7683;
-  --color-link: #2f6f9f;
-  --color-ok: #2e7d4f;
-  --color-accent: #f2b705;
-  --color-on-accent: #22303f;
-  --color-danger: #a8322d;
-  --color-focus: #2f6f9f;
-  --color-foot: #22303f;
-  --color-on-foot: #f6f7f2;
+  /* What the screens use: the site's light sections. Contrast on the page
+     (cotton, #f4f1ea) and on a surface (ivory, #fbf9f4). */
+  --color-page: #f4f1ea;
+  /* Ink: 16.2:1 on the page, 17.3:1 on a surface. */
+  --color-ink: #161513;
+  /* Secondary text, stone: 6.3:1 on the page, 6.7:1 on a surface. */
+  --color-muted: #5c5850;
+  /* Cards and inputs: ivory, a shade lighter than the page. */
+  --color-surface: #fbf9f4;
+  /* Rules between rows: decoration, not a boundary anything depends on. */
+  --color-line: #d5cec2;
+  /* Input borders must reach 3:1: 5.1:1 on the page, 5.5:1 on a surface. */
+  --color-field: #6b655c;
+  /* Deep terracotta: 5.5:1 on the page. Links are underlined as well. */
+  --color-link: #a93e21;
+  /* Verdigris: 5.3:1. Status colours: ok green, pending bronze, danger red, all above 5:1. */
+  --color-ok: #2e6f56;
+  /* Terracotta, the one loud colour: the action a screen is for. White on it is 4.7:1. */
+  --color-accent: #c84b2a;
+  --color-on-accent: #ffffff;
+  /* Something waiting or not yet done: bronze (5.4:1), apart from danger's red and accent's terracotta. */
+  --color-pending: #7f5d12;
+  /* A refusal, what can't be undone: 6.6:1. */
+  --color-danger: #9e2a23;
+  /* Terracotta, as on the site's light sections: 4.1:1 on the page, 4.4:1 on a surface. */
+  --color-focus: #c84b2a;
+  /* The band at the head of a record (the skill card): obsidian, as the top band. */
+  --color-foot: #0e0e0d;
+  --color-on-foot: #f4f1ea;
 
   --font-*: initial;
   --font-display: var(--font-baloo), ui-rounded, system-ui, sans-serif;
@@ -95,23 +112,6 @@
     --leading-heading: 1.3;
   }
 
-  @media (prefers-color-scheme: dark) {
-    :root {
-      color-scheme: dark;
-      --color-page: #22303f;
-      --color-ink: #f6f7f2;
-      --color-muted: #b4bec8;
-      --color-surface: #2b3b4d;
-      --color-line: #465566;
-      --color-field: #8a96a3;
-      --color-link: #8cc0e6;
-      --color-ok: #7ccb9a;
-      --color-danger: #f29b93;
-      --color-focus: #8cc0e6;
-      --color-foot: #18222d;
-    }
-  }
-
   *,
   *::before,
   *::after {
@@ -120,10 +120,44 @@
 
   body {
     margin: 0;
-    background: var(--color-page);
+    /* The site's cream sections: terracotta faintly at the top corner, brass
+       lower down. Painted once; nothing moves. */
+    background-color: var(--color-page);
+    background-image:
+      radial-gradient(64rem circle at 100% 0, rgb(200 75 42 / 0.06), transparent 55%),
+      radial-gradient(56rem circle at 0 100%, rgb(197 154 61 / 0.09), transparent 55%);
+    background-repeat: no-repeat;
     color: var(--color-ink);
     font-family: var(--font-body);
     -webkit-text-size-adjust: 100%;
+  }
+
+  /* The marketing pages are obsidian at their edges: no cream past them. */
+  :root:has(.site) body {
+    background-color: var(--color-site-slate);
+    background-image: none;
+  }
+
+  /*
+   * The dark top band of every app screen: the header and the screen's title,
+   * in the site's obsidian with cotton text. The tokens change inside it only.
+   * Contrast on obsidian (#0e0e0d): cotton 17.1:1, ash 7.4:1, soft brass links
+   * 10.6:1, brass focus ring 7.4:1, input borders 4.3:1.
+   */
+  .band-dark {
+    color-scheme: dark;
+    --color-page: #0e0e0d;
+    --color-ink: #f4f1ea;
+    --color-muted: #a69f93;
+    --color-surface: #1a1916;
+    --color-line: #2c2a26;
+    --color-field: #7d766a;
+    --color-link: #dfbc6d;
+    --color-ok: #5cb590;
+    --color-pending: #c59a3d;
+    --color-danger: #ef8a81;
+    --color-focus: #c59a3d;
+    color: var(--color-ink);
   }
 
   /* Preflight's border reset, inside redesigned screens only: a one-sided
@@ -176,6 +210,103 @@
   .ds :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
     outline: 3px solid var(--color-focus);
     outline-offset: 3px;
+  }
+}
+
+/*
+ * The screen's head inside its dark band (ui/Screen.tsx, ui/PageShell.tsx):
+ * the back link and the title. Its obsidian reaches both edges of the window
+ * however narrow the column: a border image drawn outside the box, which
+ * takes no room and can never widen the page.
+ */
+@layer components {
+  .screen-band {
+    /* One image over the box and out to the edges, so both meet the cream in
+       the same line; a background colour here would be drawn apart from it. */
+    border-image: linear-gradient(var(--color-page) 0 0) fill 0 // 0 100vmax;
+  }
+
+  /* The header reaches a pixel into the head under it, so that no hairline of
+     cream shows between the two where a screen's pixels are fractional. */
+  .band-top {
+    box-shadow: 0 1px 0 var(--color-page);
+  }
+}
+
+/*
+ * The giant, faint word behind every app screen (ui/ScreenWord.tsx), as the
+ * public site has behind its light sections: obsidian ink pressed into the
+ * cream. Fixed to the window, under all content (z-index -1 in the root's
+ * stacking context), so the dark band covers it; clipped, never a target.
+ * A little fainter than the site's: these screens are forms and lists.
+ */
+@layer components {
+  .screen-word {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: -1;
+    overflow: hidden;
+    overflow: clip;
+    pointer-events: none;
+    user-select: none;
+    --screen-word-ink: rgb(22 21 19 / 0.05);
+  }
+
+  .screen-word[data-tone="calm"] {
+    --screen-word-ink: rgb(22 21 19 / 0.065);
+  }
+
+  .screen-word::before {
+    content: attr(data-screen-word);
+    position: absolute;
+    bottom: -0.38em;
+    inset-inline-start: -0.22em;
+    /* background-clip: text paints only inside the box: room for matras. */
+    padding: 0.25em 0.2em;
+    font-family: var(--font-display);
+    font-size: clamp(8.5rem, 24vw, 24rem);
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    white-space: nowrap;
+    /* Fades from faint to nothing, as if pressed into the surface. */
+    color: transparent;
+    background-image: linear-gradient(180deg, var(--screen-word-ink) 20%, transparent 92%);
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+
+  .screen-word:lang(hi)::before {
+    letter-spacing: -0.01em;
+  }
+
+  /* Wide screens only: the word drifts a little as the page scrolls. */
+  @supports (animation-timeline: scroll()) {
+    @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+      .screen-word::before {
+        animation: screen-word-drift linear both;
+        animation-timeline: scroll(root block);
+      }
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .screen-word::before {
+      animation: none !important;
+      transform: none !important;
+    }
+  }
+}
+
+@keyframes screen-word-drift {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-4vw);
   }
 }
 

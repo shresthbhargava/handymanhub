@@ -130,7 +130,7 @@ export default function LoginPage() {
   }
 
   return (
-    <PageShell title={t("title")} wide actions={<LanguageToggle className={buttonClass("quiet")} />}>
+    <PageShell title={t("title")} word="login" wide actions={<LanguageToggle className={buttonClass("quiet")} />}>
       <div className="mt-6 grid gap-x-14 gap-y-8 lg:mt-10 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
         <section aria-labelledby="login-who">
           <h2 id="login-who" className="font-body text-base font-semibold text-muted">
@@ -151,7 +151,7 @@ export default function LoginPage() {
                   className={
                     "group flex min-h-16 w-full items-center gap-4 rounded-lg border-2 px-3.5 py-2.5 text-start font-normal " +
                     "border-line bg-transparent text-ink hover:border-field disabled:cursor-default " +
-                    "aria-pressed:border-ink aria-pressed:bg-surface"
+                    "aria-pressed:border-accent aria-pressed:bg-surface"
                   }
                 >
                   <span
@@ -173,9 +173,9 @@ export default function LoginPage() {
                   {/* Which one is chosen, drawn as well as read out (aria-pressed). */}
                   <span
                     aria-hidden="true"
-                    className="grid size-6 shrink-0 place-items-center rounded-full border-2 border-field group-aria-pressed:border-ink"
+                    className="grid size-6 shrink-0 place-items-center rounded-full border-2 border-field group-aria-pressed:border-accent"
                   >
-                    <span className="size-3 rounded-full bg-ink opacity-0 group-aria-pressed:opacity-100" />
+                    <span className="size-3 rounded-full bg-accent opacity-0 group-aria-pressed:opacity-100" />
                   </span>
                 </button>
               );
