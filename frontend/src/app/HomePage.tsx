@@ -53,8 +53,7 @@ export function HomePage({ account }: { account?: Account }) {
         )}
       </header>
 
-      {/* m-0, max-w-none and p-0 undo the old screens' main rule (globals.css, legacy). */}
-      <main className="m-0 max-w-none flex-1 p-0">
+      <main className="flex-1">
         <Hero account={account} />
         <Roles />
         <Trust />

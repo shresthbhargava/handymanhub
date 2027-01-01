@@ -9,6 +9,10 @@ import { Wording } from "@/components/admin/ConsentBlock";
 import { useOnline } from "@/components/admin/useOnline";
 import { Loading } from "@/components/Loading";
 import { RequireRole } from "@/components/RequireRole";
+import { Button, buttonClass } from "@/components/ui/Button";
+import { CheckIcon, RetryIcon } from "@/components/ui/icons";
+import { Notice } from "@/components/ui/Notice";
+import { BackLink, Screen, Title } from "@/components/ui/Screen";
 import { useLocale } from "@/i18n/I18nProvider";
 import { ApiError } from "@/lib/api/errors";
 import type { ConsentText } from "@/lib/api/types";
@@ -89,40 +93,47 @@ function NewConsent({ userId }: { userId: number }) {
   }
 
   return (
-    <main>
-      <h1>{t("title")}</h1>
+    <Screen>
+      <BackLink href="/worker/">{tCommon("backHome")}</BackLink>
+      <Title>{t("title")}</Title>
       {!online && (
-        <p role="status">
-          <span aria-hidden="true">📵</span> {tResults("offline")}
-        </p>
+        <Notice tone="offline" role="status" className="mt-5">
+          {tResults("offline")}
+        </Notice>
       )}
       {wording ? (
-        <Wording consent={wording} />
+        <Wording consent={wording} className="mt-5" />
       ) : wording === null ? (
         online && (
           <>
-            <p role="alert">
-              <span aria-hidden="true">📵</span> {t("loadFailed")}
-            </p>
-            <button type="button" onClick={reload}>
-              <span aria-hidden="true">🔁</span> {tAdmin("retry")}
-            </button>
+            <Notice tone="offline" role="alert" className="mt-5">
+              {t("loadFailed")}
+            </Notice>
+            <Button variant="secondary" onClick={reload} className="mt-4">
+              <RetryIcon className="size-5 shrink-0" />
+              {tAdmin("retry")}
+            </Button>
           </>
         )
       ) : (
-        <p role="status">{tCommon("loading")}</p>
-      )}
-      {problem && (
-        <p role="alert">
-          <span aria-hidden="true">⚠️</span> {t(problem)}
+        <p role="status" className="mt-5 text-muted">
+          {tCommon("loading")}
         </p>
       )}
-      <button type="button" className="primary" disabled={!online || !wording || sending} onClick={agree}>
-        <span aria-hidden="true">✅</span> {t("agree")}
-      </button>
-      <Link href="/worker/" className="button">
-        <span aria-hidden="true">🏠</span> {t("notNow")}
-      </Link>
-    </main>
+      {problem && (
+        <Notice tone="danger" role="alert" className="mt-5">
+          {t(problem)}
+        </Notice>
+      )}
+      <div className="mt-6 grid gap-3 sm:grid-cols-2">
+        <Button variant="primary" disabled={!online || !wording || sending} onClick={agree} className="text-lg">
+          <CheckIcon className="size-5 shrink-0" />
+          {t("agree")}
+        </Button>
+        <Link href="/worker/" className={buttonClass("secondary")}>
+          {t("notNow")}
+        </Link>
+      </div>
+    </Screen>
   );
 }

@@ -1,12 +1,16 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import { useLocale } from "@/i18n/I18nProvider";
 import { EnqueueRejected, type EnqueueRejection } from "@/lib/outbox/outbox";
 import { compressPhoto, PhotoTooLargeError, PhotoUnreadableError } from "@/lib/photos/compress";
 import { useServices } from "@/lib/services";
 import type { CatalogueTask, TaskCatalogue } from "@/lib/tasks";
+import { Button } from "./ui/Button";
+import { Choice, INPUT } from "./ui/Field";
+import { CameraIcon, CheckIcon, CloseIcon, WrenchIcon } from "./ui/icons";
+import { Notice } from "./ui/Notice";
 
 const MAX_PHOTOS = 4;
 const MAX_NOTE_LENGTH = 500;
@@ -58,6 +62,7 @@ export function CaptureFlow({ ownerUserId, workerProfileId, trades, tasks, booki
   // Thumbnail URLs to release, and whether there is still a screen to show one.
   const urls = useRef(new Set<string>());
   const mounted = useRef(false);
+  const noteId = useId();
 
   useEffect(() => {
     mounted.current = true;
@@ -128,22 +133,35 @@ export function CaptureFlow({ ownerUserId, workerProfileId, trades, tasks, booki
     onDone();
   }
 
-  const alert = error && <p role="alert">⚠️ {t(`errors.${error}`)}</p>;
+  const alert = error && (
+    <Notice tone="danger" role="alert" className="mt-5">
+      {t(`errors.${error}`)}
+    </Notice>
+  );
 
   if (!task) {
     return (
       <>
-        <h2>{t("pickTask")}</h2>
+        <h2 className="mt-6 text-lg font-bold">{t("pickTask")}</h2>
         {trades.map((trade) => {
           const own = tasks.filter((each) => each.tradeId === trade.id);
           if (own.length === 0) return null;
           return (
-            <section key={trade.id}>
-              <h3>{name(trade)}</h3>
-              <div className="tiles">
+            <section key={trade.id} className="mt-5">
+              <h3 className="font-body text-base font-semibold text-muted">{name(trade)}</h3>
+              <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {own.map((each) => (
-                  <button key={each.id} type="button" onClick={() => setTask(each)}>
-                    <span aria-hidden="true">🛠️</span> {name(each)}
+                  <button
+                    key={each.id}
+                    type="button"
+                    onClick={() => setTask(each)}
+                    className={
+                      "group flex min-h-24 flex-col items-start justify-between gap-3 rounded-lg border-2 border-line " +
+                      "bg-surface p-3 text-start font-display text-lg leading-tight font-bold text-ink hover:border-ink"
+                    }
+                  >
+                    <WrenchIcon className="size-6 shrink-0 text-muted group-hover:text-ink" />
+                    {name(each)}
                   </button>
                 ))}
               </div>
@@ -159,43 +177,67 @@ export function CaptureFlow({ ownerUserId, workerProfileId, trades, tasks, booki
 
   return (
     <>
-      <h2>{name(task)}</h2>
-      <button type="button" onClick={() => setTask(null)} disabled={saving}>
-        <span aria-hidden="true">🔄</span> {t("changeTask")}
-      </button>
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+        <h2 className="text-lg font-bold">{name(task)}</h2>
+        <Button variant="quiet" size="compact" onClick={() => setTask(null)} disabled={saving} className="-me-3">
+          {t("changeTask")}
+        </Button>
+      </div>
 
       {bookingId !== undefined && (
-        <div className="checklist">
-          <label>
-            <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} disabled={saving} />
+        <div className="mt-4">
+          <Choice type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} disabled={saving}>
             {tJob("agreed")}
-          </label>
+          </Choice>
         </div>
       )}
-      {!mayPhotograph && <p>{tJob("agreeFirst")}</p>}
+      {!mayPhotograph && (
+        <Notice tone="info" className="mt-2">
+          {tJob("agreeFirst")}
+        </Notice>
+      )}
 
-      <ul className="thumbnails">
-        {photos.map((photo, i) => (
-          <li key={photo.url}>
-            {/* A blob on this phone: there is nothing for next/image to optimise. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={photo.url} alt={t("photoAlt", { number: i + 1 })} />
-            <button
-              type="button"
-              onClick={() => removePhoto(photo)}
-              disabled={saving || preparing}
-              aria-label={t("removePhoto", { number: i + 1 })}
-            >
-              <span aria-hidden="true">✖</span> {t("remove")}
-            </button>
-          </li>
-        ))}
-      </ul>
+      {photos.length > 0 && (
+        <ul className="mt-5 grid grid-cols-2 gap-3">
+          {photos.map((photo, i) => (
+            <li key={photo.url} className="grid gap-2">
+              {/* A blob on this phone: there is nothing for next/image to optimise. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={photo.url}
+                alt={t("photoAlt", { number: i + 1 })}
+                className="block aspect-square w-full rounded-md border border-line object-cover"
+              />
+              <Button
+                variant="secondary"
+                onClick={() => removePhoto(photo)}
+                disabled={saving || preparing}
+                aria-label={t("removePhoto", { number: i + 1 })}
+                size="compact"
+                className="w-full"
+              >
+                <CloseIcon className="size-5 shrink-0" />
+                {t("remove")}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
 
-      <label className="file-button" aria-disabled={addDisabled}>
-        <span aria-hidden="true">📷</span> {t("addPhoto")}
+      {/* A file input can't be styled: its label is the button. */}
+      <label
+        aria-disabled={addDisabled}
+        className={
+          "mt-5 flex min-h-16 w-full cursor-pointer items-center justify-center gap-3 rounded-lg border-2 border-dashed " +
+          "border-ink px-4 py-2 text-lg font-semibold text-ink hover:bg-ink/5 " +
+          "focus-within:outline-3 focus-within:outline-offset-3 focus-within:outline-focus " +
+          "aria-disabled:cursor-not-allowed aria-disabled:border-field aria-disabled:opacity-55 aria-disabled:hover:bg-transparent"
+        }
+      >
+        <CameraIcon className="size-6 shrink-0" />
+        {t("addPhoto")}
         <input
-          className="visually-hidden"
+          className="sr-only"
           type="file"
           accept="image/*"
           capture="environment"
@@ -203,33 +245,41 @@ export function CaptureFlow({ ownerUserId, workerProfileId, trades, tasks, booki
           disabled={addDisabled}
         />
       </label>
-      {preparing && <p role="status">{t("preparing")}</p>}
-      {full && <p>{t("photoLimit")}</p>}
-      {photos.length === 0 && <p>{t("needPhoto")}</p>}
+      <div className="mt-2 grid gap-1 text-sm text-muted">
+        {preparing && <p role="status">{t("preparing")}</p>}
+        {full && <p>{t("photoLimit")}</p>}
+        {photos.length === 0 && <p>{t("needPhoto")}</p>}
+      </div>
 
-      <label className="note">
-        {t("note")}
+      <div className="mt-6 grid gap-1.5">
+        <label htmlFor={noteId} className="font-semibold">
+          {t("note")}
+        </label>
         <textarea
+          id={noteId}
           value={note}
           onChange={(e) => setNote(e.target.value)}
           maxLength={MAX_NOTE_LENGTH}
           rows={3}
           disabled={saving}
+          aria-describedby={`${noteId}-count`}
+          className={`${INPUT} resize-y`}
         />
-      </label>
-      <p className="counter">
-        {note.length}/{MAX_NOTE_LENGTH}
-      </p>
+        <p id={`${noteId}-count`} className="text-end text-sm text-muted">
+          {note.length}/{MAX_NOTE_LENGTH}
+        </p>
+      </div>
 
       {alert}
-      <button
-        type="button"
-        className="primary"
+      <Button
+        variant="primary"
         onClick={save}
         disabled={saving || preparing || photos.length === 0 || !mayPhotograph}
+        className="mt-5 min-h-14 w-full text-lg"
       >
-        <span aria-hidden="true">✅</span> {t(saving ? "saving" : "save")}
-      </button>
+        <CheckIcon className="size-6 shrink-0" />
+        {t(saving ? "saving" : "save")}
+      </Button>
     </>
   );
 }

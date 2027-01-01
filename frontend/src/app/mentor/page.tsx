@@ -7,9 +7,13 @@ import { AppHeader } from "@/components/AppHeader";
 import { Loading } from "@/components/Loading";
 import { OutboxStatus, useOutbox } from "@/components/OutboxStatus";
 import { RequireRole } from "@/components/RequireRole";
+import { Button, buttonClass } from "@/components/ui/Button";
+import { CameraIcon, ClockIcon, PeopleIcon, RetryIcon, SearchIcon } from "@/components/ui/icons";
+import { Badge, Notice } from "@/components/ui/Notice";
+import { ROWS, Screen, Title } from "@/components/ui/Screen";
 import { useLocale } from "@/i18n/I18nProvider";
 import type { QueueItemDto } from "@/lib/api/types";
-import { fetchQueue, onNotice, takeNotice, type Notice } from "@/lib/review";
+import { fetchQueue, onNotice, takeNotice, type Notice as ReviewNotice } from "@/lib/review";
 import { useServices, useStoredSession } from "@/lib/services";
 import { loadTaskCatalogue, type CatalogueTask } from "@/lib/tasks";
 import { useDateTime } from "@/lib/useDateTime";
@@ -36,7 +40,7 @@ function Home({ userId }: { userId: number }) {
   const { api } = useServices();
   const { items: unsent, activeId } = useOutbox(userId);
   const [tasks, setTasks] = useState<CatalogueTask[]>([]);
-  const [notice, setShown] = useState<Notice | null>(null);
+  const [notice, setShown] = useState<ReviewNotice | null>(null);
 
   // Shown once. A send left behind on the review screen may report only later.
   useEffect(() => {
@@ -66,28 +70,28 @@ function Home({ userId }: { userId: number }) {
   }
 
   return (
-    <main>
+    <Screen>
       {notice && (
-        <p role="status">
-          <span aria-hidden="true">ℹ️</span> {t(`notices.${notice}`)}
-        </p>
+        <Notice tone={notice === "sent" ? "ok" : "info"} role="status" className="mb-4">
+          {t(`notices.${notice}`)}
+        </Notice>
       )}
-      <Link href="/mentor/capture/" className="button primary">
-        <span aria-hidden="true">📷</span> {t("capture")}
-      </Link>
       <section aria-labelledby="queue-title">
-        <h1 id="queue-title">{tHome("mentor")}</h1>
+        <Title id="queue-title">{tHome("mentor")}</Title>
         <Queue userId={userId} />
       </section>
+      <Link href="/mentor/capture/" className={`${buttonClass("secondary")} mt-8 w-full gap-3`}>
+        <CameraIcon className="size-6 shrink-0" />
+        {t("capture")}
+      </Link>
       {unsent && <OutboxStatus items={unsent} activeId={activeId} taskName={taskName} />}
-    </main>
+    </Screen>
   );
 }
 
 /** Online only: what is waiting can change at any time. */
 function Queue({ userId }: { userId: number }) {
   const t = useTranslations("mentor");
-  const tCommon = useTranslations("common");
   const { locale } = useLocale();
   const { api } = useServices();
   const dateTime = useDateTime();
@@ -109,45 +113,63 @@ function Queue({ userId }: { userId: number }) {
     };
   }, [api, userId, attempt]);
 
-  if (queue === undefined) return <p role="status">{tCommon("loading")}</p>;
+  if (queue === undefined) return <Loading inline />;
   if (queue === null) {
     return (
       <>
-        <p role="alert">
-          <span aria-hidden="true">📵</span> {t("queueOffline")}
-        </p>
-        <button
-          type="button"
+        <Notice tone="offline" role="alert" className="mt-5">
+          {t("queueOffline")}
+        </Notice>
+        <Button
+          variant="secondary"
+          className="mt-4"
           onClick={() => {
             setQueue(undefined);
             setAttempt((n) => n + 1);
           }}
         >
-          <span aria-hidden="true">🔁</span> {t("retry")}
-        </button>
+          <RetryIcon className="size-5 shrink-0" />
+          {t("retry")}
+        </Button>
       </>
     );
   }
-  if (queue.length === 0) return <p>{t("queueEmpty")}</p>;
+  if (queue.length === 0)
+    return (
+      <Notice tone="ok" className="mt-5">
+        {t("queueEmpty")}
+      </Notice>
+    );
   return (
-    <ul className="rows">
+    <ul className={`mt-5 ${ROWS}`}>
       {queue.map((item) => (
         <li key={item.evidenceId}>
-          <Link href={`/mentor/review/?id=${item.evidenceId}`} className="row">
-            <span aria-hidden="true">🔎</span>
-            <span>
-              <strong>{locale === "hi" ? item.task.nameHi : item.task.nameEn}</strong>
-              {item.captureMode === "ASSISTED" && (
-                <span className="badge">
-                  <span aria-hidden="true">🤝</span> {t("assisted")}
-                </span>
-              )}
-              {item.overdue && (
-                <span className="badge overdue">
-                  <span aria-hidden="true">⏰</span> {t("overdue")}
-                </span>
-              )}
-              <span className="when">{t("due", { time: dateTime(item.dueAt) })}</span>
+          <Link
+            href={`/mentor/review/?id=${item.evidenceId}`}
+            className="group flex min-h-16 items-center gap-4 py-3 text-ink no-underline"
+          >
+            <span
+              className={
+                "grid size-11 shrink-0 place-items-center rounded-md group-hover:bg-accent group-hover:text-on-accent " +
+                (item.overdue ? "bg-danger/12 text-danger" : "bg-ink/6 text-ink")
+              }
+            >
+              {item.overdue ? <ClockIcon className="size-6" /> : <SearchIcon className="size-6" />}
+            </span>
+            <span className="grid min-w-0 flex-1 gap-1">
+              <strong className="font-display text-lg leading-snug font-bold group-hover:underline group-hover:underline-offset-4">
+                {locale === "hi" ? item.task.nameHi : item.task.nameEn}
+              </strong>
+              <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+                {item.overdue && <Badge tone="danger">{t("overdue")}</Badge>}
+                {item.captureMode === "ASSISTED" && (
+                  <Badge tone="neutral">
+                    <PeopleIcon className="size-4 shrink-0" />
+                    {t("assisted")}
+                  </Badge>
+                )}
+                <span>{t("due", { time: dateTime(item.dueAt) })}</span>
+              </span>
             </span>
           </Link>
         </li>

@@ -16,10 +16,13 @@ import {
 import { normalizePhone, PHONE, PIN } from "@/lib/phone";
 import { useServices } from "@/lib/services";
 import { ConsentBlock, type Method } from "./ConsentBlock";
-import { Alerts, Input, only, Select } from "./fields";
+import { Alerts, FORM, Input, only, Select } from "./fields";
 import { LoadFailed } from "./LoadFailed";
 import { SupervisorPicker } from "./SupervisorPicker";
 import { useOnline } from "./useOnline";
+import { Button } from "@/components/ui/Button";
+import { PlusIcon, RetryIcon } from "@/components/ui/icons";
+import { Notice } from "@/components/ui/Notice";
 
 type Listing = ListingFields & { id: number };
 type Pending = { id: number; name: string | null };
@@ -212,22 +215,23 @@ export function WorkerForm({ userId, onSending }: { userId: number; onSending: (
 
   return (
     <>
-      <button type="button" className="new-worker" onClick={newWorker} disabled={sending}>
-        <span aria-hidden="true">🆕</span> {t("newWorker")}
-      </button>
+      <Button variant="quiet" size="compact" onClick={newWorker} disabled={sending} className="-ms-3">
+        <PlusIcon className="size-5 shrink-0" />
+        {t("newWorker")}
+      </Button>
       {pending && !sending && (
-        <p role="status">
-          <span aria-hidden="true">ℹ️</span>{" "}
+        <Notice tone="info" role="status" className="mt-3 max-w-xl">
           {pending.name === null ? t("pendingUnknown") : t("pendingListing", { name: pending.name })}
-        </p>
+        </Notice>
       )}
       {unnamed !== null && (
-        <button type="button" onClick={() => setNameAttempt((n) => n + 1)}>
-          <span aria-hidden="true">🔁</span> {t("retry")}
-        </button>
+        <Button variant="secondary" onClick={() => setNameAttempt((n) => n + 1)} className="mt-3">
+          <RetryIcon className="size-5 shrink-0" />
+          {t("retry")}
+        </Button>
       )}
       {/* post: a form sent without the script must never put a PIN in the URL. */}
-      <form method="post" noValidate onSubmit={submit} ref={form}>
+      <form method="post" noValidate onSubmit={submit} ref={form} className={`mt-4 ${FORM}`}>
         <Input label={t("name")} name="name" maxLength={100} problems={only(problems, "name", "nameCharacters")} />
         <Input
           label={t("phone")}
@@ -253,15 +257,16 @@ export function WorkerForm({ userId, onSending }: { userId: number; onSending: (
           <option value="en">{t("languages.en")}</option>
         </Select>
 
-        <h2>{t("consent")}</h2>
+        <h2 className="mt-4 border-t border-line pt-6 text-lg font-bold sm:text-xl">{t("consent")}</h2>
         {consent.data === null ? (
           <>
-            <p role="alert">
-              <span aria-hidden="true">📵</span> {t("consentFailed")}
-            </p>
-            <button type="button" onClick={consent.reload}>
-              <span aria-hidden="true">🔁</span> {t("retry")}
-            </button>
+            <Notice tone="offline" role="alert">
+              {t("consentFailed")}
+            </Notice>
+            <Button variant="secondary" onClick={consent.reload} className="justify-self-start">
+              <RetryIcon className="size-5 shrink-0" />
+              {t("retry")}
+            </Button>
           </>
         ) : wording ? (
           <ConsentBlock
@@ -272,18 +277,26 @@ export function WorkerForm({ userId, onSending }: { userId: number; onSending: (
             onAgreed={(ticked) => setAgreedTo(ticked ? textKey : null)}
           />
         ) : (
-          <p role="status">{tCommon("loading")}</p>
+          <p role="status" className="text-muted">
+            {tCommon("loading")}
+          </p>
         )}
 
         <Alerts problems={problems.filter((p) => !SHOWN_AT_FIELD.includes(p))} />
         {done && (
-          <p role="status">
-            <span aria-hidden="true">✅</span> {t(done.key, { name: done.name })}
-          </p>
+          <Notice tone="ok" role="status">
+            {t(done.key, { name: done.name })}
+          </Notice>
         )}
-        <button type="submit" className="primary" disabled={!agreed || sending || unnamed !== null}>
-          <span aria-hidden="true">➕</span> {t(sending ? "saving" : "createWorker")}
-        </button>
+        <Button
+          variant="primary"
+          type="submit"
+          disabled={!agreed || sending || unnamed !== null}
+          className="min-h-14 text-lg"
+        >
+          <PlusIcon className="size-5 shrink-0" />
+          {t(sending ? "saving" : "createWorker")}
+        </Button>
       </form>
     </>
   );

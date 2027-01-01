@@ -3,10 +3,16 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { AppHeader } from "@/components/AppHeader";
+import { FIELD, LABEL, PLAIN_FIELDSET } from "@/components/admin/fields";
 import { LoadFailed } from "@/components/admin/LoadFailed";
 import { useOnline } from "@/components/admin/useOnline";
 import { Loading } from "@/components/Loading";
 import { RequireRole } from "@/components/RequireRole";
+import { Button } from "@/components/ui/Button";
+import { INPUT } from "@/components/ui/Field";
+import { RetryIcon, SaveIcon } from "@/components/ui/icons";
+import { Notice } from "@/components/ui/Notice";
+import { ROW, ROWS, Screen, Title } from "@/components/ui/Screen";
 import { useLocale } from "@/i18n/I18nProvider";
 import type { PilotWorker, PracticalTestDto, PracticalTestListDto } from "@/lib/api/types";
 import {
@@ -56,7 +62,6 @@ function useWorkerLabel() {
 function PracticalTests({ userId }: { userId: number }) {
   const t = useTranslations("assessor");
   const tHome = useTranslations("home");
-  const tCommon = useTranslations("common");
   const { api } = useServices();
   // Online only: the list is other people's details, and is never kept on the device.
   const workers = useOnline<PilotWorker[]>(userId, "/api/v1/pilot/workers");
@@ -84,35 +89,17 @@ function PracticalTests({ userId }: { userId: number }) {
   function content() {
     if (workers.data === null) return <LoadFailed retry={workers.reload} />;
     if (catalogue === null) {
-      return (
-        <>
-          <p role="alert">
-            <span aria-hidden="true">📵</span> {t("tasksFailed")}
-          </p>
-          <button type="button" onClick={() => setAttempt((n) => n + 1)}>
-            <span aria-hidden="true">🔁</span> {t("retry")}
-          </button>
-        </>
-      );
+      return <Failed text={t("tasksFailed")} retry={() => setAttempt((n) => n + 1)} />;
     }
     if (lists.data === null) {
-      return (
-        <>
-          <p role="alert">
-            <span aria-hidden="true">📵</span> {t("listsFailed")}
-          </p>
-          <button type="button" onClick={lists.reload}>
-            <span aria-hidden="true">🔁</span> {t("retry")}
-          </button>
-        </>
-      );
+      return <Failed text={t("listsFailed")} retry={lists.reload} />;
     }
     if (workers.data === undefined || catalogue === undefined || lists.data === undefined) {
-      return <p role="status">{tCommon("loading")}</p>;
+      return <Loading inline />;
     }
-    if (workers.data.length === 0) return <p>{t("noWorkers")}</p>;
-    if (catalogue.tasks.length === 0) return <p>{t("emptyTasks")}</p>;
-    if (lists.data.length === 0) return <p>{t("noList")}</p>;
+    if (workers.data.length === 0) return <p className="mt-5 text-muted">{t("noWorkers")}</p>;
+    if (catalogue.tasks.length === 0) return <p className="mt-5 text-muted">{t("emptyTasks")}</p>;
+    if (lists.data.length === 0) return <p className="mt-5 text-muted">{t("noList")}</p>;
 
     const worker = workers.data.find((each) => String(each.workerProfileId) === workerId);
     // A task dropped from a list reloaded since is no longer chosen.
@@ -146,20 +133,36 @@ function PracticalTests({ userId }: { userId: number }) {
   }
 
   return (
-    <main>
-      <h1>{tHome("assessor")}</h1>
-      <p>{t("intro")}</p>
+    <Screen>
+      <Title>{tHome("assessor")}</Title>
+      <p className="mt-2 max-w-prose text-muted">{t("intro")}</p>
       {content()}
-    </main>
+    </Screen>
+  );
+}
+
+/** Something this page needs could not be loaded: say which, and offer to ask again. */
+function Failed({ text, retry }: { text: string; retry: () => void }) {
+  const t = useTranslations("assessor");
+  return (
+    <div className="mt-5 grid justify-items-start gap-4">
+      <Notice tone="offline" role="alert">
+        {text}
+      </Notice>
+      <Button variant="secondary" onClick={retry}>
+        <RetryIcon className="size-5 shrink-0" />
+        {t("retry")}
+      </Button>
+    </div>
   );
 }
 
 function Problems({ problems }: { problems: AssessorProblem[] }) {
   const t = useTranslations("assessor.problems");
   return problems.map((problem) => (
-    <p key={problem} role="alert">
-      <span aria-hidden="true">⚠️</span> {t(problem)}
-    </p>
+    <Notice key={problem} tone="danger" role="alert">
+      {t(problem)}
+    </Notice>
   ));
 }
 
@@ -216,7 +219,10 @@ function TestForm(props: TestFormProps) {
     setConductedAt(when);
     const list = lists.find((each) => each.tasks.some((task) => String(task.taskId) === taskId));
     const listId = list ? String(list.id) : "";
-    const checked = checkPracticalTest({ workerProfileId: workerId, taskId, listId, score, conductedAt: when, notes }, now);
+    const checked = checkPracticalTest(
+      { workerProfileId: workerId, taskId, listId, score, conductedAt: when, notes },
+      now,
+    );
     if ("problems" in checked) return setProblems(checked.problems);
     const worker = workers.find((each) => each.workerProfileId === checked.request.workerProfileId) ?? null;
     busy.current = true;
@@ -259,20 +265,23 @@ function TestForm(props: TestFormProps) {
     .filter((group) => group.tasks.length > 0);
 
   return (
-    <form method="post" noValidate onSubmit={submit}>
+    <form method="post" noValidate onSubmit={submit} className="mt-6">
       {saved && (
-        <p role="status">
-          <span aria-hidden="true">✅</span> {t("saved", { name: workerLabel(saved) })}
-        </p>
+        <Notice tone="ok" role="status" className="mb-5">
+          {t("saved", { name: workerLabel(saved) })}
+        </Notice>
       )}
       {/* Nothing can change while a save is out: its answer is about what was sent. */}
-      <fieldset className="plain" disabled={sending}>
-        <div className="field">
-          <label htmlFor={ids.worker}>{t("worker")}</label>
+      <fieldset className={`${PLAIN_FIELDSET} grid gap-5`} disabled={sending}>
+        <div className={FIELD}>
+          <label htmlFor={ids.worker} className={LABEL}>
+            {t("worker")}
+          </label>
           <select
             id={ids.worker}
             value={workerId}
             aria-invalid={invalid("worker")}
+            className={INPUT}
             onChange={(e) => {
               onWorker(e.target.value);
               changed();
@@ -288,12 +297,15 @@ function TestForm(props: TestFormProps) {
           <Problems problems={only(problems, "worker")} />
         </div>
 
-        <div className="field">
-          <label htmlFor={ids.task}>{t("task")}</label>
+        <div className={FIELD}>
+          <label htmlFor={ids.task} className={LABEL}>
+            {t("task")}
+          </label>
           <select
             id={ids.task}
             value={taskId}
             aria-invalid={invalid("task")}
+            className={INPUT}
             onChange={(e) => {
               onTask(e.target.value);
               changed();
@@ -313,8 +325,10 @@ function TestForm(props: TestFormProps) {
           <Problems problems={only(problems, "task")} />
         </div>
 
-        <div className="field">
-          <label htmlFor={ids.score}>{t("score")}</label>
+        <div className={FIELD}>
+          <label htmlFor={ids.score} className={LABEL}>
+            {t("score")}
+          </label>
           {/* Text, not type=number: that would let 1e2, 7.5 and -1 through as numbers. */}
           <input
             id={ids.score}
@@ -323,6 +337,7 @@ function TestForm(props: TestFormProps) {
             autoComplete="off"
             value={score}
             aria-invalid={invalid(...SCORE)}
+            className={`${INPUT} max-w-40`}
             onChange={(e) => {
               setScore(e.target.value);
               changed();
@@ -331,13 +346,16 @@ function TestForm(props: TestFormProps) {
           <Problems problems={only(problems, ...SCORE)} />
         </div>
 
-        <div className="field">
-          <label htmlFor={ids.when}>{t("conductedAt")}</label>
+        <div className={FIELD}>
+          <label htmlFor={ids.when} className={LABEL}>
+            {t("conductedAt")}
+          </label>
           <input
             id={ids.when}
             type="datetime-local"
             value={conductedAt}
             aria-invalid={invalid(...WHEN)}
+            className={`${INPUT} max-w-xs`}
             onChange={(e) => {
               setConductedAt(e.target.value);
               setTimeSet(true);
@@ -347,8 +365,10 @@ function TestForm(props: TestFormProps) {
           <Problems problems={only(problems, ...WHEN)} />
         </div>
 
-        <div className="field">
-          <label htmlFor={ids.notes}>{t("notes")}</label>
+        <div className={FIELD}>
+          <label htmlFor={ids.notes} className={LABEL}>
+            {t("notes")}
+          </label>
           <textarea
             id={ids.notes}
             rows={4}
@@ -356,21 +376,23 @@ function TestForm(props: TestFormProps) {
             value={notes}
             aria-describedby={ids.count}
             aria-invalid={invalid("notesLong")}
+            className={`${INPUT} resize-y`}
             onChange={(e) => {
               setNotes(e.target.value);
               changed();
             }}
           />
-          <p id={ids.count} className="counter">
+          <p id={ids.count} className="text-end text-sm text-muted">
             {t("notesCount", { count: String(notes.length) })}
           </p>
           <Problems problems={only(problems, "notesLong")} />
         </div>
 
         <Problems problems={problems.filter((p) => !FIELD_PROBLEMS.includes(p))} />
-        <button type="submit" className="primary">
-          <span aria-hidden="true">💾</span> {t(sending ? "saving" : "submit")}
-        </button>
+        <Button variant="primary" type="submit" className="min-h-14 w-full text-lg">
+          <SaveIcon className="size-5 shrink-0" />
+          {t(sending ? "saving" : "submit")}
+        </Button>
       </fieldset>
     </form>
   );
@@ -381,7 +403,6 @@ type PastTestsProps = { userId: number; worker: PilotWorker; catalogue: TaskCata
 /** The worker's practical tests by this assessor, newest first: their own marks, never the competency score. */
 function PastTests({ userId, worker, catalogue, recorded }: PastTestsProps) {
   const t = useTranslations("assessor");
-  const tCommon = useTranslations("common");
   const name = useName();
   const workerLabel = useWorkerLabel();
   const dateTime = useDateTime();
@@ -401,32 +422,27 @@ function PastTests({ userId, worker, catalogue, recorded }: PastTestsProps) {
 
   function list() {
     if (tests.data === null) {
-      return (
-        <>
-          <p role="alert">
-            <span aria-hidden="true">📵</span> {t("pastFailed")}
-          </p>
-          <button type="button" onClick={reload}>
-            <span aria-hidden="true">🔁</span> {t("retry")}
-          </button>
-        </>
-      );
+      return <Failed text={t("pastFailed")} retry={reload} />;
     }
-    if (tests.data === undefined) return <p role="status">{tCommon("loading")}</p>;
+    if (tests.data === undefined) return <Loading inline />;
     // Only this assessor's own. The server sends no other, but if it ever did,
     // another assessor's marks would anchor this one's.
     const own = tests.data.filter((test) => test.assessorUserId === userId);
-    if (own.length === 0) return <p>{t("noPast")}</p>;
+    if (own.length === 0) return <p className="mt-3 text-muted">{t("noPast")}</p>;
     return (
-      <ul className="rows">
+      <ul className={`mt-3 ${ROWS}`}>
         {newestFirst(own).map((test) => {
           const task = catalogue.tasks.find((each) => each.id === test.taskId);
           return (
-            <li key={test.id}>
-              <strong>{task ? name(task) : t("unknownTask")}</strong>
-              <p>{t("pastMarks", { score: String(test.score) })}</p>
-              <p>{t("pastWhen", { time: dateTime(test.conductedAt) })}</p>
-              {test.notes && <p className="notes">{t("pastNotes", { notes: test.notes })}</p>}
+            <li key={test.id} className={`${ROW} grid gap-1`}>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+                <strong className="font-semibold">{task ? name(task) : t("unknownTask")}</strong>
+                <span className="font-display text-lg font-bold tabular-nums">
+                  {t("pastMarks", { score: String(test.score) })}
+                </span>
+              </div>
+              <p className="text-sm text-muted">{t("pastWhen", { time: dateTime(test.conductedAt) })}</p>
+              {test.notes && <p className="whitespace-pre-wrap text-muted">{t("pastNotes", { notes: test.notes })}</p>}
             </li>
           );
         })}
@@ -435,8 +451,10 @@ function PastTests({ userId, worker, catalogue, recorded }: PastTestsProps) {
   }
 
   return (
-    <section aria-labelledby={heading}>
-      <h2 id={heading}>{t("past", { name: workerLabel(worker) })}</h2>
+    <section aria-labelledby={heading} className="mt-12 border-t border-line pt-8">
+      <h2 id={heading} className="text-lg font-bold">
+        {t("past", { name: workerLabel(worker) })}
+      </h2>
       {list()}
     </section>
   );

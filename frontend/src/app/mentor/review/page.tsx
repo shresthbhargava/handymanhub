@@ -1,15 +1,27 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState, type ComponentType, type SVGProps } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { ExperimentalLabel } from "@/components/ExperimentalLabel";
 import { Loading } from "@/components/Loading";
 import { useOutbox } from "@/components/OutboxStatus";
 import { RequireRole } from "@/components/RequireRole";
 import { ReviewPhotos } from "@/components/ReviewPhotos";
+import { Button, TOGGLE } from "@/components/ui/Button";
+import { Choice, INPUT } from "@/components/ui/Field";
+import {
+  CheckCircleIcon,
+  ChevronLeftIcon,
+  InfoIcon,
+  PeopleIcon,
+  RetryIcon,
+  SendIcon,
+  XCircleIcon,
+} from "@/components/ui/icons";
+import { Badge, Notice } from "@/components/ui/Notice";
+import { BackLink, Screen, Title } from "@/components/ui/Screen";
 import { useLocale } from "@/i18n/I18nProvider";
 import type { Decision, QueueItemDto } from "@/lib/api/types";
 import {
@@ -25,7 +37,7 @@ import {
   returnNotice,
   sendProblem,
   setNotice,
-  type Notice,
+  type Notice as ReviewNotice,
   type ReviewDraft,
 } from "@/lib/review";
 import { useServices, useStoredSession } from "@/lib/services";
@@ -55,16 +67,13 @@ function BackToQueue({ disabled }: { disabled: boolean }) {
   // A link can't be disabled.
   if (disabled) {
     return (
-      <button type="button" className="back" disabled>
-        <span aria-hidden="true">⬅️</span> {t("back")}
-      </button>
+      <Button variant="quiet" size="compact" disabled className="-ms-2 no-underline">
+        <ChevronLeftIcon className="size-5 shrink-0" />
+        {t("back")}
+      </Button>
     );
   }
-  return (
-    <Link href="/mentor/" className="button">
-      <span aria-hidden="true">⬅️</span> {t("back")}
-    </Link>
-  );
+  return <BackLink href="/mentor/">{t("back")}</BackLink>;
 }
 
 /** The item from the queue already fetched, or from a fresh one. */
@@ -97,37 +106,48 @@ function Item({ userId, evidenceId }: { userId: number; evidenceId: string }) {
   if (item === undefined) return <Loading />;
 
   return (
-    <main>
+    <Screen>
       <BackToQueue disabled={sending} />
       {item === null ? (
         <>
-          <p role="alert">
-            <span aria-hidden="true">📵</span> {t("queueOffline")}
-          </p>
-          <button
-            type="button"
+          <Notice tone="offline" role="alert" className="mt-5">
+            {t("queueOffline")}
+          </Notice>
+          <Button
+            variant="secondary"
+            className="mt-4"
             onClick={() => {
               setItem(undefined);
               setAttempt((n) => n + 1);
             }}
           >
-            <span aria-hidden="true">🔁</span> {t("retry")}
-          </button>
+            <RetryIcon className="size-5 shrink-0" />
+            {t("retry")}
+          </Button>
         </>
       ) : item === "missing" ? (
-        <p role="alert">{t("missing")}</p>
+        <Notice tone="danger" role="alert" className="mt-5">
+          {t("missing")}
+        </Notice>
       ) : (
         <ReviewForm userId={userId} item={item} sending={sending} setSending={setSending} />
       )}
-    </main>
+    </Screen>
   );
 }
 
-const DECISIONS: { value: Decision; icon: string; label: "approve" | "needsMore" | "reject" }[] = [
-  { value: "APPROVED", icon: "✅", label: "approve" },
-  { value: "NEEDS_MORE", icon: "✋", label: "needsMore" },
-  { value: "REJECTED", icon: "❌", label: "reject" },
+const DECISIONS: {
+  value: Decision;
+  Icon: ComponentType<SVGProps<SVGSVGElement>>;
+  label: "approve" | "needsMore" | "reject";
+}[] = [
+  { value: "APPROVED", Icon: CheckCircleIcon, label: "approve" },
+  { value: "NEEDS_MORE", Icon: InfoIcon, label: "needsMore" },
+  { value: "REJECTED", Icon: XCircleIcon, label: "reject" },
 ];
+
+const FIELDSET = "m-0 mt-6 min-w-0 border-0 p-0";
+const LEGEND = "mb-2 p-0 font-display text-lg font-bold";
 
 const EMPTY: ReviewDraft = { decision: null, rating: null, confidence: null, comment: "", checks: {} };
 
@@ -170,7 +190,7 @@ function ReviewForm({ userId, item, sending, setSending }: FormProps) {
   }
 
   /** The item is finished with. The queue says how, wherever the mentor has got to. */
-  function finish(notice: Notice) {
+  function finish(notice: ReviewNotice) {
     forgetItem(item.evidenceId);
     setNotice(userId, notice);
     if (mounted.current) router.replace("/mentor/");
@@ -202,100 +222,128 @@ function ReviewForm({ userId, item, sending, setSending }: FormProps) {
     finish("sent");
   }
 
-  const scale = (field: "rating" | "confidence", icon: string) => (
-    <fieldset className="scale" disabled={sending}>
-      <legend>{t(field)}</legend>
-      {[1, 2, 3, 4, 5].map((value) => (
-        <button key={value} type="button" aria-pressed={draft[field] === value} onClick={() => change({ [field]: value })}>
-          <span aria-hidden="true">{icon}</span> {value}
-        </button>
-      ))}
+  const scale = (field: "rating" | "confidence") => (
+    <fieldset className={FIELDSET} disabled={sending}>
+      <legend className={LEGEND}>{t(field)}</legend>
+      {/* Five of 48 px fit a 320 px screen: no icons, small gaps. */}
+      <div className="grid grid-cols-5 gap-1.5 sm:max-w-md sm:gap-2">
+        {[1, 2, 3, 4, 5].map((value) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={draft[field] === value}
+            onClick={() => change({ [field]: value })}
+            className={`${TOGGLE} font-display text-lg font-bold tabular-nums`}
+          >
+            {value}
+          </button>
+        ))}
+      </div>
     </fieldset>
   );
 
   return (
     <>
-      <h1>{locale === "hi" ? item.task.nameHi : item.task.nameEn}</h1>
+      <Title>{locale === "hi" ? item.task.nameHi : item.task.nameEn}</Title>
       {item.captureMode === "ASSISTED" && (
-        <p>
-          <span className="badge">
-            <span aria-hidden="true">🤝</span> {t("assisted")}
-          </span>
+        <p className="mt-2">
+          <Badge tone="neutral">
+            <PeopleIcon className="size-4 shrink-0" />
+            {t("assisted")}
+          </Badge>
         </p>
       )}
-      <p>
+      <p className="mt-3 text-sm text-muted">
         {t("deviceTime", { time: item.deviceCapturedAt ? dateTime(item.deviceCapturedAt) : t("timeUnknown") })}
         <br />
         {t("serverTime", { time: dateTime(item.serverReceivedAt) })}
       </p>
 
-      <h2>{t("photos")}</h2>
+      <h2 className="mt-8 text-lg font-bold">{t("photos")}</h2>
       <ReviewPhotos urls={item.photoUrls} refresh={freshPhotos} />
 
-      <h2>{t("note")}</h2>
-      {item.note ? <blockquote>{item.note}</blockquote> : <p>{t("noNote")}</p>}
+      <h2 className="mt-8 text-lg font-bold">{t("note")}</h2>
+      {item.note ? (
+        <blockquote className="m-0 mt-2 border-s-4 border-line ps-3 whitespace-pre-wrap">{item.note}</blockquote>
+      ) : (
+        <p className="mt-2 text-muted">{t("noNote")}</p>
+      )}
 
-      {rubric.length > 0 && (
-        <fieldset className="checklist" disabled={sending}>
-          <legend>{t("checklist")}</legend>
-          {rubric.map((each) => (
-            <label key={each.id}>
-              <input
+      <div className="mt-8 border-t border-line pt-2">
+        {rubric.length > 0 && (
+          <fieldset className={FIELDSET} disabled={sending}>
+            <legend className={LEGEND}>{t("checklist")}</legend>
+            {rubric.map((each) => (
+              <Choice
+                key={each.id}
                 type="checkbox"
                 checked={draft.checks[each.id] === true}
                 onChange={(e) => change({ checks: { ...draft.checks, [each.id]: e.target.checked } })}
-              />
-              {locale === "hi" ? each.textHi : each.textEn}
-            </label>
-          ))}
+              >
+                {locale === "hi" ? each.textHi : each.textEn}
+              </Choice>
+            ))}
+          </fieldset>
+        )}
+
+        <fieldset className={FIELDSET} disabled={sending}>
+          <legend className={LEGEND}>{t("decision")}</legend>
+          <div className="grid grid-cols-3 gap-2 sm:max-w-lg">
+            {DECISIONS.map(({ value, Icon, label }) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={draft.decision === value}
+                // Only an approval carries a rating, and a new one starts empty.
+                onClick={() => change({ decision: value, ...(!needsRating(value) && { rating: null }) })}
+                className={`${TOGGLE} min-h-20 flex-col leading-tight`}
+              >
+                <Icon className="size-6 shrink-0" />
+                {t(label)}
+              </button>
+            ))}
+          </div>
         </fieldset>
-      )}
 
-      <fieldset className="decisions" disabled={sending}>
-        <legend>{t("decision")}</legend>
-        {DECISIONS.map(({ value, icon, label }) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={draft.decision === value}
-            // Only an approval carries a rating, and a new one starts empty.
-            onClick={() => change({ decision: value, ...(!needsRating(value) && { rating: null }) })}
-          >
-            <span aria-hidden="true">{icon}</span> {t(label)}
-          </button>
-        ))}
-      </fieldset>
+        {needsRating(draft.decision) && (
+          <>
+            {scale("rating")}
+            <ExperimentalLabel className="mt-2" />
+          </>
+        )}
+        {scale("confidence")}
 
-      {needsRating(draft.decision) && (
-        <>
-          {scale("rating", "⭐")}
-          <ExperimentalLabel />
-        </>
-      )}
-      {scale("confidence", "🎯")}
+        <div className="mt-6 grid gap-1.5">
+          <label htmlFor="review-comment" className="font-display text-lg font-bold">
+            {t(needsComment(draft.decision) ? "commentRequiredHint" : "comment")}
+          </label>
+          <textarea
+            id="review-comment"
+            value={draft.comment}
+            onChange={(e) => change({ comment: e.target.value })}
+            maxLength={MAX_COMMENT_LENGTH}
+            rows={4}
+            disabled={sending}
+            aria-describedby="review-comment-count"
+            className={`${INPUT} resize-y`}
+          />
+          <p id="review-comment-count" className="text-end text-sm text-muted">
+            {draft.comment.length}/{MAX_COMMENT_LENGTH}
+          </p>
+        </div>
 
-      <label className="note">
-        {t(needsComment(draft.decision) ? "commentRequiredHint" : "comment")}
-        <textarea
-          value={draft.comment}
-          onChange={(e) => change({ comment: e.target.value })}
-          maxLength={MAX_COMMENT_LENGTH}
-          rows={4}
-          disabled={sending}
-        />
-      </label>
-      <p className="counter">
-        {draft.comment.length}/{MAX_COMMENT_LENGTH}
-      </p>
-
-      {problems.map((problem) => (
-        <p key={problem} role="alert">
-          <span aria-hidden="true">⚠️</span> {t(`problems.${problem}`)}
-        </p>
-      ))}
-      <button type="button" className="primary" onClick={send} disabled={sending}>
-        <span aria-hidden="true">📨</span> {t(sending ? "submitting" : "submit")}
-      </button>
+        <div className="mt-2 grid gap-2">
+          {problems.map((problem) => (
+            <Notice key={problem} tone="danger" role="alert">
+              {t(`problems.${problem}`)}
+            </Notice>
+          ))}
+        </div>
+        <Button variant="primary" onClick={send} disabled={sending} className="mt-5 min-h-14 w-full text-lg">
+          <SendIcon className="size-5 shrink-0" />
+          {t(sending ? "submitting" : "submit")}
+        </Button>
+      </div>
     </>
   );
 }

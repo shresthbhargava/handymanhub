@@ -7,6 +7,10 @@ import { AppHeader } from "@/components/AppHeader";
 import { CaptureFlow } from "@/components/CaptureFlow";
 import { Loading } from "@/components/Loading";
 import { RequireRole } from "@/components/RequireRole";
+import { Button } from "@/components/ui/Button";
+import { RetryIcon } from "@/components/ui/icons";
+import { Notice } from "@/components/ui/Notice";
+import { BackLink, Screen, Title } from "@/components/ui/Screen";
 import { useServices, useStoredSession } from "@/lib/services";
 import { loadTaskCatalogue, type TaskCatalogue } from "@/lib/tasks";
 
@@ -21,6 +25,7 @@ export default function CapturePage() {
 
 function Capture() {
   const t = useTranslations("capture");
+  const tCommon = useTranslations("common");
   const router = useRouter();
   const { api } = useServices();
   const session = useStoredSession();
@@ -44,23 +49,28 @@ function Capture() {
   if (!session || catalogue === undefined) return <Loading />;
 
   return (
-    <main>
-      <h1>{t("title")}</h1>
+    <Screen>
+      <BackLink href="/worker/">{tCommon("backHome")}</BackLink>
+      <Title>{t("title")}</Title>
       {catalogue === null ? (
         <>
-          <p role="alert">{t("noTasks")}</p>
-          <button
-            type="button"
+          <Notice tone="offline" role="alert" className="mt-5">
+            {t("noTasks")}
+          </Notice>
+          <Button
+            variant="secondary"
+            className="mt-4"
             onClick={() => {
               setCatalogue(undefined);
               setAttempt((n) => n + 1);
             }}
           >
-            <span aria-hidden="true">🔁</span> {t("retry")}
-          </button>
+            <RetryIcon className="size-5 shrink-0" />
+            {t("retry")}
+          </Button>
         </>
       ) : catalogue.tasks.length === 0 ? (
-        <p>{t("emptyTasks")}</p>
+        <p className="mt-5 text-muted">{t("emptyTasks")}</p>
       ) : (
         <CaptureFlow
           ownerUserId={session.userId}
@@ -69,6 +79,6 @@ function Capture() {
           onDone={() => router.replace("/worker/")}
         />
       )}
-    </main>
+    </Screen>
   );
 }

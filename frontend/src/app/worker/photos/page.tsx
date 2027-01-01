@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect } from "react";
@@ -8,6 +7,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { BookingPhotos } from "@/components/BookingPhotos";
 import { Loading } from "@/components/Loading";
 import { RequireRole } from "@/components/RequireRole";
+import { BackLink, Screen, Title } from "@/components/ui/Screen";
 import { useStoredSession } from "@/lib/services";
 
 /** Photos of a finished job (spec 4.7). */
@@ -31,12 +31,10 @@ function JobPhotos() {
   if (!session) return <Loading />;
 
   return (
-    <main>
-      <Link href="/worker/" className="button">
-        {t("back")}
-      </Link>
-      <h1>{t("title")}</h1>
+    <Screen>
+      <BackLink href="/worker/">{t("back")}</BackLink>
+      <Title>{t("title")}</Title>
       <BookingPhotos ownerUserId={session.userId} onDone={() => router.replace("/worker/")} />
-    </main>
+    </Screen>
   );
 }

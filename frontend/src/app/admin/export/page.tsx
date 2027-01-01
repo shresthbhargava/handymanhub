@@ -4,16 +4,19 @@ import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { AdminScreen } from "@/components/admin/AdminScreen";
 import { exportFileName, exportPath, exportProblem, saveBlob, type ExportKind } from "@/lib/adminData";
+import { Button } from "@/components/ui/Button";
+import { DownloadIcon } from "@/components/ui/icons";
 import { useServices } from "@/lib/services";
+import { Notice } from "@/components/ui/Notice";
 
 export default function ExportPage() {
   return <AdminScreen title="export">{(userId) => <Export userId={userId} />}</AdminScreen>;
 }
 
 const FILES = [
-  { kind: "competency", icon: "📊", label: "downloadCompetency" },
-  { kind: "ratings", icon: "📝", label: "downloadRatings" },
-  { kind: "bias-model", icon: "⚖️", label: "downloadBiasModel" },
+  { kind: "competency", label: "downloadCompetency" },
+  { kind: "ratings", label: "downloadRatings" },
+  { kind: "bias-model", label: "downloadBiasModel" },
 ] as const;
 
 type Outcome = { saved: string } | { problem: ReturnType<typeof exportProblem> };
@@ -50,27 +53,36 @@ function Export({ userId }: { userId: number }) {
 
   return (
     <>
-      <p>{t("exportHelp")}</p>
-      <div className="menu">
-        {FILES.map(({ kind, icon, label }) => (
-          <button key={kind} type="button" disabled={busy !== null} onClick={() => void download(kind)}>
-            <span aria-hidden="true">{icon}</span> {t(busy === kind ? "downloading" : label)}
-          </button>
+      <p className="mt-2 max-w-prose text-muted">{t("exportHelp")}</p>
+      <ul className="mt-6 grid max-w-xl gap-3">
+        {FILES.map(({ kind, label }) => (
+          <li key={kind}>
+            <Button
+              variant="secondary"
+              disabled={busy !== null}
+              onClick={() => void download(kind)}
+              className="w-full justify-start text-start"
+            >
+              <DownloadIcon className="size-5 shrink-0" />
+              {t(busy === kind ? "downloading" : label)}
+            </Button>
+          </li>
         ))}
+      </ul>
+      <div className="mt-5 max-w-xl">
+        {outcome && "saved" in outcome && (
+          <Notice tone="ok" role="status">
+            {t("downloaded", { file: outcome.saved })}
+          </Notice>
+        )}
+        {outcome && "problem" in outcome && (
+          <Notice tone="danger" role="alert">
+            {outcome.problem === "exportNotConfigured" || outcome.problem === "exportUnavailable"
+              ? t(outcome.problem)
+              : t(`problems.${outcome.problem}`)}
+          </Notice>
+        )}
       </div>
-      {outcome && "saved" in outcome && (
-        <p role="status">
-          <span aria-hidden="true">✅</span> {t("downloaded", { file: outcome.saved })}
-        </p>
-      )}
-      {outcome && "problem" in outcome && (
-        <p role="alert">
-          <span aria-hidden="true">⚠️</span>{" "}
-          {outcome.problem === "exportNotConfigured" || outcome.problem === "exportUnavailable"
-            ? t(outcome.problem)
-            : t(`problems.${outcome.problem}`)}
-        </p>
-      )}
     </>
   );
 }

@@ -9,6 +9,10 @@ import { MyWork } from "@/components/MyWork";
 import { OutboxStatus, useOutbox } from "@/components/OutboxStatus";
 import { RequireRole } from "@/components/RequireRole";
 import { SkillCard } from "@/components/SkillCard";
+import { buttonClass } from "@/components/ui/Button";
+import { CalendarIcon, CameraIcon, DocumentIcon, PassportIcon, ToolboxIcon } from "@/components/ui/icons";
+import { Notice } from "@/components/ui/Notice";
+import { NavRow, ROWS, Screen, Title } from "@/components/ui/Screen";
 import { applyPreferredLanguage, useLocale } from "@/i18n/I18nProvider";
 import type { MyConsent, MyEvidenceDto, MyProfile, SkillCardDto } from "@/lib/api/types";
 import { bookingsEnabled } from "@/lib/bookingsEnabled";
@@ -83,43 +87,60 @@ function Home({ session: { userId, name } }: { session: Session }) {
   }
 
   return (
-    <main>
-      <h1>{t("greeting", { name })}</h1>
+    // On a wide screen the skill card stands beside the rest; on a phone it comes before my work.
+    <Screen className="lg:grid lg:max-w-5xl lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:content-start lg:gap-x-14">
+      <Title>{t("greeting", { name })}</Title>
       {/* An offer only: capture below works whatever the consent version. */}
       {consentBehind && (
-        <p>
-          <Link href="/worker/consent/" className="button">
-            <span aria-hidden="true">📄</span> {tConsent("title")}
-          </Link>
-        </p>
+        <Link
+          href="/worker/consent/"
+          className="mt-5 flex min-h-12 items-center gap-3 rounded-md border-s-4 border-accent bg-surface py-2 ps-3 pe-4 font-semibold text-ink no-underline hover:underline"
+        >
+          <DocumentIcon className="size-6 shrink-0" />
+          {tConsent("title")}
+        </Link>
       )}
-      <SkillCard card={card} />
-      <Link href="/worker/capture/" className="button primary">
-        <span aria-hidden="true">📷</span> {tCapture("title")}
+      {/* The one thing this screen is for. */}
+      <Link href="/worker/capture/" className={`${buttonClass("primary")} mt-6 min-h-16 w-full gap-3 text-lg`}>
+        <CameraIcon className="size-7 shrink-0" />
+        {tCapture("title")}
       </Link>
-      {bookingsEnabled() && (
-        <Link href="/worker/bookings/" className="button">
-          <span aria-hidden="true">📅</span> {tBookings("title")}
-        </Link>
-      )}
-      {bookingsEnabled() && (
-        <Link href="/worker/photos/" className="button">
-          <span aria-hidden="true">🧰</span> {tJobPhotos("title")}
-        </Link>
-      )}
-      {passportsEnabled() && (
-        <Link href="/worker/passport/" className="button">
-          <span aria-hidden="true">🪪</span> {tPassport("title")}
-        </Link>
-      )}
       {items && <OutboxStatus items={items} activeId={activeId} taskName={taskName} />}
       {!items && unreadable && (
-        <p role="alert">
-          <span aria-hidden="true">⚠️</span> {tOutbox("readFailed")}
-        </p>
+        <Notice tone="danger" role="alert" className="mt-6">
+          {tOutbox("readFailed")}
+        </Notice>
       )}
+      {(bookingsEnabled() || passportsEnabled()) && (
+        <nav className="mt-8">
+          <ul className={ROWS}>
+            {bookingsEnabled() && (
+              <li>
+                <NavRow href="/worker/bookings/" Icon={CalendarIcon}>
+                  {tBookings("title")}
+                </NavRow>
+              </li>
+            )}
+            {bookingsEnabled() && (
+              <li>
+                <NavRow href="/worker/photos/" Icon={ToolboxIcon}>
+                  {tJobPhotos("title")}
+                </NavRow>
+              </li>
+            )}
+            {passportsEnabled() && (
+              <li>
+                <NavRow href="/worker/passport/" Icon={PassportIcon}>
+                  {tPassport("title")}
+                </NavRow>
+              </li>
+            )}
+          </ul>
+        </nav>
+      )}
+      <SkillCard card={card} className="lg:col-start-2 lg:row-span-6 lg:row-start-1 lg:mt-3 lg:self-start" />
       <MyWork work={work} taskName={taskName} />
-    </main>
+    </Screen>
   );
 }
 

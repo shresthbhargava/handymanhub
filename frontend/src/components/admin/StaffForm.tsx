@@ -6,10 +6,13 @@ import type { TradeResponse } from "@/lib/api/types";
 import { problemsFrom, type Problem } from "@/lib/onboarding";
 import { normalizePhone, PHONE, PIN } from "@/lib/phone";
 import { useServices } from "@/lib/services";
-import { Alerts, Input, only } from "./fields";
+import { Alerts, FORM, Input, only } from "./fields";
 import { LoadFailed } from "./LoadFailed";
 import { TradeSelect } from "./SupervisorPicker";
 import { useOnline } from "./useOnline";
+import { Button } from "@/components/ui/Button";
+import { PlusIcon } from "@/components/ui/icons";
+import { Notice } from "@/components/ui/Notice";
 
 type Props = { userId: number; role: "mentor" | "assessor"; onSending: (sending: boolean) => void };
 
@@ -47,8 +50,7 @@ export function StaffForm({ userId, role, onSending }: Props) {
     busy.current = true;
     setSending(true);
     onSending(true);
-    const body =
-      role === "mentor" ? { ...account, tradeId: Number(tradeId), yearsExperience: Number(years) } : account;
+    const body = role === "mentor" ? { ...account, tradeId: Number(tradeId), yearsExperience: Number(years) } : account;
     try {
       await api.request("POST", `/api/v1/admin/${role}s`, body, { asUser: userId, timeoutMs: 30_000 });
       form.reset();
@@ -68,7 +70,7 @@ export function StaffForm({ userId, role, onSending }: Props) {
 
   return (
     // post: a form sent without the script must never put a PIN in the URL.
-    <form method="post" noValidate onSubmit={submit}>
+    <form method="post" noValidate onSubmit={submit} className={FORM}>
       <Input label={t("name")} name="name" maxLength={100} problems={only(problems, "name", "nameCharacters")} />
       <Input
         label={t("phone")}
@@ -102,13 +104,14 @@ export function StaffForm({ userId, role, onSending }: Props) {
         )}
       />
       {created && (
-        <p role="status">
-          <span aria-hidden="true">✅</span> {t("created", { name: created })}
-        </p>
+        <Notice tone="ok" role="status">
+          {t("created", { name: created })}
+        </Notice>
       )}
-      <button type="submit" className="primary" disabled={sending}>
-        <span aria-hidden="true">➕</span> {sending ? t("saving") : t(role === "mentor" ? "createMentor" : "createAssessor")}
-      </button>
+      <Button variant="primary" type="submit" disabled={sending} className="min-h-14 text-lg">
+        <PlusIcon className="size-5 shrink-0" />
+        {sending ? t("saving") : t(role === "mentor" ? "createMentor" : "createAssessor")}
+      </Button>
     </form>
   );
 }
