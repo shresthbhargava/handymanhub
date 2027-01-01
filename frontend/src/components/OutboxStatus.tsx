@@ -10,12 +10,21 @@ import { Notice } from "./ui/Notice";
 import { ROW, ROWS } from "./ui/Screen";
 
 const RETRY_MS = 30_000;
+/**
+ * After the network returns, the waits between further tries while an item is
+ * still held up by the network: tries at 1, 3, 7 and 15 s after the first ends.
+ */
+const RECONNECT_RETRY_MS = [1_000, 2_000, 4_000, 8_000] as const;
 
 /**
  * The owner's queue, and what keeps it moving: it is sent when this mounts, as
  * soon as the network returns, and every 30 s while something is waiting.
  * Opening the app or the network returning is a fresh attempt, so neither waits
  * out a backoff that the lack of network caused.
+ * A phone often reports the network back before requests get through. So if
+ * the try the "online" event starts fails for want of network, it is tried
+ * again a few times over the next 15 s, rather than after a backoff that grew
+ * while the phone was offline.
  * items is undefined until it has been read.
  */
 export function useOutbox(ownerUserId: number) {
@@ -66,14 +75,35 @@ export function useOutbox(ownerUserId: number) {
 
   useEffect(() => {
     if (!pending) return;
-    const online = () => void wakeAndDrain();
+    // Bumped by each "online" event and by cleanup: an older round of tries stops.
+    let round = 0;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const waitingForNetwork = async () =>
+      (await outbox.list(ownerUserId)).some((item) => isUnsent(item) && item.lastErrorKind === "network");
+    // Each try starts once the last has ended, so none of them is only a call
+    // that joins a run which has already tried the item.
+    const reconnect = async (id: number, waits: readonly number[]) => {
+      await wakeAndDrain();
+      if (id !== round || waits.length === 0) return;
+      const waiting = await waitingForNetwork().catch(() => false);
+      // Offline again: the next "online" event starts over.
+      if (id !== round || !waiting || !navigator.onLine) return;
+      const [wait, ...rest] = waits;
+      retry = setTimeout(() => void reconnect(id, rest), wait);
+    };
+    const online = () => {
+      clearTimeout(retry);
+      void reconnect(++round, RECONNECT_RETRY_MS);
+    };
     window.addEventListener("online", online);
     const timer = setInterval(drain, RETRY_MS);
     return () => {
+      round++;
+      clearTimeout(retry);
       window.removeEventListener("online", online);
       clearInterval(timer);
     };
-  }, [pending, drain, wakeAndDrain]);
+  }, [pending, outbox, ownerUserId, drain, wakeAndDrain]);
 
   return { items, activeId, unreadable };
 }

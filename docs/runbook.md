@@ -429,7 +429,7 @@ Work captured on a phone (by a worker, or by a mentor for a worker) is first sav
 | Could not be sent: N (नहीं भेजे जा सके) | The server refused it for good (for example, the work was withdrawn, or a photo went missing from the phone). |
 | Nothing is waiting to be sent. (भेजने के लिए कुछ बाकी नहीं है।) | Everything captured on this phone, by this person, has reached the server. |
 
-- Sending happens only while the app is open: when it opens, when the network comes back, and every 30 seconds while something is waiting. Work left on a phone with the app closed waits until it is next opened. After server errors the gap grows, up to 5 minutes.
+- Sending happens only while the app is open: when it opens, when the network comes back, and every 30 seconds while something is waiting. If the try when the network comes back fails for want of network (phones often report the network before requests get through), it is tried again 1, 3, 7 and 15 seconds later. Work left on a phone with the app closed waits until it is next opened. After server errors the gap grows, up to 5 minutes.
 - A failed item can only be **deleted** (हटाएँ). The refusal cannot be fixed on the phone, so capture the task again as a new item.
 - Each person's items are sent only while that person is logged in on that phone (see [Reset a PIN, or a lost phone](#reset-a-pin-or-a-lost-phone)).
 - Only submitted items reach the backlog. The server never learns that an item failed on a phone, so failures appear in no report: coordinators learn of them from the worker.
