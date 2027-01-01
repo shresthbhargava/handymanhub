@@ -6,7 +6,10 @@ import com.handymanhub.AbstractIntegrationTest;
 import com.handymanhub.audit.AuditService;
 import com.handymanhub.audit.model.AuditEvent;
 import com.handymanhub.audit.repository.AuditEventRepository;
+import com.handymanhub.identity.ConsentMethod;
 import com.handymanhub.identity.ConsentRegistry;
+import com.handymanhub.identity.model.Consent;
+import com.handymanhub.identity.repository.ConsentRepository;
 import com.handymanhub.support.MutableClock;
 import com.handymanhub.support.PilotFixtures;
 import com.handymanhub.support.PilotFixtures.TestStaff;
@@ -30,7 +33,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -65,6 +67,7 @@ class ReconsentIntegrationTest extends AbstractIntegrationTest {
     @Autowired ConsentRegistry registry;
     @Autowired AuditEventRepository events;
     @Autowired AuditService audit;
+    @Autowired ConsentRepository consents;
     @Autowired PlatformTransactionManager transactionManager;
 
     private Instant start;
@@ -87,9 +90,9 @@ class ReconsentIntegrationTest extends AbstractIntegrationTest {
         assertNotEquals(old, id);
         assertEquals(List.of(id), activeIds(worker));
         assertEquals(Optional.of(CURRENT), registry.activeVersion(worker.userId()));
-        assertEquals(start, instant(old, "superseded_at"));
-        assertNull(instant(old, "withdrawn_at"));
-        assertNull(instant(id, "superseded_at"));
+        assertEquals(start, consent(old).getSupersededAt());
+        assertNull(consent(old).getWithdrawnAt());
+        assertNull(consent(id).getSupersededAt());
         Map<String, Object> row = jdbc.queryForMap("SELECT * FROM consents WHERE id = ?", id);
         assertEquals("en", row.get("LANGUAGE"));
         assertEquals("SELF", row.get("METHOD"));
@@ -131,7 +134,8 @@ class ReconsentIntegrationTest extends AbstractIntegrationTest {
         jdbc.update("DELETE FROM consents WHERE worker_user_id = ?", worker.userId());
 
         agree(worker, CURRENT, "hi").andExpect(result -> assertConflictConsentNeeded(result));
-        record(fixtures.admin(), worker, CURRENT, "hi", "SELF", null)
+        TestStaff admin = fixtures.admin();
+        record(admin, worker, CURRENT, "hi", "WITNESSED", admin.userId())
                 .andExpect(result -> assertConflictConsentNeeded(result));
 
         assertEquals(0, rows(worker));
@@ -164,7 +168,7 @@ class ReconsentIntegrationTest extends AbstractIntegrationTest {
         assertEquals(Optional.empty(), registry.activeVersion(worker.userId()));
         agree(worker, CURRENT, "hi").andExpect(result -> assertConflictConsentNeeded(result));
         // Onboarding's record sees no active consent either.
-        registry.record(worker.userId(), CURRENT, "hi", com.handymanhub.identity.ConsentMethod.SELF, null);
+        registry.record(worker.userId(), CURRENT, "hi", ConsentMethod.SELF, null);
         assertTrue(registry.hasActiveConsent(worker.userId()));
     }
 
@@ -181,10 +185,36 @@ class ReconsentIntegrationTest extends AbstractIntegrationTest {
         assertEquals(List.of(id), activeIds(worker));
         assertEquals(mentor.userId(), jdbc.queryForObject(
                 "SELECT witness_user_id FROM consents WHERE id = ?", Long.class, id));
-        AuditEvent event = onlyAuditRow(id);
-        assertEquals(mentor.userId(), event.getActorUserId());
-        assertEquals("MENTOR", event.getActorRole());
+        // The witness attests; the admin who keyed it in is recorded too.
+        List<AuditEvent> rows = auditRows(id);
+        assertEquals(List.of("CONSENT_RECORDED", "CONSENT_RECORDED_FOR_WORKER"),
+                rows.stream().map(AuditEvent::getAction).toList());
+        assertEquals(mentor.userId(), rows.get(0).getActorUserId());
+        assertEquals("MENTOR", rows.get(0).getActorRole());
+        assertEquals(admin.userId(), rows.get(1).getActorUserId());
+        assertEquals("ADMIN", rows.get(1).getActorRole());
+        assertEquals(Map.of("version", CURRENT, "witnessUserId", mentor.userId().intValue()),
+                json.readValue(rows.get(1).getDetailsJson(), Map.class));
+        long audits = auditCount();
+
         assertEquals(id, consentId(record(admin, worker, CURRENT, "hi", "WITNESSED", admin.userId()), 200));
+
+        assertEquals(audits, auditCount());
+    }
+
+    // A worker who can read agrees on their own phone.
+    @Test
+    void staffCannotRecordASelfConsent() throws Exception {
+        TestWorker worker = behind();
+        TestStaff admin = fixtures.admin();
+        long audits = auditCount();
+
+        for (Long witness : new Long[] {null, admin.userId()}) {
+            assertEquals(400, status(record(admin, worker, CURRENT, "hi", "SELF", witness)));
+        }
+
+        assertEquals(1, rows(worker));
+        assertEquals(audits, auditCount());
     }
 
     @Test
@@ -194,7 +224,6 @@ class ReconsentIntegrationTest extends AbstractIntegrationTest {
         Long assessor = fixtures.assessor().userId();
         Long customer = fixtures.customer().userId();
 
-        refused("A self consent has no witness", admin, worker, "SELF", admin.userId());
         refused("A witnessed consent needs a witness", admin, worker, "WITNESSED", null);
         refused("The witness cannot be the worker", admin, worker, "WITNESSED", worker.userId());
         refused("The witness must be an admin or a mentor", admin, worker, "WITNESSED", assessor);
@@ -256,6 +285,31 @@ class ReconsentIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
+    @Test
+    void myConsentWithoutAnActiveConsentNamesNoVersion() throws Exception {
+        TestWorker worker = fixtures.worker(null);
+        jdbc.update("DELETE FROM consents WHERE worker_user_id = ?", worker.userId());
+
+        Map<String, Object> expected = new HashMap<>();
+        expected.put("activeVersion", null);
+        expected.put("currentVersion", CURRENT);
+        expected.put("upToDate", false);
+        assertEquals(expected, myConsent(worker));
+    }
+
+    @Test
+    void theWorkerListShowsTheNewestActiveVersionPastSupersededRows() throws Exception {
+        TestWorker worker = behind();
+        consentId(agree(worker, CURRENT, "hi"), 201);
+        // History that looks newer than the active row.
+        consents.saveAndFlush(new Consent(worker.userId(), "consent-gone", "hi", ConsentMethod.SELF, null,
+                start.plusSeconds(3600)));
+        jdbc.update("UPDATE consents SET superseded_at = ? WHERE worker_user_id = ? AND version = 'consent-gone'",
+                java.sql.Timestamp.from(start), worker.userId());
+
+        assertEquals(CURRENT, entry(workerList(fixtures.admin().token()), worker).path("activeVersion").asText());
+    }
+
     // ── withdrawal ───────────────────────────────────────────────
 
     @Test
@@ -279,9 +333,9 @@ class ReconsentIntegrationTest extends AbstractIntegrationTest {
 
         assertFalse(registry.hasActiveConsent(worker.userId()));
         assertEquals(List.of(), activeIds(worker));
-        assertNotNull(instant(id, "withdrawn_at"));
-        assertNull(instant(old, "withdrawn_at"));
-        assertNotNull(instant(old, "superseded_at"));
+        assertNotNull(consent(id).getWithdrawnAt());
+        assertNull(consent(old).getWithdrawnAt());
+        assertNotNull(consent(old).getSupersededAt());
         assertEquals(before + 1, withdrawals());
     }
 
@@ -486,20 +540,26 @@ class ReconsentIntegrationTest extends AbstractIntegrationTest {
                 Integer.class, worker.userId());
     }
 
-    private Instant instant(Long consentId, String column) {
-        return Optional.ofNullable(jdbc.queryForObject("SELECT " + column + " FROM consents WHERE id = ?",
-                java.time.OffsetDateTime.class, consentId)).map(java.time.OffsetDateTime::toInstant).orElse(null);
-    }
-
     private long withdrawals() {
         return registry.withdrawalsBetween(Instant.EPOCH, Instant.parse("2999-01-01T00:00:00Z"));
     }
 
+    private List<AuditEvent> auditRows(Long consentId) {
+        return events.findByEntityTypeAndEntityIdOrderByIdAsc("consent", String.valueOf(consentId));
+    }
+
     private AuditEvent onlyAuditRow(Long consentId) {
-        List<AuditEvent> found = new ArrayList<>(
-                events.findByEntityTypeAndEntityIdOrderByIdAsc("consent", String.valueOf(consentId)));
+        List<AuditEvent> found = auditRows(consentId);
         assertEquals(1, found.size());
         assertEquals("CONSENT_RECORDED", found.get(0).getAction());
         return found.get(0);
+    }
+
+    private int auditCount() {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM audit_events", Integer.class);
+    }
+
+    private Consent consent(Long id) {
+        return consents.findById(id).orElseThrow();
     }
 }

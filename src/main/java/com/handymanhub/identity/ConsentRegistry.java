@@ -71,27 +71,21 @@ public class ConsentRegistry {
     public record Reconsent(Long consentId, boolean created) {}
 
     /**
-     * Moves a worker who has an active consent to the current version, and
-     * returns the id of their active consent. The old row is marked superseded,
-     * which is not a withdrawal. A worker already on the current version keeps
-     * the row they have. Without an active consent this is a conflict: it is not
-     * onboarding.
+     * Moves a worker who has an active consent to the current version. The old
+     * row is marked superseded, which is not a withdrawal. A worker already on
+     * the current version keeps the row they have, and nothing is audited.
+     * Without an active consent this is a conflict: it is not onboarding.
+     *
+     * <p>{@code recordedBy} is the admin recording it for the worker, and null
+     * when the worker agrees themselves. Staff can only record a witnessed one:
+     * a worker who can read agrees on their own phone.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public Long reconsent(Long workerUserId, String version, String language, ConsentMethod method,
-                          Long witnessUserId) {
-        return supersede(workerUserId, version, language, method, witnessUserId).consentId();
-    }
-
-    /** {@link #reconsent}, also saying whether a row was added. */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    public Reconsent reconsentReporting(Long workerUserId, String version, String language,
-                                        ConsentMethod method, Long witnessUserId) {
-        return supersede(workerUserId, version, language, method, witnessUserId);
-    }
-
-    private Reconsent supersede(Long workerUserId, String version, String language, ConsentMethod method,
-                                Long witnessUserId) {
+    public Reconsent reconsent(Long workerUserId, String version, String language, ConsentMethod method,
+                               Long witnessUserId, User recordedBy) {
+        if (recordedBy != null && method != ConsentMethod.WITNESSED) {
+            throw new IllegalArgumentException("A consent recorded for a worker must be witnessed");
+        }
         // The lock also holds off a withdrawal until this commits, and waits for one under way.
         User consenter = checkedConsenter(workerUserId, version, language, method, witnessUserId);
         Consent active = active(workerUserId)
@@ -103,6 +97,12 @@ public class ConsentRegistry {
         consents.supersedeActive(workerUserId, now);
         Long id = insert(consenter, workerUserId, version, language, method, witnessUserId, now,
                 Map.of("supersedes", active.getVersion()));
+        if (recordedBy != null) {
+            // The attester is on the row above; this says who keyed it in.
+            auditService.record(new AuditActor(recordedBy.getId(), recordedBy.getRole().name()),
+                    "CONSENT_RECORDED_FOR_WORKER", "consent", String.valueOf(id),
+                    Map.of("version", version, "witnessUserId", witnessUserId));
+        }
         return new Reconsent(id, true);
     }
 

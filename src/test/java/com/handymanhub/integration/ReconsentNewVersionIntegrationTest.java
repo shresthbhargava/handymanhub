@@ -28,11 +28,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 // The release that moves consent.current-version: a worker who agreed to
 // consent-v1 is behind until they agree to the new text. Its own database, so
-// that starting this context doesn't recreate the other tests' tables.
+// that starting this context doesn't recreate the other tests' tables. The whole
+// datasource is pinned, as in FlywayOnH2IntegrationTest: CI's MySQL job sets the
+// driver, dialect and schema handling through environment variables.
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
         "consent.current-version=consent-test-v2",
-        "spring.datasource.url=jdbc:h2:mem:reconsent_v2;MODE=MySQL"})
+        "spring.datasource.url=jdbc:h2:mem:reconsent_v2;MODE=MySQL",
+        "spring.datasource.driver-class-name=org.h2.Driver",
+        "spring.datasource.username=sa",
+        "spring.datasource.password=",
+        "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect",
+        "spring.flyway.enabled=false",
+        "spring.jpa.hibernate.ddl-auto=create-drop"})
 class ReconsentNewVersionIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired MockMvc mvc;

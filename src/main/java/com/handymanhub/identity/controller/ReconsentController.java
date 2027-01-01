@@ -50,19 +50,20 @@ public class ReconsentController {
     @PostMapping("/me/consent")
     public ResponseEntity<ConsentIdDto> agree(@AuthenticationPrincipal User worker,
                                               @Valid @RequestBody AgreeRequestDto request) {
-        return answer(consents.reconsentReporting(worker.getId(), request.version(), request.language(),
-                ConsentMethod.SELF, null));
+        return answer(consents.reconsent(worker.getId(), request.version(), request.language(),
+                ConsentMethod.SELF, null, null));
     }
 
     @Operation(summary = "Record a worker's agreement to the current consent version",
             description = "For a worker who can't read it: staff read it aloud and a witness attests.")
     @PostMapping("/admin/workers/{workerProfileId}/consent")
-    public ResponseEntity<ConsentIdDto> record(@PathVariable Long workerProfileId,
+    public ResponseEntity<ConsentIdDto> record(@AuthenticationPrincipal User admin,
+                                               @PathVariable Long workerProfileId,
                                                @Valid @RequestBody WorkerConsentRequestDto request) {
         WorkerRef worker = profiles.workerByProfileId(workerProfileId)
                 .orElseThrow(() -> new ResourceNotFoundException("Worker profile", workerProfileId));
-        return answer(consents.reconsentReporting(worker.userId(), request.version(), request.language(),
-                ConsentMethod.valueOf(request.method()), request.witnessUserId()));
+        return answer(consents.reconsent(worker.userId(), request.version(), request.language(),
+                ConsentMethod.valueOf(request.method()), request.witnessUserId(), admin));
     }
 
     private static ResponseEntity<ConsentIdDto> answer(ConsentRegistry.Reconsent reconsent) {
