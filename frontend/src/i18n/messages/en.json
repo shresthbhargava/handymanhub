@@ -615,6 +615,8 @@
     "notNow": "Not now",
     "loadFailed": "Could not load the consent text. Check your connection.",
     "failed": "Your answer was not recorded. Check your connection and try again.",
-    "changed": "The text has changed. Read it again."
+    "changed": "The text has changed. Read it again.",
+    "askCoordinator": "Ask the pilot coordinator.",
+    "tryAgain": "Your answer was not recorded. Try again."
   }
 }

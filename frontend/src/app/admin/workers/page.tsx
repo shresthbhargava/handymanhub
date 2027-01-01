@@ -142,6 +142,16 @@ function Workers({ userId }: { userId: number }) {
           <span aria-hidden="true">✅</span> {t(done.key, { name: done.name })}
         </p>
       )}
+      {currentConsent.data === null && (
+        <>
+          <p role="alert">
+            <span aria-hidden="true">📵</span> {t("consentFailed")}
+          </p>
+          <button type="button" onClick={currentConsent.reload}>
+            <span aria-hidden="true">🔁</span> {t("retry")}
+          </button>
+        </>
+      )}
       {list.length === 0 && <p>{t("noWorkers")}</p>}
       <ul className="rows">
         {list.map((worker) => {

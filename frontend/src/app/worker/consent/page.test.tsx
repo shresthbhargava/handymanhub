@@ -105,6 +105,40 @@ describe("new consent page", () => {
     expect(agree().disabled).toBe(false);
   });
 
+  // The server refused it: not something a better connection would fix.
+  it("sendsTheWorkerToTheCoordinatorWhenTheServerRefuses", async () => {
+    for (const [status, message] of [
+      [409, "consentNeeded"],
+      [400, "Consent language must be hi or en"],
+    ] as const) {
+      answers.set(AGREE, () => {
+        throw new ApiError(status, { message });
+      });
+      await open();
+
+      await act(async () => {
+        fireEvent.click(agree());
+      });
+
+      expect(screen.getByRole("alert").textContent).toContain(hi.consent.askCoordinator);
+      expect(screen.queryByText(hi.consent.failed, { exact: false })).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("doesNotBlameTheConnectionForAServerError", async () => {
+    answers.set(AGREE, () => {
+      throw new ApiError(500, null);
+    });
+    await open();
+
+    await act(async () => {
+      fireEvent.click(agree());
+    });
+
+    expect(screen.getByRole("alert").textContent).toContain(hi.consent.tryAgain);
+  });
+
   // The version moved while the page was open: the new text must be read first.
   it("showsTheNewTextWhenTheVersionShownIsStale", async () => {
     answers.set(AGREE, () => {

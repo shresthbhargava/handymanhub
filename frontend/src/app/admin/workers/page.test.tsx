@@ -99,6 +99,23 @@ describe("admin: record new consent", () => {
     expect(recordButton("Unconsented Worker")).toBeNull();
   });
 
+  it("saysSoAndOffersARetryWhenTheCurrentVersionCannotBeLoaded", async () => {
+    const current = answers.get("GET /api/v1/consent/current?lang=hi")!;
+    answers.delete("GET /api/v1/consent/current?lang=hi");
+    await open();
+
+    // The list itself still works; only who is behind is unknown.
+    expect(recordButton("Behind Worker")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain(hi.admin.consentFailed);
+
+    answers.set("GET /api/v1/consent/current?lang=hi", current);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: hi.admin.retry }));
+    });
+    expect(recordButton("Behind Worker")).not.toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("recordsAWitnessedConsentInTheChosenLanguage", async () => {
     answers.set(RECORD, () => ({ consentId: 9 }));
     await openForm();

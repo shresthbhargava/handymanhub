@@ -16,6 +16,16 @@ import { problemsFrom } from "@/lib/onboarding";
 import { useServices, useStoredSession } from "@/lib/services";
 import { useIsOnline } from "@/lib/useIsOnline";
 
+type Problem = "changed" | "askCoordinator" | "tryAgain" | "failed";
+
+/** What to tell the worker. "failed" blames the connection, so only a network error gets it. */
+function problemOf(e: unknown): Problem {
+  if (!(e instanceof ApiError)) return "failed";
+  if (problemsFrom(e).includes("consentStale")) return "changed";
+  // Refused: trying again won't help, and only the coordinator can find out why.
+  return e.status === 400 || e.status === 409 ? "askCoordinator" : "tryAgain";
+}
+
 /** The worker reads the current consent and agrees to it, or leaves it for later. */
 export default function NewConsentPage() {
   return (
@@ -42,7 +52,7 @@ function NewConsent({ userId }: { userId: number }) {
   const online = useIsOnline();
   // Online only, and not kept on the phone: what is agreed to must be the current text.
   const consent = useOnline<ConsentText>(userId, `/api/v1/consent/current?lang=${locale}`);
-  const [problem, setProblem] = useState<"failed" | "changed" | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
   const [sending, setSending] = useState(false);
   // State lags a double tap; this doesn't.
   const busy = useRef(false);
@@ -70,9 +80,9 @@ function NewConsent({ userId }: { userId: number }) {
     } catch (e) {
       console.warn("Could not record the consent", e);
       // The version moved while this page was open: the new text must be read first.
-      const stale = e instanceof ApiError && problemsFrom(e).includes("consentStale");
-      setProblem(stale ? "changed" : "failed");
-      if (stale) reload();
+      const next = problemOf(e);
+      setProblem(next);
+      if (next === "changed") reload();
     }
     busy.current = false;
     setSending(false);
