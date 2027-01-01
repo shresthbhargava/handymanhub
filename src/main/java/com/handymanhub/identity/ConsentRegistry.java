@@ -15,6 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -58,6 +60,55 @@ public class ConsentRegistry {
                        Long witnessUserId) {
         // Locked until commit, so two requests for one worker can't both see
         // "no active consent" and both insert.
+        User consenter = checkedConsenter(workerUserId, version, language, method, witnessUserId);
+        if (consents.existsByWorkerUserIdAndWithdrawnAtIsNullAndSupersededAtIsNull(workerUserId)) {
+            throw new ConflictException("Worker already has active consent");
+        }
+        return insert(consenter, workerUserId, version, language, method, witnessUserId, now(), Map.of());
+    }
+
+    /** consentId is the worker's active consent; created is false if they already had it. */
+    public record Reconsent(Long consentId, boolean created) {}
+
+    /**
+     * Moves a worker who has an active consent to the current version, and
+     * returns the id of their active consent. The old row is marked superseded,
+     * which is not a withdrawal. A worker already on the current version keeps
+     * the row they have. Without an active consent this is a conflict: it is not
+     * onboarding.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Long reconsent(Long workerUserId, String version, String language, ConsentMethod method,
+                          Long witnessUserId) {
+        return supersede(workerUserId, version, language, method, witnessUserId).consentId();
+    }
+
+    /** {@link #reconsent}, also saying whether a row was added. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Reconsent reconsentReporting(Long workerUserId, String version, String language,
+                                        ConsentMethod method, Long witnessUserId) {
+        return supersede(workerUserId, version, language, method, witnessUserId);
+    }
+
+    private Reconsent supersede(Long workerUserId, String version, String language, ConsentMethod method,
+                                Long witnessUserId) {
+        // The lock also holds off a withdrawal until this commits, and waits for one under way.
+        User consenter = checkedConsenter(workerUserId, version, language, method, witnessUserId);
+        Consent active = active(workerUserId)
+                .orElseThrow(() -> new ConflictException("consentNeeded"));
+        if (active.getVersion().equals(version)) {
+            return new Reconsent(active.getId(), false);
+        }
+        Instant now = now();
+        consents.supersedeActive(workerUserId, now);
+        Long id = insert(consenter, workerUserId, version, language, method, witnessUserId, now,
+                Map.of("supersedes", active.getVersion()));
+        return new Reconsent(id, true);
+    }
+
+    /** Locks the worker, checks the request and returns who is attesting to it. */
+    private User checkedConsenter(Long workerUserId, String version, String language, ConsentMethod method,
+                                  Long witnessUserId) {
         User worker = users.findByIdForUpdate(workerUserId)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown worker"));
         if (worker.getRole() != User.Role.WORKER) {
@@ -69,22 +120,30 @@ public class ConsentRegistry {
         if (language == null || !LANGUAGES.contains(language)) {
             throw new IllegalArgumentException("Consent language must be hi or en");
         }
-        User consenter = consenter(worker, method, witnessUserId);
-        if (consents.existsByWorkerUserIdAndWithdrawnAtIsNull(workerUserId)) {
-            throw new ConflictException("Worker already has active consent");
-        }
+        return consenter(worker, method, witnessUserId);
+    }
 
+    private Long insert(User consenter, Long workerUserId, String version, String language, ConsentMethod method,
+                        Long witnessUserId, Instant givenAt, Map<String, Object> more) {
         Consent consent = consents.save(new Consent(
-                workerUserId, version, language, method, witnessUserId, now()));
+                workerUserId, version, language, method, witnessUserId, givenAt));
+        Map<String, Object> details = new HashMap<>(more);
+        details.put("version", version);
+        details.put("language", language);
+        details.put("method", method.name());
         auditService.record(new AuditActor(consenter.getId(), consenter.getRole().name()),
-                "CONSENT_RECORDED", "consent", String.valueOf(consent.getId()),
-                Map.of("version", version, "language", language, "method", method.name()));
+                "CONSENT_RECORDED", "consent", String.valueOf(consent.getId()), details);
         return consent.getId();
+    }
+
+    private Optional<Consent> active(Long workerUserId) {
+        return consents.findFirstByWorkerUserIdAndWithdrawnAtIsNullAndSupersededAtIsNullOrderByGivenAtDescIdDesc(
+                workerUserId);
     }
 
     @Transactional(readOnly = true)
     public boolean hasActiveConsent(Long workerUserId) {
-        return consents.existsByWorkerUserIdAndWithdrawnAtIsNull(workerUserId);
+        return consents.existsByWorkerUserIdAndWithdrawnAtIsNullAndSupersededAtIsNull(workerUserId);
     }
 
     /**
@@ -94,8 +153,21 @@ public class ConsentRegistry {
      */
     @Transactional(readOnly = true)
     public Optional<String> activeVersion(Long workerUserId) {
-        return consents.findFirstByWorkerUserIdAndWithdrawnAtIsNullOrderByGivenAtDescIdDesc(workerUserId)
-                .map(Consent::getVersion);
+        return active(workerUserId).map(Consent::getVersion);
+    }
+
+    /** {@link #activeVersion} for several workers at once; one with none is left out. */
+    @Transactional(readOnly = true)
+    public Map<Long, String> activeVersions(Collection<Long> workerUserIds) {
+        Map<Long, String> versions = new HashMap<>();
+        consents.findByWorkerUserIdInAndWithdrawnAtIsNullAndSupersededAtIsNullOrderByGivenAtAscIdAsc(workerUserIds)
+                .forEach(consent -> versions.put(consent.getWorkerUserId(), consent.getVersion()));
+        return versions;
+    }
+
+    /** The version a consent recorded now must name. */
+    public String currentVersion() {
+        return currentVersion;
     }
 
     /**

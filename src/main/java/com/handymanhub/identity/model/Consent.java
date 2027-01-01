@@ -5,8 +5,9 @@ import jakarta.persistence.*;
 
 import java.time.Instant;
 
-// A record of what a worker agreed to. Only withdrawnAt ever changes, through
-// ConsentRepository.withdrawActive, so there are no setters.
+// A record of what a worker agreed to. Only withdrawnAt and supersededAt ever
+// change, through ConsentRepository's updates, so there are no setters. It is
+// active while both are null.
 @Entity
 @Table(name = "consents")
 public class Consent {
@@ -37,6 +38,10 @@ public class Consent {
     @Column(name = "withdrawn_at")
     private Instant withdrawnAt;
 
+    // Set when a re-consent replaced it. Not a withdrawal.
+    @Column(name = "superseded_at")
+    private Instant supersededAt;
+
     protected Consent() {}
 
     public Consent(Long workerUserId, String version, String language, ConsentMethod method,
@@ -57,4 +62,5 @@ public class Consent {
     public Long getWitnessUserId()   { return witnessUserId; }
     public Instant getGivenAt()      { return givenAt; }
     public Instant getWithdrawnAt()  { return withdrawnAt; }
+    public Instant getSupersededAt() { return supersededAt; }
 }

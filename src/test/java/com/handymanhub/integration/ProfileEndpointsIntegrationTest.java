@@ -112,8 +112,11 @@ class ProfileEndpointsIntegrationTest extends AbstractIntegrationTest {
             assertEquals(List.of(first.workerProfileId(), second.workerProfileId()),
                     mine.stream().map(row -> row.get("workerProfileId").asLong()).toList());
             JsonNode row = mine.get(0);
-            assertEquals(List.of("workerProfileId", "userId", "workerListingId", "name", "district",
-                    "supervisingMentorProfileId"), fieldNames(row));
+            List<String> fields = new java.util.ArrayList<>(List.of(
+                    "workerProfileId", "userId", "workerListingId", "name", "district", "supervisingMentorProfileId"));
+            // The consent version is the admin's business only.
+            if (staff == admin) fields.add("activeVersion");
+            assertEquals(fields, fieldNames(row));
             assertEquals(first.userId(), row.get("userId").asLong());
             assertEquals(first.workerListingId(), row.get("workerListingId").asLong());
             assertEquals(prefix + "A", row.get("name").asText());
