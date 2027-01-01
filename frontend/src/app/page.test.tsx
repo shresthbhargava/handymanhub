@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/i18n/I18nProvider";
 import en from "@/i18n/messages/en.json";
 import hi from "@/i18n/messages/hi.json";
+import site from "@/i18n/messages/site/hi.json";
 import type { Session } from "@/lib/session/session";
 import Home from "./page";
 
@@ -16,7 +17,11 @@ vi.mock("@/lib/services", async (original) => ({
   useServices: () => ({ api: { logout: vi.fn() }, session: { load: vi.fn(async () => state.session) }, outbox: { list: vi.fn(async () => []) } }),
   useStoredSession: () => state.session,
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, push: vi.fn(), prefetch: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, push: vi.fn(), prefetch: vi.fn() }), usePathname: () => "/" }));
+vi.mock("@/components/site/siteFonts", () => ({
+  displayLatin: { variable: "" },
+  instrumentSerif: { variable: "" },
+}));
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => (
     <a href={href} {...rest}>
@@ -57,6 +62,29 @@ describe("homepage", () => {
       expect(actions.getByRole("link", { name: messages.landing.verify }).getAttribute("href")).toBe("/verify/");
       cleanup();
     }
+  });
+
+  // e2e/login.spec.ts clicks the one link in <main> with exactly this name.
+  it("mainHasExactlyOneLinkWithTheHeroLoginName", () => {
+    for (const [messages, locale] of [
+      [hi, "hi"],
+      [en, "en"],
+    ] as const) {
+      localStorage.setItem("hunarsetu.locale", locale);
+      renderHome();
+
+      const links = within(screen.getByRole("main")).getAllByRole("link", { name: messages.landing.login });
+      expect(links).toHaveLength(1);
+      expect(links[0].getAttribute("href")).toBe("/login/");
+      cleanup();
+    }
+  });
+
+  it("saysThePhotosAreIllustrative", () => {
+    renderHome();
+    expect(within(hero()).getByText(site.photos.caption)).toBeDefined();
+    expect(screen.getAllByText(site.photos.caption).length).toBeGreaterThanOrEqual(2);
+    expect(within(screen.getByRole("contentinfo")).getByText(site.footer.photosNote)).toBeDefined();
   });
 
   // Anti-goal: the passport is never shown as a certificate, or with a score.
