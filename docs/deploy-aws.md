@@ -36,23 +36,19 @@ On its first boot, the server also installs Docker, a 2 GB swap file, automatic 
 
 1. Download the template from GitHub: open the file, then *Download raw file*.
 2. In the console, check the region is **Mumbai**. Then go to *CloudFormation → Create stack → With new resources*, choose *Upload a template file*, and pick `hunarsetu.yaml`.
-3. **Get the Ubuntu image ID.** Click the **CloudShell** icon (`>_`) in the console's top bar, wait for the prompt, and paste:
-   ```bash
-   aws ssm get-parameter --region ap-south-1 --name /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id --query Parameter.Value --output text
-   ```
-   It prints an ID like `ami-0abc123…`. Copy it. The template takes a fixed ID on purpose: a live lookup would replace the server with an empty one the next time the stack is updated.
-4. **Stack name:** `hunarsetu`. **Parameters:**
+3. **Stack name:** `hunarsetu`. **Parameters:**
    - **VercelOrigin:** your Vercel production URL, exactly, with no trailing slash, for example `https://handymanhub-frontend.vercel.app`.
    - **BucketSuffix:** something of your own, such as your name in lowercase. Bucket names must be unique across all of AWS.
-   - **UbuntuAmi:** the ID from CloudShell.
    - Leave the rest as they are.
-5. Tick *I acknowledge that AWS CloudFormation might create IAM resources* (on the last page or on *Configure stack options*), and create the stack.
-6. Wait for **CREATE_COMPLETE**, which takes about 5 minutes. Then open the stack's **Outputs** tab: every value below comes from there.
+4. Tick *I acknowledge that AWS CloudFormation might create IAM resources* (on the last page or on *Configure stack options*), and create the stack.
+5. Wait for **CREATE_COMPLETE**, which takes about 5 minutes. Then open the stack's **Outputs** tab: every value below comes from there.
 
 If the stack fails, the *Events* tab names the resource and the reason. Two common causes:
 - **A bucket name is taken:** delete the stack and choose another `BucketSuffix`.
 - **After any failed attempt,** the buckets stay behind, because they are kept on purpose. Before retrying with the same `BucketSuffix`, delete the empty `hunarsetu-evidence-<suffix>` and `hunarsetu-backups-<suffix>` buckets in S3, or use a new suffix.
 - **No default VPC:** some older accounts deleted theirs. Create one with *VPC → Your VPCs → Actions → Create default VPC*.
+
+**Never use *Update stack* on this stack.** CloudFormation would look the Ubuntu image up again, and a newer build replaces the server with an empty one. Every later change is made directly instead (see "Running it" below).
 
 **Deleting the stack keeps both buckets and the server's disk on purpose,** so a wrong click can't destroy participants' data. See "Stopping everything" at the end for how to remove them.
 
@@ -173,7 +169,7 @@ Then **delete the `ADMIN_EMAIL` and `ADMIN_PASSWORD` lines** from `.env`, and ru
    - `NEXT_PUBLIC_API_BASE_URL=https://<API_DOMAIN>`
    - `NEXT_PUBLIC_MEDIA_ORIGIN=https://s3.ap-south-1.amazonaws.com`. Photo links are path-style, so the origin has no bucket name in it.
    - `NEXT_PUBLIC_VERIFY_ORIGIN=<the production app's URL>`
-2. Put the Vercel production URL in `.env` as `APP_CORS_ALLOWED_ORIGINS`, and in the template's **VercelOrigin** (if it changed, update the stack with the new value).
+2. Put the Vercel production URL in `.env` as `APP_CORS_ALLOWED_ORIGINS`, and in the photos bucket's CORS rule. It is already there from **VercelOrigin**; if the URL changes later, edit it in *S3 → the photos bucket → Permissions → Cross-origin resource sharing*, not by updating the stack.
 3. Apply it with `./scripts/deploy.sh --no-pull --no-build`.
 
 ### Check it works before anyone relies on it
@@ -205,7 +201,7 @@ Run these in `~/handymanhub/deploy/vm`:
 - **Never run `docker compose down -v`.** The `-v` deletes the database. `docker compose down` and `docker compose restart` are safe.
 - **Run `./scripts/deploy.sh` at least monthly,** even with no new code. It picks up security updates for MySQL, Caddy and Java. Ubuntu updates itself; reboot when `/var/run/reboot-required` exists.
 - **Rotating secrets, database passwords and restoring the live database:** see [Rotating secrets](runbook.md#rotating-secrets) and [Backup and restore](runbook.md#backup-and-restore) in the runbook, and the comments in `scripts/restore.sh`.
-- **Memory:** if the backend restarts on its own, check whether it was killed for lack of memory: `docker inspect -f '{{.State.OOMKilled}}' $(docker compose ps -q backend)` prints `true` if so (also `sudo journalctl -k | grep -i oom`). A larger instance type, such as t3.medium (4 GB), is the fix. t3.medium needs the paid plan first. Then choose *Update stack → Make a direct update*, but **preview it as a change set** and go ahead only if the `Server` row says **Replacement: False**. Changing only **InstanceType** restarts the server and keeps its IP and data. **Never change UbuntuAmi:** that replaces the server with an empty one.
+- **Memory:** if the backend restarts on its own, check whether it was killed for lack of memory: `docker inspect -f '{{.State.OOMKilled}}' $(docker compose ps -q backend)` prints `true` if so (also `sudo journalctl -k | grep -i oom`). A larger instance type, such as t3.medium (4 GB), is the fix. t3.medium needs the paid plan first. Change it in EC2, not CloudFormation: *EC2 → Instances →* `hunarsetu` *→ Instance state → Stop*, then *Actions → Instance settings → Change instance type*, then *Start*. The IP and data stay the same.
 - **Stopping everything at the end:**
   1. Take a last backup and download the exports you need.
   2. Delete both users' access keys: *IAM → Users →* each `hunarsetu-` user *→ Security credentials → Access keys → Actions → Deactivate*, then *Delete*. Until then, the stack can't delete those users.

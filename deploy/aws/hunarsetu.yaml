@@ -22,16 +22,15 @@ Parameters:
     Type: String
     Default: t3.small
     AllowedValues: [t3.small, t3.medium]
-    Description: t3.small (2 GB) for the pilot; t3.medium (4 GB) needs the paid plan.
-  # A fixed image ID, pasted at creation, not a live lookup: CloudFormation
-  # re-resolves an SSM-parameter image on every stack update, and a new Ubuntu
-  # build would then replace the server with an empty one.
+    Description: t3.small (2 GB) for the pilot. Leave as it is.
+  # NEVER UPDATE THIS STACK. CloudFormation looks this image up again on every
+  # update, and a newer Ubuntu build would replace the server with an empty one.
+  # Create it once; later changes (server size, Vercel URL) are made directly in
+  # EC2 and S3, as docs/deploy-aws.md says.
   UbuntuAmi:
-    Type: AWS::EC2::Image::Id
-    Description: >-
-      The Ubuntu 24.04 image ID for Mumbai, from CloudShell - aws ssm get-parameter
-      --name /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
-      --query Parameter.Value --output text. Never change it afterwards.
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+    Description: Looked up automatically. Leave as it is.
   RepositoryUrl:
     Type: String
     Default: https://github.com/shresthbhargava/handymanhub.git
