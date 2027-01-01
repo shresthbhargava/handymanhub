@@ -22,9 +22,9 @@ export function Screen({ wide = false, className, children }: ScreenProps) {
 }
 
 /** A screen's one h1. */
-export function Title({ children, className }: { children: ReactNode; className?: string }) {
+export function Title({ id, children, className }: { id?: string; children: ReactNode; className?: string }) {
   return (
-    <h1 className={`mt-2 text-xl font-extrabold wrap-break-word sm:text-2xl ${className ?? ""}`.trim()}>{children}</h1>
+    <h1 id={id} className={`mt-2 text-xl font-extrabold wrap-break-word sm:text-2xl ${className ?? ""}`.trim()}>{children}</h1>
   );
 }
 

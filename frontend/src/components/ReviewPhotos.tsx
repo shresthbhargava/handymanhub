@@ -2,6 +2,8 @@
 
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
+import { Button } from "./ui/Button";
+import { CloseIcon, RetryIcon, SearchIcon } from "./ui/icons";
 
 type Props = {
   urls: string[];
@@ -49,30 +51,39 @@ export function ReviewPhotos({ urls: first, refresh }: Props) {
 
   return (
     <>
-      <ul className="thumbnails">
+      <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
         {urls.map((url, i) => (
           <li key={`${round}-${i}`}>
             {failed.has(i) ? (
-              <>
-                <p role="alert">
-                  <span aria-hidden="true">🖼️</span> {t("photoFailed", { number: i + 1 })}
+              <div className="grid aspect-square content-center gap-3 rounded-md border-2 border-dashed border-field p-3">
+                <p role="alert" className="text-sm font-semibold text-danger">
+                  {t("photoFailed", { number: i + 1 })}
                 </p>
-                <button type="button" onClick={() => retry(i)} disabled={retrying}>
-                  <span aria-hidden="true">🔁</span> {t("retryPhoto", { number: i + 1 })}
-                </button>
-              </>
+                <Button variant="secondary" size="compact" onClick={() => retry(i)} disabled={retrying}>
+                  <RetryIcon className="size-5 shrink-0" />
+                  {t("retryPhoto", { number: i + 1 })}
+                </Button>
+              </div>
             ) : (
               // Labelled, or its name would take in the picture's too.
               <button
                 type="button"
-                className="photo"
                 aria-label={t("enlarge", { number: i + 1 })}
                 onClick={() => setZoomed(i)}
+                className="group grid w-full gap-1.5 rounded-md p-0 text-start text-link"
               >
                 {/* A presigned URL: there is nothing for next/image to optimise. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={url} alt={tCapture("photoAlt", { number: i + 1 })} onError={() => onError(i)} />
-                <span aria-hidden="true">🔍</span> {t("enlarge", { number: i + 1 })}
+                <img
+                  src={url}
+                  alt={tCapture("photoAlt", { number: i + 1 })}
+                  onError={() => onError(i)}
+                  className="block aspect-square w-full rounded-md border border-line bg-ink/6 object-cover group-hover:brightness-95"
+                />
+                <span className="flex min-h-8 items-center gap-1.5 text-sm font-semibold underline underline-offset-4">
+                  <SearchIcon className="size-4.5 shrink-0" />
+                  {t("enlarge", { number: i + 1 })}
+                </span>
               </button>
             )}
           </li>
@@ -97,12 +108,20 @@ function Zoomed({ url, alt, close }: { url: string; alt: string; close: () => vo
   }, []);
 
   return (
-    <dialog ref={dialog} className="zoom" aria-label={alt} onClose={close}>
-      <button type="button" onClick={close}>
-        <span aria-hidden="true">✖</span> {t("close")}
-      </button>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={url} alt={alt} />
+    <dialog
+      ref={dialog}
+      aria-label={alt}
+      onClose={close}
+      className="ds m-0 size-full max-h-none max-w-none border-0 bg-site-slate p-2 text-limewash backdrop:bg-site-slate/80"
+    >
+      <div className="flex h-full flex-col gap-2">
+        <Button variant="primary" onClick={close} className="self-end">
+          <CloseIcon className="size-5 shrink-0" />
+          {t("close")}
+        </Button>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={url} alt={alt} className="block min-h-0 w-full flex-1 object-contain" />
+      </div>
     </dialog>
   );
 }

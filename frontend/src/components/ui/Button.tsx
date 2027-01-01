@@ -41,3 +41,12 @@ export function Button({ variant, size = "default", className, type = "button", 
   const classes = classesOf(variant, size);
   return <button type={type} className={className ? `${classes} ${className}` : classes} {...props} />;
 }
+
+/**
+ * One of a set of choices that stays pressed (aria-pressed): a decision, a score.
+ * Pressed is drawn as ink on the page's colour, not by colour alone.
+ */
+export const TOGGLE =
+  "inline-flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-md border-2 border-field bg-surface px-2 py-2 " +
+  "text-center font-semibold text-ink hover:border-ink disabled:cursor-not-allowed disabled:opacity-55 " +
+  "aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-page";
