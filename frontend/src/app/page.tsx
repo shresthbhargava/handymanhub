@@ -1,32 +1,36 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
-import { useEffect } from "react";
-import { AppHeader } from "@/components/AppHeader";
+import { useEffect, useSyncExternalStore } from "react";
+import { useLogout } from "@/components/AppHeader";
 import { Loading } from "@/components/Loading";
 import { ROLE_HOME, useStoredSession } from "@/lib/services";
+import { HomePage } from "./HomePage";
 
-/** Sends each visitor to where they belong. Only customers stay here. */
+const noSubscription = () => () => {};
+
+/**
+ * The public homepage. Someone signed in goes to their own home, as before;
+ * only customers, whose home this is, stay.
+ */
 export default function Home() {
-  const t = useTranslations("common");
   const router = useRouter();
   const session = useStoredSession();
+  const logout = useLogout();
+  // Offline, the service worker answers an address with no page of its own
+  // with this page (sw.template.js). It is not the homepage there: send the
+  // visitor on, to log in or to their home.
+  const elsewhere = useSyncExternalStore(noSubscription, () => window.location.pathname !== "/", () => false);
+  const away = session && session.role !== "CUSTOMER";
 
   useEffect(() => {
     if (session === undefined) return;
-    if (!session) router.replace("/login/");
-    else if (session.role !== "CUSTOMER") router.replace(ROLE_HOME[session.role]);
-  }, [session, router]);
+    if (elsewhere) router.replace(session ? ROLE_HOME[session.role] : "/login/");
+    else if (away) router.replace(ROLE_HOME[session.role]);
+  }, [session, elsewhere, away, router]);
 
-  if (session?.role !== "CUSTOMER") return <Loading />;
-  return (
-    <>
-      <AppHeader />
-      <main>
-        <h1>{t("appName")}</h1>
-        <p>{t("customerLater")}</p>
-      </main>
-    </>
-  );
+  // Shown while the stored session is read, so the exported page is the real
+  // homepage. The installed app opens on /start/ instead, with no flash.
+  if (elsewhere || away) return <Loading />;
+  return <HomePage account={session ? { name: session.name, onLogout: logout } : undefined} />;
 }

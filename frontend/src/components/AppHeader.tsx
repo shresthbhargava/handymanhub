@@ -7,14 +7,13 @@ import { clearNotice } from "@/lib/review";
 import { useServices, useStoredSession } from "@/lib/services";
 import { LanguageToggle } from "./LanguageToggle";
 
-export function AppHeader() {
-  const t = useTranslations("common");
+/** Logs out, first asking if unsent work would wait on the phone. */
+export function useLogout() {
   const tOutbox = useTranslations("outbox");
   const router = useRouter();
   const { api, session: store, outbox } = useServices();
-  const session = useStoredSession();
 
-  async function logout() {
+  return async function logout() {
     // Unsent work stays on the phone, but only this user's next login sends it.
     const userId = (await store.load().catch(() => null))?.userId;
     const items = userId === undefined ? [] : await outbox.list(userId).catch(() => []);
@@ -23,7 +22,13 @@ export function AppHeader() {
     await api.logout();
     clearNotice();
     router.replace("/login/");
-  }
+  };
+}
+
+export function AppHeader() {
+  const t = useTranslations("common");
+  const logout = useLogout();
+  const session = useStoredSession();
 
   return (
     <header>

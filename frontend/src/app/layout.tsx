@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Baloo_2, Mukta } from "next/font/google";
 import type { ReactNode } from "react";
 import { ServiceWorker } from "@/components/ServiceWorker";
 import { I18nProvider } from "@/i18n/I18nProvider";
@@ -13,12 +14,33 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0f766e",
+  // Limewash by day, site slate at night: the page's own background.
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6f7f2" },
+    { media: "(prefers-color-scheme: dark)", color: "#22303f" },
+  ],
 };
+
+// Both are drawn for Devanagari and Latin together. next/font copies the files
+// into the build, so they are served from here and saved for offline use.
+// `subsets` is what is preloaded: Devanagari, as the first visit is in Hindi.
+// The Latin files are still declared, and load when Latin text is shown.
+const baloo = Baloo_2({
+  subsets: ["devanagari"],
+  weight: ["600", "700", "800"],
+  display: "swap",
+  variable: "--font-baloo",
+});
+const mukta = Mukta({
+  subsets: ["devanagari"],
+  weight: ["400", "600"],
+  display: "swap",
+  variable: "--font-mukta",
+});
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="hi">
+    <html lang="hi" className={`${baloo.variable} ${mukta.variable}`}>
       <head>
         {/* Built into the pages. `next dev` needs eval, so it goes without. */}
         {process.env.NODE_ENV === "production" && (

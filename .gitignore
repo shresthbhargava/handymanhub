@@ -62,3 +62,6 @@ analysis/.pytest_cache/
 analysis/.ipynb_checkpoints/
 analysis/data/
 analysis/**/*.csv
+
+# Working notes and screenshots from agent sessions
+.superpowers/
