@@ -5,7 +5,7 @@
 #
 # <backup> is a local file (backups/hunarsetu-....sql.gz.enc), or a name under
 # db/ off-site (db/hunarsetu-....sql.gz.enc): from the rclone remote when
-# BACKUP_RCLONE_REMOTE is set (home), otherwise from the R2 backup bucket (VM).
+# BACKUP_RCLONE_REMOTE is set (home), otherwise from the S3 backup bucket, R2 or AWS (VM).
 # Photos (home set-up) are restored separately; see docs/deploy-home.md.
 #
 # Restore drill (before onboarding, and every few weeks): restore into a
@@ -16,7 +16,7 @@
 # decrypted and checked to be complete.
 . "$(dirname "$0")/lib.sh"
 
-usage="usage: restore.sh <backup file or R2 key> <target database> [--into-live]"
+usage="usage: restore.sh <backup file or S3 key> <target database> [--into-live]"
 backup="${1:?$usage}"
 target="${2:?$usage}"
 : "${BACKUP_PASSPHRASE:?set BACKUP_PASSPHRASE in .env}"
@@ -52,7 +52,7 @@ else
   export AWS_ACCESS_KEY_ID="$BACKUP_S3_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$BACKUP_S3_SECRET_ACCESS_KEY"
   docker run --rm -v "$work:/work" \
     -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY \
-    -e AWS_DEFAULT_REGION=auto \
+    -e AWS_DEFAULT_REGION="${MEDIA_S3_REGION:-auto}" \
     -e AWS_REQUEST_CHECKSUM_CALCULATION=when_required \
     -e AWS_RESPONSE_CHECKSUM_VALIDATION=when_required \
     amazon/aws-cli:latest \

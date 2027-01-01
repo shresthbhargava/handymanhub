@@ -1,7 +1,7 @@
 #!/bin/bash
 # Nightly backup: dump the database, compress, encrypt, copy it off this machine.
 # This machine's own disk is not a backup: if it is lost, so is anything on it.
-#   VM set-up:   to a separate R2 bucket (BACKUP_S3_BUCKET). Photos are in R2 already.
+#   VM set-up:   to a separate S3 bucket, R2 or AWS (BACKUP_S3_BUCKET). Photos are there already.
 #   Home set-up: to an encrypted rclone remote such as Google Drive
 #                (BACKUP_RCLONE_REMOTE), together with every photo from Garage.
 # Cron (installed by setup-host.sh) runs it daily; run it by hand before upgrades.
@@ -52,13 +52,13 @@ mv "$backup_dir/$name.part" "$backup_dir/$name"
 log "wrote $name ($(du -h "$backup_dir/$name" | cut -f1))"
 
 if [ -n "${BACKUP_S3_BUCKET:-}" ]; then
-log "uploading to R2 bucket ${BACKUP_S3_BUCKET}"
+log "uploading to S3 bucket ${BACKUP_S3_BUCKET}"
 # Keys are passed by name (-e VAR), so their values stay out of the process list.
 export AWS_ACCESS_KEY_ID="$BACKUP_S3_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$BACKUP_S3_SECRET_ACCESS_KEY"
 for file in "$name" "$name.sha256"; do
   docker run --rm -v "$backup_dir:/backups:ro" \
     -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY \
-    -e AWS_DEFAULT_REGION=auto \
+    -e AWS_DEFAULT_REGION="${MEDIA_S3_REGION:-auto}" \
     -e AWS_REQUEST_CHECKSUM_CALCULATION=when_required \
     -e AWS_RESPONSE_CHECKSUM_VALIDATION=when_required \
     amazon/aws-cli:latest \
@@ -71,7 +71,7 @@ if [ -n "${BACKUP_RCLONE_REMOTE:-}" ]; then
   log "copying the database backup to ${remote}db/"
   rclone_run copy "/backups/$name" "${remote}db/" -q
   rclone_run copy "/backups/$name.sha256" "${remote}db/" -q
-  # Off-site database backups older than 30 days are removed, like R2's lifecycle rule.
+  # Off-site database backups older than 30 days are removed, like the S3 bucket's lifecycle rule.
   rclone_run delete "${remote}db/" --min-age 30d -q
 
   bucket="${MEDIA_S3_BUCKET:-hunarsetu-evidence}"

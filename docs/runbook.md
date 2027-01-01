@@ -31,7 +31,7 @@ For the person operating the pilot: the backend, the app in `frontend/` (served 
 **Leftover uploads.** An upload URL lives 5 minutes and can be used again after the photo was submitted, recreating the original `evidence/{e}/{m}` (which may still carry GPS data). **Do not add a lifecycle expiry rule on `evidence/`**: rules match by prefix, and the verified photos (`evidence/{e}/{m}/verified`) share it, so they would be deleted too. Instead, weekly, list the originals that sit beside a verified copy:
 
 ```bash
-export AWS_ACCESS_KEY_ID=$MEDIA_S3_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY=$MEDIA_S3_SECRET_ACCESS_KEY AWS_DEFAULT_REGION=auto
+export AWS_ACCESS_KEY_ID=$MEDIA_S3_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY=$MEDIA_S3_SECRET_ACCESS_KEY AWS_DEFAULT_REGION=${MEDIA_S3_REGION:-auto}
 aws s3api list-objects-v2 --endpoint-url "$MEDIA_S3_ENDPOINT" --bucket "$MEDIA_S3_BUCKET" \
   --prefix evidence/ --query 'Contents[].[Key]' --output text > keys.txt
 sed -n 's|/verified$||p' keys.txt | grep -Fx -f - keys.txt
