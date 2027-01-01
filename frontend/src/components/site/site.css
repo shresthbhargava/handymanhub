@@ -1,0 +1,397 @@
+/*
+ * Public marketing site layer — Obsidian & Raw Terracotta flagship design.
+ * Strictly scoped inside `.site` so app routes (/login, /start, /worker,
+ * /mentor, /assessor, /admin, /customer, /verify) keep zero extra bytes
+ * and their own untouched palette and offline service worker.
+ */
+
+.site {
+  /* Obsidian & Raw Terracotta palette overrides scoped ONLY to `.site` */
+  --ed-obsidian: #0e0e0d;
+  --ed-charcoal: #171614;
+  --ed-cotton: #f4f1ea;
+  --ed-linen: #eae4d7;
+  --ed-ivory: #fbf9f4;
+  --ed-terracotta: #c84b2a;
+  --ed-terracotta-bright: #e06341;
+  --ed-brass: #c59a3d;
+  --ed-brass-soft: #dfbc6d;
+  --ed-verdigris: #2e6f56;
+  --ed-verdigris-bright: #5cb590;
+  --ed-ink: #161513;
+  --ed-stone: #5c5850;
+  --ed-ash: #a69f93;
+  --ed-rule-light: #d5cec2;
+  --ed-rule-dark: #2c2a26;
+
+  --color-page: #f4f1ea;
+  --color-surface: #fbf9f4;
+  --color-ink: #161513;
+  --color-muted: #5c5850;
+  --color-line: #d5cec2;
+  --color-field: #6b655c;
+  --color-link: #a93e21;
+  --color-ok: #2e6f56;
+  --color-helmet: #c59a3d;
+  --color-site-slate: #0e0e0d;
+  --color-limewash: #f4f1ea;
+  --color-foot: #0e0e0d;
+  --color-on-foot: #f4f1ea;
+  --color-focus: #c84b2a;
+  --color-accent: #c84b2a;
+  --color-on-accent: #f4f1ea;
+
+  --site-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --site-hero-size: clamp(2.6rem, 6.1vw, 5.4rem);
+  --site-h1-size: clamp(2.2rem, 4.9vw, 4.2rem);
+  --site-h2-size: clamp(1.75rem, 3.4vw, 3rem);
+  --site-h3-size: clamp(1.25rem, 2vw, 1.7rem);
+  --site-lead-size: clamp(1.0625rem, 1.45vw, 1.25rem);
+  --site-num-size: clamp(1.75rem, 3vw, 2.5rem);
+
+  background: var(--ed-obsidian);
+  color: var(--ed-ink);
+  font-family: var(--font-display-latin), var(--font-mukta), system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.62;
+  overflow-x: clip;
+  color-scheme: light;
+}
+
+:root:lang(hi) .site {
+  line-height: 1.76;
+}
+
+.site-display {
+  font-family: var(--font-display-latin), var(--font-baloo), system-ui, sans-serif;
+  letter-spacing: -0.032em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+
+:root:lang(hi) .site-display {
+  font-family: var(--font-baloo), var(--font-mukta), system-ui, sans-serif;
+  letter-spacing: -0.004em;
+  line-height: 1.24;
+  padding-top: 0.05em;
+  padding-bottom: 0.08em;
+}
+
+.ed-serif {
+  font-family: var(--font-instrument), var(--font-baloo), Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+}
+
+.ed-serif-italic {
+  font-family: var(--font-instrument), var(--font-baloo), Georgia, serif;
+  font-style: italic;
+  font-weight: 400;
+}
+
+:root:lang(hi) .ed-serif,
+:root:lang(hi) .ed-serif-italic {
+  font-family: var(--font-baloo), var(--font-mukta), system-ui, sans-serif;
+  font-style: normal;
+}
+
+.ed-mono {
+  font-family: var(--font-jetbrains), ui-monospace, monospace;
+}
+
+.site-hero-title {
+  font-size: var(--site-hero-size);
+  font-weight: 700;
+}
+
+.site-h1 {
+  font-size: var(--site-h1-size);
+  font-weight: 700;
+}
+
+.site-h2 {
+  font-size: var(--site-h2-size);
+  font-weight: 700;
+  line-height: 1.08;
+}
+
+:root:lang(hi) .site-h2 {
+  line-height: 1.28;
+}
+
+.site-h3 {
+  font-size: var(--site-h3-size);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.site-lead {
+  font-size: var(--site-lead-size);
+  line-height: 1.56;
+}
+
+:root:lang(hi) .site-lead {
+  line-height: 1.76;
+}
+
+/* Smooth organic atmospheres (zero square graph-paper grids) */
+.site-dark {
+  background-color: var(--ed-obsidian);
+  background-image:
+    radial-gradient(960px circle at 12% 16%, rgba(197, 154, 61, 0.14), transparent 56%),
+    radial-gradient(880px circle at 90% 74%, rgba(200, 75, 42, 0.13), transparent 55%),
+    linear-gradient(180deg, #0b0b0a 0%, #11100e 52%, #0d0c0b 100%);
+  color: var(--ed-cotton);
+  --color-focus: var(--ed-brass);
+  --color-link: var(--ed-brass-soft);
+  --color-ok: var(--ed-verdigris-bright);
+  --color-danger: #ef8a81;
+  --color-muted: var(--ed-ash);
+  --color-line: var(--ed-rule-dark);
+}
+
+.site-draft-grid {
+  background-color: var(--ed-cotton);
+  background-image:
+    radial-gradient(1040px circle at 88% 12%, rgba(200, 75, 42, 0.09), transparent 54%),
+    radial-gradient(900px circle at 10% 84%, rgba(197, 154, 61, 0.12), transparent 54%),
+    linear-gradient(180deg, #f6f3ec 0%, #f1ece2 100%);
+}
+
+.ed-linen {
+  background-color: var(--ed-linen);
+  background-image:
+    radial-gradient(940px circle at 14% 18%, rgba(200, 75, 42, 0.09), transparent 55%),
+    radial-gradient(840px circle at 88% 76%, rgba(46, 111, 86, 0.09), transparent 52%),
+    linear-gradient(180deg, #ece6da 0%, #e5ded0 100%);
+}
+
+/* Flowing curved sandstone/brass arch backdrop */
+.ed-arches-dark {
+  background-image: url("data:image/svg+xml,%3Csvg width='320' height='160' viewBox='0 0 320 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23c59a3d' stroke-opacity='0.12' stroke-width='0.9'%3E%3Cpath d='M0 160 C80 60 240 60 320 160'/%3E%3Cpath d='M-160 160 C-80 20 80 20 160 160'/%3E%3Cpath d='M160 160 C240 20 400 20 480 160'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 320px 160px;
+}
+
+.ed-arches-light {
+  background-image: url("data:image/svg+xml,%3Csvg width='360' height='180' viewBox='0 0 360 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23c84b2a' stroke-opacity='0.065' stroke-width='0.9'%3E%3Cpath d='M0 180 C90 65 270 65 360 180'/%3E%3Cpath d='M-180 180 C-90 25 90 25 180 180'/%3E%3Cpath d='M180 180 C270 25 450 25 540 180'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 360px 180px;
+}
+
+.site-paper {
+  color-scheme: light;
+  background: #fbf9f4;
+  color: #161513;
+  --color-surface: #fbf9f4;
+  --color-ink: #161513;
+  --color-muted: #5c5850;
+  --color-line: #d5cec2;
+  --color-field: #6b655c;
+  --color-ok: #2e6f56;
+  --color-danger: #9e2a23;
+  --color-link: #a93e21;
+  --color-focus: #c84b2a;
+}
+
+/* Buttons: sharp architectural 8px corners matching H-Setu steel-beam logo */
+.ed-btn-primary {
+  display: inline-flex;
+  min-height: 3rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.5rem;
+  background-color: var(--ed-terracotta);
+  color: #f4f1ea;
+  font-weight: 600;
+  text-decoration: none;
+  padding: 0.5rem 1.5rem;
+  transition: background-color 180ms ease;
+}
+
+.ed-btn-primary:hover {
+  background-color: var(--ed-terracotta-bright);
+}
+
+.ed-btn-obsidian {
+  display: inline-flex;
+  min-height: 3rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.5rem;
+  background-color: var(--ed-obsidian);
+  color: #f4f1ea;
+  font-weight: 600;
+  text-decoration: none;
+  padding: 0.5rem 1.5rem;
+  transition: background-color 180ms ease;
+}
+
+.ed-btn-obsidian:hover {
+  background-color: var(--ed-terracotta);
+}
+
+.ed-btn-outline-dark {
+  display: inline-flex;
+  min-height: 3rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.5rem;
+  border: 1.5px solid rgba(244, 241, 234, 0.45);
+  background-color: rgba(14, 14, 13, 0.4);
+  color: #f4f1ea;
+  font-weight: 600;
+  text-decoration: none;
+  padding: 0.5rem 1.5rem;
+  transition: border-color 180ms ease, color 180ms ease;
+}
+
+.ed-btn-outline-dark:hover {
+  border-color: var(--ed-brass);
+  color: var(--ed-brass-soft);
+}
+
+.ed-btn-outline-light {
+  display: inline-flex;
+  min-height: 3rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.5rem;
+  border: 2px solid var(--ed-ink);
+  background-color: transparent;
+  color: var(--ed-ink);
+  font-weight: 600;
+  text-decoration: none;
+  padding: 0.5rem 1.5rem;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.ed-btn-outline-light:hover {
+  background-color: var(--ed-ink);
+  color: #f4f1ea;
+}
+
+/* Brushed brass gradient band on Skill Passport card */
+.ed-brass-band {
+  background: linear-gradient(135deg, #d7b25f 0%, #c59a3d 52%, #a87f29 100%);
+  color: #0e0e0d;
+}
+
+/* Subtle warm documentary grading */
+.site-photo {
+  filter: contrast(1.04) saturate(0.9);
+}
+
+.site-hero-scrim {
+  background:
+    linear-gradient(95deg, rgba(14, 14, 13, 0.96) 0%, rgba(14, 14, 13, 0.84) 44%, rgba(14, 14, 13, 0.36) 100%),
+    linear-gradient(180deg, rgba(14, 14, 13, 0.6) 0%, rgba(14, 14, 13, 0.1) 38%, rgba(14, 14, 13, 0.96) 100%);
+}
+
+@media (max-width: 1023px) {
+  .site-hero-scrim {
+    background:
+      linear-gradient(180deg, rgba(14, 14, 13, 0.88) 0%, rgba(14, 14, 13, 0.78) 54%, rgba(14, 14, 13, 0.98) 100%);
+  }
+}
+
+/* Smooth brass horizon line */
+.ed-brass-horizon {
+  height: 1px;
+  width: 100%;
+  background: linear-gradient(to right, transparent, rgba(197, 154, 61, 0.6), transparent);
+}
+
+/* 3D Skill Passport card */
+.passport-stage {
+  perspective: 1600px;
+}
+
+.passport-flipper {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 680ms var(--site-ease);
+}
+
+.passport-flipper[data-flipped="true"] {
+  transform: rotateY(180deg);
+}
+
+.passport-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.passport-back {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+}
+
+.passport-sheen {
+  background: linear-gradient(
+    112deg,
+    transparent 0%,
+    transparent 38%,
+    rgba(255, 251, 240, 0.28) 50%,
+    transparent 62%,
+    transparent 100%
+  );
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+
+/* Sticky dark obsidian header */
+.site-header {
+  background: rgba(14, 14, 13, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--ed-rule-dark);
+  color: var(--ed-cotton);
+  --color-ink: var(--ed-cotton);
+  --color-muted: var(--ed-ash);
+  --color-line: var(--ed-rule-dark);
+  --color-focus: var(--ed-brass);
+}
+
+/* Accessible skip link */
+.site-skip {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 60;
+  background: var(--ed-brass);
+  color: #0e0e0d;
+  font-weight: 700;
+  padding: 0.75rem 1.25rem;
+  border-radius: 0 0 0.5rem 0;
+  text-decoration: none;
+}
+
+.site-skip:focus {
+  left: 0;
+  outline: 3px solid #0e0e0d;
+  outline-offset: -3px;
+}
+
+/* FAQ accordion indicator */
+.site-faq summary {
+  list-style: none;
+}
+
+.site-faq summary::-webkit-details-marker {
+  display: none;
+}
+
+.site-faq[open] .site-faq-plus {
+  transform: rotate(45deg);
+}
+
+.site-faq-plus {
+  transition: transform 240ms var(--site-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .passport-flipper,
+  .site-faq-plus {
+    transition: none !important;
+  }
+}

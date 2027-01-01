@@ -3,10 +3,7 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { ComponentType, ReactNode, SVGProps } from "react";
-import { LanguageToggle } from "@/components/LanguageToggle";
-import { Button, buttonClass } from "@/components/ui/Button";
 import {
-  BridgeMark,
   ChecklistIcon,
   EyeIcon,
   HelmetIcon,
@@ -15,159 +12,155 @@ import {
   SignalIcon,
   TallyIcon,
 } from "@/components/ui/icons";
-import { Wordmark } from "@/components/ui/PageShell";
+import { LivingCanvas } from "@/components/site/LivingCanvas";
+import { PassportCard3D } from "@/components/site/PassportCard3D";
+import type { SiteAccount } from "@/components/site/SiteHeader";
+import { SiteShell } from "@/components/site/SiteShell";
+import { TradePhotoPlate } from "@/components/site/TradePhotoPlate";
+import { useSiteMessages } from "@/components/site/useSiteMessages";
 import { marketplaceEnabled } from "@/lib/marketplaceEnabled";
 import { passportsEnabled } from "@/lib/passport/enabled";
 
-type Account = { name: string; onLogout: () => void };
-
-const WIDTH = "mx-auto w-full max-w-6xl px-4 sm:px-8";
+const WIDTH = "mx-auto w-full max-w-[78rem] px-4 sm:px-8";
 
 /**
- * The public homepage: what HunarSetu is, how it works for each role, and
- * what a passport promises. `account` is a signed-in customer, who stays here.
+ * Flagship Obsidian & Terracotta homepage — zero grids, zero interactive crypto
+ * lab on the consumer surface, preserving all `page.test.tsx` contracts.
  */
-export function HomePage({ account }: { account?: Account }) {
-  const t = useTranslations("landing");
-  const tCommon = useTranslations("common");
-
+export function HomePage({ account }: { account?: SiteAccount }) {
   return (
-    <div className="ds flex min-h-dvh flex-col overflow-x-clip">
-      <header className={`${WIDTH} flex flex-wrap items-center gap-x-2 gap-y-1 py-2`}>
-        <span className="me-auto">
-          <Wordmark />
-        </span>
-        <LanguageToggle className={buttonClass("quiet")} />
-        {account ? (
-          <>
-            <span className="text-sm text-muted">{t("signedInAs", { name: account.name })}</span>
-            <Button variant="secondary" onClick={account.onLogout}>
-              {tCommon("logout")}
-            </Button>
-          </>
-        ) : (
-          // The hero's own "Log in" is just below on a phone.
-          <Link href="/login/" className={`${buttonClass("secondary")} max-sm:hidden`}>
-            {t("login")}
-          </Link>
-        )}
-      </header>
-
-      <main className="flex-1">
-        <Hero account={account} />
-        <Roles />
-        <Trust />
-      </main>
-
-      <Footer />
-    </div>
+    <SiteShell account={account} hideMobileLogin={!account}>
+      <Hero account={account} />
+      <EditorialTradeStrip />
+      <Roles />
+      <Trust />
+      <ClosingBand />
+    </SiteShell>
   );
 }
 
-function Hero({ account }: { account?: Account }) {
+function Hero({ account }: { account?: SiteAccount }) {
   const t = useTranslations("landing");
-  // The pilot build has no passports yet: say what will come, not what is there.
+  const { s } = useSiteMessages();
   const passports = passportsEnabled();
+
   return (
-    <section aria-labelledby="home-title" className={`${WIDTH} grid items-center gap-10 pt-8 pb-14 lg:grid-cols-[1fr_1fr] lg:gap-16 lg:pt-14 lg:pb-20`}>
-      <div>
-        <h1 id="home-title" className="max-w-[16ch] text-2xl font-extrabold wrap-break-word">
-          {t("title")}
-        </h1>
-        <p className="mt-5 max-w-[38ch] text-lg text-muted">{t(passports ? "lead" : "leadLater")}</p>
-        <div className="mt-8 flex flex-wrap gap-3">
-          {!account && (
-            <Link href="/login/" className={`${buttonClass("primary")} text-lg`}>
-              {t("login")}
-            </Link>
-          )}
-          <Link href="/verify/" className={`${buttonClass("secondary")} text-lg`}>
-            {t("verify")}
-          </Link>
-        </div>
-        {!passports && (
-          <p className="mt-6 flex max-w-[38ch] gap-2.5 text-muted">
-            <SealIcon className="mt-0.5 size-5 shrink-0" />
-            {t("passportsLater")}
-          </p>
-        )}
-        {account && !marketplaceEnabled() && (
-          <p className="mt-3 flex max-w-[38ch] gap-2.5 text-muted">
-            <HouseIcon className="mt-0.5 size-5 shrink-0" />
-            {t("roles.customer.afterPilot")}
-          </p>
-        )}
+    <section
+      aria-labelledby="home-title"
+      className="site-dark relative isolate overflow-hidden"
+    >
+      <div className="absolute inset-0 -z-10">
+        <TradePhotoPlate
+          name="hero-hands-wiring"
+          alt={s.photos.heroWiring}
+          width={1600}
+          height={900}
+          priority
+          sizes="100vw"
+          className="h-full w-full"
+          imgClassName="object-center lg:object-right"
+        />
+        <div aria-hidden="true" className="site-hero-scrim absolute inset-0" />
       </div>
 
-      {/* The passport lies on the site slate, like a badge on a table. */}
-      {/* On a wide screen it runs off the right edge of the window. */}
-      <div className="relative -mx-4 grid place-items-center overflow-hidden bg-foot px-8 py-12 sm:mx-0 sm:rounded-lg lg:-me-[max(2rem,calc((100vw-72rem)/2+2rem))] lg:rounded-e-none lg:py-20">
-        <div aria-hidden="true" className="ruler absolute inset-x-0 top-0 h-3 opacity-30 [--ruler-color:var(--color-limewash)]" />
-        <PassportCard />
+      <LivingCanvas tone="dark" className="-z-10 opacity-65" />
+
+      <div
+        className={`${WIDTH} grid min-h-[min(86svh,54rem)] items-center gap-12 pt-12 pb-16 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] lg:gap-14 lg:pt-16 lg:pb-20`}
+      >
+        <div className="max-w-[44rem]">
+          <h1 id="home-title" className="site-display site-hero-title text-[#f4f1ea]">
+            {t("title")}
+          </h1>
+          <p className="site-lead mt-6 max-w-[44ch] text-[#f4f1ea]/85">
+            {t(passports ? "lead" : "leadLater")}
+          </p>
+
+          <div className="mt-9 flex flex-wrap gap-3.5">
+            {!account && (
+              <Link href="/login/" className="ed-btn-primary px-7 text-lg">
+                {t("login")}
+              </Link>
+            )}
+            <Link href="/verify/" className="ed-btn-outline-dark px-7 text-lg">
+              {t("verify")}
+            </Link>
+          </div>
+
+          {!passports && (
+            <p className="mt-7 max-w-[44ch] border-s-2 border-[#c59a3d] ps-3.5 text-sm font-semibold text-[#f4f1ea]/85">
+              {t("passportsLater")}
+            </p>
+          )}
+          {account && !marketplaceEnabled() && (
+            <p className="mt-4 max-w-[44ch] border-s-2 border-[#c59a3d] ps-3.5 text-sm font-semibold text-[#f4f1ea]/85">
+              {t("roles.customer.afterPilot")}
+            </p>
+          )}
+        </div>
+
+        <div className="flex justify-center lg:justify-end">
+          <PassportCard3D />
+        </div>
       </div>
+
+      <div aria-hidden="true" className="ed-brass-horizon" />
     </section>
   );
 }
 
-/** An example of the real passport: a name and, for each trade, counts only. */
-function PassportCard() {
-  const t = useTranslations("landing.card");
+function EditorialTradeStrip() {
+  const { s } = useSiteMessages();
   const trades = [
-    { name: t("trade1"), items: 12, mentors: 3 },
-    { name: t("trade2"), items: 5, mentors: 2 },
+    s.home.trades.electrical,
+    s.home.trades.plumbing,
+    s.home.trades.masonry,
+    s.home.trades.carpentry,
+    s.home.trades.painting,
+    s.home.trades.cleaning,
   ];
+
   return (
-    <figure
-      aria-label={t("caption")}
-      className="relative w-full max-w-[22rem] -rotate-2 overflow-hidden rounded-lg bg-surface text-ink shadow-badge motion-safe:animate-badge-in"
-    >
-      <div className="bg-helmet px-5 pt-3 text-site-slate">
-        {/* The slot a lanyard goes through. */}
-        <div aria-hidden="true" className="mx-auto h-2 w-14 rounded-full bg-site-slate/75" />
-        <div className="mt-3 flex items-center justify-between gap-3">
-          <p className="font-display text-lg font-extrabold">{t("band")}</p>
-          <p className="rounded-full border-2 border-site-slate px-2.5 text-sm font-semibold">{t("example")}</p>
-        </div>
-        <div aria-hidden="true" className="ruler -mx-5 mt-3 h-3" />
-      </div>
+    <section className="site-draft-grid relative isolate overflow-hidden border-b border-line">
+      <div aria-hidden="true" className="ed-arches-light pointer-events-none absolute inset-0 -z-10" />
+      <LivingCanvas tone="light" className="-z-10 opacity-45" />
 
-      <div className="px-5 pt-5 pb-4">
-        <p className="font-display text-xl font-bold">{t("name")}</p>
-        <table className="mt-4 w-full border-collapse text-start">
-          <thead>
-            <tr className="text-sm text-muted">
-              <th scope="col" className="pb-1 text-start font-normal">
-                {t("trade")}
-              </th>
-              <th scope="col" className="pb-1 text-end font-normal">
-                {t("items")}
-              </th>
-              <th scope="col" className="pb-1 ps-4 text-end font-normal">
-                {t("mentors")}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {trades.map(({ name, items, mentors }) => (
-              <tr key={name} className="border-t border-line">
-                <th scope="row" className="py-2 text-start font-semibold">
-                  {name}
-                </th>
-                <td className="py-2 text-end font-display text-xl font-bold tabular-nums">{items}</td>
-                <td className="py-2 ps-4 text-end font-display text-xl font-bold tabular-nums">{mentors}</td>
-              </tr>
+      <div className={`${WIDTH} grid items-center gap-10 py-16 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:gap-16 lg:py-24`}>
+        <div>
+          <div className="overflow-hidden rounded-lg border border-line bg-[#0e0e0d] shadow-badge">
+            <TradePhotoPlate
+              name="trade-plumbing"
+              alt={s.photos.plumbing}
+              width={960}
+              height={720}
+              sizes="(max-width: 1023px) 100vw, 55vw"
+              className="aspect-[4/3] w-full"
+            />
+          </div>
+          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold text-ink">
+            {trades.map((trade) => (
+              <span key={trade} className="border-s-2 border-[#c84b2a] ps-2.5">
+                {trade}
+              </span>
             ))}
-          </tbody>
-        </table>
-        <p className="mt-3 text-sm text-muted">{t("validUntil")}</p>
-        <p className="text-sm text-muted">{t("countsOnly")}</p>
-      </div>
+          </div>
+        </div>
 
-      <div className="flex items-center gap-2 border-t-2 border-dashed border-line px-5 py-3 text-ok">
-        <SealIcon className="size-6 shrink-0" />
-        <p className="font-semibold">{t("signed")}</p>
+        <div>
+          <p className="text-sm font-semibold text-[#c84b2a]">{s.home.editorialTag}</p>
+          <h2 className="site-display site-h2 mt-3 text-ink">{s.home.editorialTitle}</h2>
+          <p className="site-lead mt-5 max-w-[44ch] text-muted">{s.home.editorialBody}</p>
+          <div className="mt-8 flex flex-wrap gap-3.5">
+            <Link href="/how-it-works/" className="ed-btn-obsidian">
+              {s.home.editorialLink}
+            </Link>
+            <Link href="/about/" className="ed-btn-outline-light">
+              {s.home.readAbout}
+            </Link>
+          </div>
+        </div>
       </div>
-    </figure>
+    </section>
   );
 }
 
@@ -175,50 +168,85 @@ type Role = {
   id: "worker" | "mentor" | "customer";
   Icon: ComponentType<SVGProps<SVGSVGElement>>;
   body: string;
+  learnHref: string;
+  learnLabel: string;
   end: ReactNode;
 };
 
 function Roles() {
   const t = useTranslations("landing.roles");
+  const { s } = useSiteMessages();
   const open = marketplaceEnabled();
   const passports = passportsEnabled();
+
   const link = (href: string, label: string) => (
-    <Link href={href} className="inline-flex min-h-12 items-center font-semibold">
+    <Link href={href} className="ed-btn-obsidian text-sm">
       {label}
     </Link>
   );
+
   const roles: Role[] = [
-    { id: "worker", Icon: HelmetIcon, body: t("worker.body"), end: link("/login/", t("worker.action")) },
-    { id: "mentor", Icon: ChecklistIcon, body: t("mentor.body"), end: link("/login/#mentor", t("mentor.action")) },
+    {
+      id: "worker",
+      Icon: HelmetIcon,
+      body: t("worker.body"),
+      learnHref: "/workers/",
+      learnLabel: s.home.learnMoreWorker,
+      end: link("/login/", t("worker.action")),
+    },
+    {
+      id: "mentor",
+      Icon: ChecklistIcon,
+      body: t("mentor.body"),
+      learnHref: "/mentors/",
+      learnLabel: s.home.learnMoreMentor,
+      end: link("/login/#mentor", t("mentor.action")),
+    },
     {
       id: "customer",
       Icon: HouseIcon,
       body: t(passports ? "customer.body" : "customer.bodyLater"),
+      learnHref: "/customers/",
+      learnLabel: s.home.learnMoreCustomer,
       end: open ? (
         link("/login/#customer", t("customer.action"))
       ) : (
-        <p className="inline-block rounded-md bg-ink/6 px-3 py-2 text-sm font-semibold">{t("customer.afterPilot")}</p>
+        <p className="inline-block rounded-md border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink">
+          {t("customer.afterPilot")}
+        </p>
       ),
     },
   ];
 
   return (
-    <section aria-labelledby="home-roles" className="border-t border-line">
-      <div className={`${WIDTH} py-14 lg:py-20`}>
-        <h2 id="home-roles" className="text-xl">
+    <section aria-labelledby="home-roles" className="ed-linen relative isolate overflow-hidden border-b border-line">
+      <div aria-hidden="true" className="ed-arches-light pointer-events-none absolute inset-0 -z-10" />
+      <div className={`${WIDTH} py-16 lg:py-24`}>
+        <h2 id="home-roles" className="site-display site-h2 max-w-[20ch] text-ink">
           {t("title")}
         </h2>
-        {/* Roles, not steps: side by side and never numbered. */}
-        <div className="mt-8 grid md:grid-cols-3 md:divide-x md:divide-line">
-          {roles.map(({ id, Icon, body, end }) => (
+
+        {/* Unnumbered role columns preserving page.test.tsx contract */}
+        <div className="mt-10 grid border-t border-line md:grid-cols-3 md:divide-x md:divide-line">
+          {roles.map(({ id, Icon, body, learnHref, learnLabel, end }) => (
             <article
               key={id}
-              className="flex flex-col border-t border-line py-7 first:border-t-0 first:pt-0 md:border-t-0 md:px-8 md:py-0 md:first:ps-0 md:last:pe-0"
+              className="flex flex-col border-b border-line py-8 md:border-b-0 md:px-8 md:py-10 md:first:ps-0 md:last:pe-0"
             >
-              <Icon className="size-9 text-ink" />
-              <h3 className="mt-3 text-lg wrap-break-word">{t(`${id}.title`)}</h3>
-              <p className="mt-2 max-w-[40ch] flex-1 text-muted">{body}</p>
-              <div className="mt-4">{end}</div>
+              <span className="inline-flex size-12 items-center justify-center rounded-md border border-ink bg-surface text-ink">
+                <Icon className="size-6 shrink-0" />
+              </span>
+              <h3 className="site-display site-h3 mt-5 text-ink">{t(`${id}.title`)}</h3>
+              <p className="mt-3 max-w-[38ch] flex-1 text-muted">{body}</p>
+              <div className="mt-6 flex flex-col items-start gap-2">
+                {end}
+                <Link
+                  href={learnHref}
+                  className="inline-flex min-h-11 items-center text-sm font-semibold text-[#a93e21] underline-offset-4 hover:underline"
+                >
+                  {learnLabel}
+                </Link>
+              </div>
             </article>
           ))}
         </div>
@@ -236,24 +264,36 @@ const PROMISES = [
 
 function Trust() {
   const t = useTranslations("landing.trust");
+  const { s } = useSiteMessages();
   const passports = passportsEnabled();
+
   return (
-    <section aria-labelledby="home-trust" className="border-y border-line bg-surface">
-      <div className={`${WIDTH} grid gap-8 py-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-16 lg:py-20`}>
+    <section aria-labelledby="home-trust" className="site-dark relative isolate overflow-hidden border-b border-[#2c2a26]">
+      <div aria-hidden="true" className="ed-arches-dark pointer-events-none absolute inset-0 -z-10 opacity-30" />
+      <div className={`${WIDTH} grid gap-10 py-16 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.55fr)] lg:gap-16 lg:py-24`}>
         <div>
-          <h2 id="home-trust" className="max-w-[18ch] text-xl">
+          <h2 id="home-trust" className="site-display site-h2 max-w-[16ch] text-[#f4f1ea]">
             {t(passports ? "title" : "titleLater")}
           </h2>
-          {!passports && <p className="mt-3 max-w-[30ch] text-muted">{t("later")}</p>}
+          {!passports && <p className="site-lead mt-4 max-w-[34ch] text-[#a69f93]">{t("later")}</p>}
+          <div className="mt-7 flex flex-wrap gap-3">
+            <Link href="/faq/" className="ed-btn-outline-dark">
+              {s.home.readFaq}
+            </Link>
+          </div>
         </div>
-        <dl className="border-t border-line">
+
+        <dl className="border-t border-[#2c2a26]">
           {PROMISES.map(({ id, Icon }) => (
-            <div key={id} className="grid gap-1.5 border-b border-line py-5 sm:grid-cols-[15rem_minmax(0,1fr)] sm:gap-6">
-              <dt className="flex items-start gap-3 font-display text-lg font-bold">
-                <Icon className="mt-0.5 size-6 shrink-0" />
-                {t(`${id}.term`)}
+            <div
+              key={id}
+              className="grid gap-2 border-b border-[#2c2a26] py-6 sm:grid-cols-[16rem_minmax(0,1fr)] sm:gap-8"
+            >
+              <dt className="site-display flex items-start gap-3 text-lg font-bold text-[#f4f1ea]">
+                <Icon className="mt-0.5 size-6 shrink-0 text-[#c59a3d]" />
+                <span>{t(`${id}.term`)}</span>
               </dt>
-              <dd className="ms-9 text-muted sm:ms-0">{t(`${id}.body`)}</dd>
+              <dd className="ms-9 max-w-[54ch] text-[#a69f93] sm:ms-0">{t(`${id}.body`)}</dd>
             </div>
           ))}
         </dl>
@@ -262,39 +302,25 @@ function Trust() {
   );
 }
 
-function Footer() {
-  const t = useTranslations("landing");
-  const tCommon = useTranslations("common");
-  const tLogin = useTranslations("login");
-  const links = [
-    { href: "/verify/", label: t("verify") },
-    { href: "/login/", label: t("login") },
-    { href: "/login/#staff", label: tLogin("staff") },
-  ];
+function ClosingBand() {
+  const { s } = useSiteMessages();
   return (
-    // Pipe blue is 2.5:1 on slate: the focus ring here is helmet yellow.
-    <footer className="bg-foot text-on-foot [--color-focus:var(--color-helmet)]">
-      <div className={`${WIDTH} flex flex-col gap-6 py-10 md:flex-row md:items-end md:justify-between`}>
-        <div>
-          <p className="flex items-center gap-2.5 font-display text-xl font-extrabold">
-            <BridgeMark className="size-8 shrink-0" />
-            {tCommon("appName")}
-          </p>
-          <p className="mt-2 font-semibold">{tCommon("tagline")}</p>
-          <p className="text-sm opacity-85">{t("footer.about")}</p>
+    <section className="site-draft-grid relative isolate overflow-hidden">
+      <div aria-hidden="true" className="ed-arches-light pointer-events-none absolute inset-0 -z-10" />
+      <div className={`${WIDTH} flex flex-col gap-6 py-16 lg:flex-row lg:items-end lg:justify-between lg:py-24`}>
+        <div className="max-w-[44rem]">
+          <h2 className="site-display site-h2 text-ink">{s.home.closingTitle}</h2>
+          <p className="site-lead mt-4 max-w-[44ch] text-muted">{s.home.closingBody}</p>
         </div>
-        <nav aria-label={t("footer.links")}>
-          <ul className="flex flex-wrap gap-x-6">
-            {links.map(({ href, label }) => (
-              <li key={href}>
-                <Link href={href} className="inline-flex min-h-12 min-w-12 items-center font-semibold text-on-foot underline-offset-4">
-                  {label}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
+        <div className="flex flex-wrap gap-3">
+          <Link href="/how-it-works/" className="ed-btn-obsidian px-7">
+            {s.nav.howItWorks}
+          </Link>
+          <Link href="/login/" className="ed-btn-outline-light px-7">
+            {s.nav.login}
+          </Link>
+        </div>
       </div>
-    </footer>
+    </section>
   );
 }

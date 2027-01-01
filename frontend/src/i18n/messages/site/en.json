@@ -1,0 +1,357 @@
+{
+  "nav": {
+    "skipToContent": "Skip to main content",
+    "menu": "Menu",
+    "closeMenu": "Close menu",
+    "label": "Main navigation",
+    "home": "Home",
+    "howItWorks": "How it works",
+    "workers": "Workers",
+    "mentors": "Mentors",
+    "customers": "Customers",
+    "about": "About",
+    "faq": "FAQ",
+    "login": "Log in",
+    "verify": "Verify a passport"
+  },
+  "footer": {
+    "siteGroup": "Website",
+    "appGroup": "App",
+    "experimental": "Experimental — not a certification",
+    "pilotNote": "This is a research pilot. Skill passports and customer booking open after the pilot.",
+    "staff": "Staff login",
+    "builtFor": "For skilled tradespeople across India."
+  },
+  "photos": {
+    "heroWiring": "Close-up of an electrician's hands preparing copper wires inside a wall junction box with insulated tools",
+    "plumbing": "Close-up of a plumber's hands tightening a brass valve fitting on pipes against a limewash wall",
+    "masonry": "Close-up of a mason's hands smoothing grey mortar along red brickwork with a steel trowel",
+    "carpentry": "Close-up of a carpenter's hands planing a timber doorframe beside a measuring tape",
+    "painting": "Close-up of a painter's hands rolling clean paint along a taped edge on a plaster wall",
+    "mentorPhone": "A senior mentor examining a job photograph on an Android phone at a worksite",
+    "verifyScan": "Two hands in daylight scanning the QR code on a yellow-banded example skill passport card"
+  },
+  "passportCard": {
+    "showQr": "Show QR code",
+    "showFront": "Show front side",
+    "qrHeading": "Example QR code",
+    "qrNote": "Example only. Live passports open later in the pilot.",
+    "qrAlt": "Example QR code for the HunarSetu sample skill passport",
+    "tapHint": "Tilt or flip the card to inspect both sides.",
+    "issuerLabel": "Signature format",
+    "issuerValue": "Ed25519 digital signature",
+    "issuedLabel": "Issued (example)",
+    "issuedValue": "1 January 2027"
+  },
+  "verifyDemo": {
+    "badge": "Example demo · Zero network calls",
+    "title": "Check a passport right here",
+    "lead": "This runs a real Ed25519 signature check inside your browser. Edit a count below and check again to see how tampering breaks the signature.",
+    "checkBtn": "Check this passport",
+    "checkingBtn": "Checking signature…",
+    "resetBtn": "Reset example",
+    "editHint": "Change any count and run the check again — the signature will no longer match.",
+    "tamperedNote": "You edited a number on this example passport. Its original signature no longer matches the changed bytes.",
+    "trade1Label": "House wiring (work assessed)",
+    "trade2Label": "Plumbing (work assessed)",
+    "step1": "Read header and public key",
+    "step2": "Verify Ed25519 signature over exact payload bytes",
+    "step3": "Settle final verdict",
+    "genuineTitle": "Genuine",
+    "genuineBody": "The signature checks out and not a single character or number was changed. (This is an example passport only.)",
+    "notGenuineTitle": "Not genuine",
+    "notGenuineBody": "The data and signature do not match. Something was changed after this passport was signed — do not rely on it.",
+    "idleTitle": "Ready to verify",
+    "idleBody": "This example passport is checked locally inside your browser without sending any network request."
+  },
+  "home": {
+    "editorialTag": "Measured craft, without gloss",
+    "editorialTitle": "Known by finished work, not paper claims",
+    "editorialBody": "In wiring, plumbing, masonry, carpentry, painting, and cleaning, real skill shows in what gets built cleanly. HunarSetu keeps a grounded record of that everyday work.",
+    "editorialLink": "See how it works",
+    "tradesLabel": "Trades in focus",
+    "trades": {
+      "electrical": "Electrical work",
+      "plumbing": "Plumbing",
+      "masonry": "Masonry",
+      "carpentry": "Carpentry",
+      "painting": "Painting",
+      "cleaning": "Cleaning"
+    },
+    "learnMoreWorker": "Read more for workers",
+    "learnMoreMentor": "Read more for mentors",
+    "learnMoreCustomer": "Read more for customers",
+    "readAbout": "Read about the research pilot",
+    "readFaq": "Read common questions",
+    "closingTitle": "Built for ordinary phones, weak signal, and honest proof",
+    "closingBody": "Log in if you are part of the pilot, or explore how the system works."
+  },
+  "howItWorks": {
+    "title": "From one finished job to a signed passport",
+    "lead": "Every step stays short, transparent, and resilient on weak mobile signal. Scroll through the full journey.",
+    "pilotBanner": "Worker photos and mentor review are live in the pilot. Skill passports and customer booking open after the pilot.",
+    "stepLabel": "Stage",
+    "steps": {
+      "photo": {
+        "marker": "A",
+        "title": "The worker takes photos of the job",
+        "body": "When a task is done, the worker captures one to four clear photos and can add a short note. Photos are compressed on the phone and saved in a local outbox.",
+        "detail": "No signal never blocks the job. As soon as data returns, waiting photos are sent automatically.",
+        "uiChip": "Offline outbox · Waiting to send"
+      },
+      "mentor": {
+        "marker": "B",
+        "title": "A senior mentor checks against a checklist",
+        "body": "Experienced mentors review the photos against the task's checklist, record quality and confidence ratings, and leave clear guidance for next time.",
+        "detail": "A second rater and audit checks review a share of items to keep judgement fair.",
+        "uiChip": "Checklist · Quality 1 to 5"
+      },
+      "passport": {
+        "marker": "C",
+        "title": "A signed skill passport is assembled",
+        "body": "Later in the pilot, assessed counts roll onto a yellow-banded skill passport carrying the worker's name, trades, assessed counts, mentor counts, and an Ed25519 signature.",
+        "detail": "Never photos, never a phone number, and never a grade or certificate claim.",
+        "uiChip": "Ed25519 · Counts only"
+      },
+      "verify": {
+        "marker": "D",
+        "title": "Anyone scans the QR code to check it",
+        "body": "A customer or future employer scans the QR code or opens the link. Their phone verifies the signature locally and confirms whether anything was tampered with.",
+        "detail": "The worker can mark a passport not current at any time — online checks show that immediately.",
+        "uiChip": "In-browser signature check"
+      }
+    },
+    "splitTitle": "The experimental score and the passport are separate",
+    "scoreBox": {
+      "title": "Research score (internal study)",
+      "label": "Experimental — not a certification",
+      "body": "The pilot team studies a mathematical index derived from assessed work. It is strictly experimental, not a certificate, and never printed on a worker's passport."
+    },
+    "passportBox": {
+      "title": "Skill passport (public proof)",
+      "label": "Opens later in the pilot",
+      "body": "The passport shows only how many pieces of work were assessed and by how many mentors, alongside name, validity dates, and a signature — no score or level."
+    },
+    "ctaWorkers": "Explore for workers",
+    "ctaMentors": "Explore for mentors"
+  },
+  "workers": {
+    "title": "Your work speaks plainly",
+    "lead": "Designed Hindi-first for modest Android phones and patchy mobile networks.",
+    "cta": "Log in as a worker",
+    "offlineTitle": "No signal? The job still gets recorded",
+    "offlineBody": "Finished wiring in a basement or plumbing in a village with zero bars? Your photos stay queued safely inside the phone. The moment connectivity returns, they sync automatically.",
+    "offlinePoints": {
+      "p1": "Low data use: photos compress right on the phone before sending.",
+      "p2": "Simple sign-in: 10-digit mobile number and a 6-digit PIN.",
+      "p3": "Mentors can also add photos with you if you need a hand."
+    },
+    "queueTitle": "Phone outbox (example)",
+    "queueItem1": "House wiring — photos saved",
+    "queueItem1State": "Waiting for signal",
+    "queueItem2": "Plumbing valve — 2 photos",
+    "queueItem2State": "Sent when online",
+    "tradesTitle": "Six trades, real tools of the craft",
+    "tradesLead": "Each trade uses its own practical task checklist rather than one generic rating form.",
+    "privacyTitle": "Your record, your choice",
+    "privacy": {
+      "noPhoto": {
+        "term": "No photos or phone number on the passport",
+        "body": "A passport carries only your name and assessed counts — never your job photos and never your private mobile number."
+      },
+      "share": {
+        "term": "You choose whom to show it to",
+        "body": "Share it only when you want to. Be aware that anyone you show it to can pass it on, so a shown passport cannot be taken back — though you can mark it not current."
+      },
+      "withdraw": {
+        "term": "Right to withdraw consent",
+        "body": "If you ever leave the pilot, withdrawing consent erases your photos and personal details for good."
+      }
+    },
+    "honestNote": "Experimental — not a certification. Skill passports open later in the pilot.",
+    "faqLink": "Read worker questions"
+  },
+  "mentors": {
+    "title": "Checked by people who know the trade",
+    "lead": "Only experienced craftspeople spot the difference between neat finishing and hidden shortcuts. Mentors evaluate every job against a shared checklist.",
+    "cta": "Log in as a mentor",
+    "checklistTitle": "Example mentor checklist",
+    "checklistNote": "Example — for illustration only. No network data is sent.",
+    "taskSample": "House wiring · Distribution board termination",
+    "items": {
+      "c1": "Earthing and neutral leads are seated cleanly in colour-matched terminals",
+      "c2": "No exposed copper strands or nicked insulation visible in the photo",
+      "c3": "Clear view of MCB ratings and final enclosure close-up"
+    },
+    "decisions": {
+      "label": "Mentor decision",
+      "approve": "Approve",
+      "needsMore": "Ask for more",
+      "reject": "Reject"
+    },
+    "ratingExplain": "Each review pairs a 1 to 5 work-quality rating and mentor confidence rating with plain feedback for the next job.",
+    "fairnessTitle": "How fairness is built in",
+    "fairness": {
+      "secondRater": {
+        "term": "Second raters and audits",
+        "body": "Selected jobs are reviewed by a second mentor or auditor so outcomes do not depend on one person's judgement alone."
+      },
+      "bias": {
+        "term": "Visibility into leniency",
+        "body": "The research study checks whether any mentor consistently scores higher or lower than peers. Flags prompt human review only — nothing changes automatically."
+      },
+      "ownCapture": {
+        "term": "No self-review of assisted captures",
+        "body": "When a mentor helps capture photos for a worker, the system prevents that same mentor from assessing that submission."
+      }
+    },
+    "nextStep": "See the full workflow"
+  },
+  "customers": {
+    "title": "Trust checked work, not just promises",
+    "lead": "Before hiring someone for your home, you will be able to scan their signed skill passport right on your phone.",
+    "pilotStatus": "Booking a worker through HunarSetu opens after the pilot. Skill passports also roll out later in the pilot.",
+    "tableTitle": "What a passport tells you, and what it does not",
+    "doesCol": "What it tells you",
+    "doesNotCol": "What it does not tell you",
+    "rows": {
+      "r1": {
+        "does": "HunarSetu issued this passport and nobody altered a byte of it.",
+        "doesNot": "It is not a government licence, degree, or formal certification."
+      },
+      "r2": {
+        "does": "How many pieces of work were assessed and by how many mentors.",
+        "doesNot": "No score, star rating, or grade level is printed on the passport."
+      },
+      "r3": {
+        "does": "The counts as of the issue date and when the passport expires.",
+        "doesNot": "Offline checks cannot tell whether the passport is still current."
+      },
+      "r4": {
+        "does": "Only the worker's chosen name and trade counts.",
+        "doesNot": "Never shows private work photos or the worker's mobile number."
+      }
+    },
+    "employersTitle": "For future employers and contractors",
+    "employersBody": "Tools for hiring teams and larger crews come later, after the pilot proves the evidence process. No employer or partner logos are claimed today.",
+    "verifyLink": "Open the live verify page",
+    "howLink": "See how it works"
+  },
+  "about": {
+    "title": "HunarSetu is an honest research pilot",
+    "lead": "Our aim is simple: give India's informal-sector tradespeople verifiable proof of everyday work without inflated claims.",
+    "roadmapTitle": "What is live now, and what comes later",
+    "rows": {
+      "live": {
+        "status": "Live in pilot",
+        "title": "Worker photos, offline outbox, and mentor checks",
+        "body": "Workers capture photos on modest phones, queue them offline, and senior mentors review each task against a checklist."
+      },
+      "score": {
+        "status": "Research only",
+        "title": "Experimental competency score",
+        "body": "Experimental — not a certification. The pilot team studies how evidence behaves over time and across multiple mentors."
+      },
+      "passports": {
+        "status": "Later in pilot",
+        "title": "Ed25519 digitally signed skill passport",
+        "body": "Carries name, trades, assessed counts, mentor counts, and a signature that anyone can check by scanning a QR code."
+      },
+      "booking": {
+        "status": "After the pilot",
+        "title": "Customer booking and employer tools",
+        "body": "Direct booking and hiring tools open only after the pilot validates the evidence workflow."
+      }
+    },
+    "techTitle": "Privacy and security, in plain words",
+    "pillars": {
+      "sig": {
+        "term": "Digital signatures (Ed25519)",
+        "body": "Every passport is signed cryptographically. Changing even one digit breaks the signature during a local browser check."
+      },
+      "min": {
+        "term": "Minimal public fields",
+        "body": "Work photos and phone numbers never go onto a passport — only a name and verified counts."
+      },
+      "consent": {
+        "term": "Consent and erasure",
+        "body": "Workers join by explicit consent and may withdraw at any time to permanently erase their photos and personal data."
+      }
+    },
+    "honestyTitle": "What we refuse to fake",
+    "honestyBody": "This site contains no invented user totals, no fake testimonials, and no fabricated partner logos. Until pilot results are validated, HunarSetu remains an experimental research system."
+  },
+  "faq": {
+    "title": "Common questions",
+    "lead": "Straight answers about skill passports, privacy, weak signal, and the research pilot.",
+    "groups": {
+      "passport": {
+        "title": "Skill passports",
+        "q1": {
+          "q": "Are skill passports live right now?",
+          "a": "No. They roll out later in the pilot. The card and verify demo on this site are examples so you can see how they will work."
+        },
+        "q2": {
+          "q": "Is this a government certificate?",
+          "a": "No. It is not a certificate. It records how many pieces of work mentors assessed, and the internal score is experimental."
+        },
+        "q3": {
+          "q": "What if someone edits a screenshot of a passport?",
+          "a": "Real verification checks the Ed25519 signature inside the QR code or link, not a screenshot. Changing a single digit makes the phone display Not genuine."
+        },
+        "q4": {
+          "q": "What happens when a passport expires or is revoked?",
+          "a": "Every passport carries an expiry date. A worker can also mark it not current — anyone who checks it online sees that notice immediately."
+        }
+      },
+      "privacy": {
+        "title": "Privacy and control",
+        "q1": {
+          "q": "Can a customer see my job photos or phone number?",
+          "a": "No. A passport shows only your name, trades, assessed counts, mentor counts, and validity dates."
+        },
+        "q2": {
+          "q": "If I share my passport, can the person pass it on?",
+          "a": "Yes. Anyone you show it to can pass it on, so a shown passport cannot be taken back — though you can mark it not current."
+        },
+        "q3": {
+          "q": "Can I withdraw and remove my data?",
+          "a": "Yes. Withdrawing consent permanently erases your photos and personal details."
+        }
+      },
+      "offline": {
+        "title": "Weak signal and phones",
+        "q1": {
+          "q": "What if there is no signal at the job site?",
+          "a": "You can still capture and save photos. They wait safely on the phone and send automatically when connectivity returns."
+        },
+        "q2": {
+          "q": "Do I need an expensive smartphone?",
+          "a": "No. HunarSetu is built for modest Android phones, large 48 px touch targets, and compressed photo uploads."
+        },
+        "q3": {
+          "q": "Can a passport be checked completely offline?",
+          "a": "Only if the verify page already opens offline on that phone and has checked a passport before. Even then, offline mode cannot tell whether the passport is still current."
+        }
+      },
+      "pilot": {
+        "title": "Research pilot and customers",
+        "q1": {
+          "q": "When does customer booking open?",
+          "a": "Customer booking and employer tools open after the pilot is complete."
+        },
+        "q2": {
+          "q": "Who are the mentors and what do they review?",
+          "a": "Mentors are experienced tradespeople who check job photos against each task's checklist for quality and safety, and share practical feedback."
+        },
+        "q3": {
+          "q": "Why does the passport not show a score or level?",
+          "a": "The internal score is experimental and still being studied. Passports show only verifiable counts so nobody is labelled prematurely."
+        }
+      }
+    },
+    "ctaTitle": "Want to learn more?",
+    "ctaBody": "Walk through the workflow or log in with a pilot account."
+  }
+}
+

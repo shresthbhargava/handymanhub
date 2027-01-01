@@ -16,7 +16,12 @@ vi.mock("@/lib/services", async (original) => ({
   useServices: () => ({ api: { logout: vi.fn() }, session: { load: vi.fn(async () => state.session) }, outbox: { list: vi.fn(async () => []) } }),
   useStoredSession: () => state.session,
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, push: vi.fn(), prefetch: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, push: vi.fn(), prefetch: vi.fn() }), usePathname: () => "/" }));
+vi.mock("@/components/site/siteFonts", () => ({
+  displayLatin: { variable: "" },
+  instrumentSerif: { variable: "" },
+  jetbrainsMono: { variable: "" },
+}));
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => (
     <a href={href} {...rest}>
