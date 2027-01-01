@@ -23,7 +23,7 @@ export function MentorsChecklistSample() {
   ];
 
   return (
-    <div className="overflow-hidden rounded-lg border border-line bg-surface shadow-badge">
+    <div className="overflow-hidden rounded-lg bg-surface shadow-badge">
       <div className="bg-foot px-5 py-3.5 text-on-foot">
         <div className="flex items-center justify-between gap-2">
           <p className="site-display flex items-center gap-2 text-lg font-bold">
@@ -33,11 +33,10 @@ export function MentorsChecklistSample() {
         </div>
         <p className="mt-1 text-sm text-muted">{s.mentors.taskSample}</p>
       </div>
-      <div aria-hidden="true" className="ruler h-2.5 bg-helmet [--ruler-color:var(--color-site-slate)]" />
 
       <div className="p-5 sm:p-6">
         <p className="mb-4 text-sm text-muted">{s.mentors.checklistNote}</p>
-        <ul className="divide-y divide-line border-y border-line">
+        <ul className="space-y-1.5">
           {rows.map(({ id, label }) => {
             const active = checked[id];
             return (
@@ -46,7 +45,7 @@ export function MentorsChecklistSample() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setChecked((prev) => ({ ...prev, [id]: !prev[id] }))}
-                  className="flex min-h-12 w-full items-start gap-3 py-3.5 text-start text-ink hover:bg-ink/4"
+                  className="flex min-h-12 w-full items-start gap-3 rounded-md bg-[#f4f1ea] px-3 py-3.5 text-start text-ink hover:bg-[#eae4d7]"
                 >
                   <span
                     className={

@@ -106,10 +106,10 @@ export function SiteHeader({ account, hideMobileLogin = false }: { account?: Sit
       {menuOpen && (
         <div
           id="site-mobile-menu"
-          className="border-t border-[#2c2a26] bg-[#0e0e0d] px-4 pt-3 pb-6 sm:px-8 lg:hidden"
+          className="bg-[#0e0e0d] px-4 pt-3 pb-6 sm:px-8 lg:hidden"
         >
           <nav aria-label={s.nav.label}>
-            <ul className="divide-y divide-[#2c2a26]">
+            <ul>
               <li>
                 <Link
                   href="/"

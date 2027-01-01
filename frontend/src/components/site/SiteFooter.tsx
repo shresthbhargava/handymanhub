@@ -28,11 +28,8 @@ export function SiteFooter() {
   ];
 
   return (
-    <footer className="site-dark relative isolate overflow-hidden border-t border-[#2c2a26]">
-      <div aria-hidden="true" className="ed-arches-dark pointer-events-none absolute inset-0 -z-10 opacity-35" />
-      <div aria-hidden="true" className="ed-brass-horizon" />
-
-      <div className="mx-auto w-full max-w-[78rem] px-4 py-14 sm:px-8 lg:py-20">
+    <footer className="site-dark relative isolate overflow-clip">
+      <div className="mx-auto w-full max-w-[78rem] px-4 pt-14 pb-10 sm:px-8 lg:pt-20">
         <div className="grid gap-10 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)] lg:gap-12">
           <div className="space-y-4">
             <p className="site-display flex items-center gap-3 text-xl font-bold text-[#f4f1ea]">
@@ -40,7 +37,7 @@ export function SiteFooter() {
               <span>{tCommon("appName")}</span>
             </p>
             <p className="max-w-[38ch] text-base font-semibold text-[#f4f1ea]">{tCommon("tagline")}</p>
-            <p className="max-w-[44ch] border-s-2 border-[#c59a3d] ps-3.5 text-sm font-semibold text-[#f4f1ea]">
+            <p className="max-w-[44ch] w-fit rounded-md bg-[#c59a3d]/15 px-4 py-3 text-sm font-semibold text-[#f4f1ea]">
               {s.footer.experimental}
             </p>
             <p className="max-w-[46ch] text-sm text-[#a69f93]">{s.footer.pilotNote}</p>
@@ -80,16 +77,13 @@ export function SiteFooter() {
           </nav>
         </div>
 
-        <div
-          aria-hidden="true"
-          className="mt-14 overflow-hidden border-t border-[#2c2a26] pt-6 select-none"
-        >
+        <div aria-hidden="true" className="mt-10 overflow-clip select-none">
           <p className="site-display text-[clamp(3.2rem,13vw,11rem)] leading-[0.86] font-bold tracking-[-0.045em] text-[#f4f1ea]/5">
             HunarSetu
           </p>
         </div>
 
-        <div className="mt-8 flex flex-col gap-4 border-t border-[#2c2a26] pt-6 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-[#a69f93]">{s.footer.builtFor}</p>
           <LanguageToggle className="inline-flex min-h-11 items-center gap-2 self-start rounded-md border border-[#38342d] px-4 text-sm font-semibold text-[#f4f1ea] hover:border-[#c59a3d] hover:text-[#dfbc6d] sm:self-auto" />
         </div>

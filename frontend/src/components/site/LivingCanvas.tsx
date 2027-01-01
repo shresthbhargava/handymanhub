@@ -3,9 +3,9 @@
 import { useEffect, useRef } from "react";
 
 /**
- * Silky 60fps organic contour ribbon canvas (zero grids).
- * Flowing brushed-brass and burnt-terracotta silk contour waves that gently
- * part around the mouse cursor and respect prefers-reduced-motion.
+ * A slow colour glow: a few soft pools of brass, terracotta and verdigris
+ * light that drift across the section and lean a little toward the mouse.
+ * Only filled, blurred colour: no lines, grids or contours.
  *
  * It only animates while it can be seen: off-screen or in a hidden tab the
  * frame loop stops, and it starts again when the canvas is back in view.
@@ -61,61 +61,47 @@ export function LivingCanvas({
       pointer.ty = 0.45;
     }
 
-    const lineCount = tone === "dark" ? 10 : 8;
+    // Each pool: colour (r, g, b), peak alpha, radius as a share of the
+    // canvas's longer side, resting place (x, y) and how far and fast it wanders.
+    const pools =
+      tone === "dark"
+        ? [
+            { rgb: "197, 154, 61", a: 0.2, r: 0.46, x: 0.16, y: 0.24, dx: 0.1, dy: 0.08, speed: 0.7 },
+            { rgb: "224, 99, 65", a: 0.17, r: 0.42, x: 0.84, y: 0.72, dx: 0.09, dy: 0.1, speed: 0.55 },
+            { rgb: "92, 181, 144", a: 0.07, r: 0.34, x: 0.56, y: 0.12, dx: 0.12, dy: 0.06, speed: 0.45 },
+          ]
+        : [
+            { rgb: "200, 75, 42", a: 0.11, r: 0.44, x: 0.86, y: 0.18, dx: 0.08, dy: 0.08, speed: 0.6 },
+            { rgb: "197, 154, 61", a: 0.15, r: 0.46, x: 0.12, y: 0.8, dx: 0.1, dy: 0.07, speed: 0.5 },
+            { rgb: "46, 111, 86", a: 0.06, r: 0.32, x: 0.5, y: 0.5, dx: 0.14, dy: 0.1, speed: 0.4 },
+          ];
 
     function draw() {
       if (!ctx) return;
       ctx.clearRect(0, 0, width, height);
 
-      pointer.x += (pointer.tx - pointer.x) * 0.055;
-      pointer.y += (pointer.ty - pointer.y) * 0.055;
+      pointer.x += (pointer.tx - pointer.x) * 0.04;
+      pointer.y += (pointer.ty - pointer.y) * 0.04;
+      const lean = pointer.active ? 0.12 : 0.04;
+      const side = Math.max(width, height);
 
-      const px = pointer.x * width;
-      const py = pointer.y * height;
+      pools.forEach((pool, i) => {
+        const phase = time * pool.speed + i * 2.1;
+        const cx = (pool.x + Math.sin(phase) * pool.dx + (pointer.x - 0.5) * lean) * width;
+        const cy = (pool.y + Math.cos(phase * 0.8) * pool.dy + (pointer.y - 0.5) * lean) * height;
+        const radius = Math.max(1, pool.r * side * (1 + Math.sin(phase * 0.6) * 0.06));
 
-      for (let i = 0; i < lineCount; i++) {
-        const progress = i / (lineCount - 1);
-        const baseY = height * (0.14 + progress * 0.72);
-        const phase = time * (0.28 + progress * 0.14) + i * 0.65;
-
-        ctx.beginPath();
-        const segments = 60;
-        for (let s = 0; s <= segments; s++) {
-          const t = s / segments;
-          const x = t * width;
-          const wave =
-            Math.sin(t * Math.PI * 2.2 + phase) * 24 +
-            Math.cos(t * Math.PI * 3.8 - phase * 0.6) * 13 +
-            Math.sin(t * Math.PI * 1.1 + i * 0.9) * 18;
-
-          const dx = x - px;
-          const dy = baseY + wave - py;
-          const dist = Math.hypot(dx, dy);
-          const influence = Math.max(0, 1 - dist / 260);
-          const pull = influence * influence * (dy >= 0 ? 40 : -40) * (pointer.active ? 1 : 0.3);
-
-          const y = baseY + wave + pull;
-          if (s === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-
-        const isTerracotta = i % 4 === 2;
-        if (tone === "dark") {
-          ctx.strokeStyle = isTerracotta
-            ? `rgba(224, 99, 65, ${0.13 + progress * 0.07})`
-            : `rgba(197, 154, 61, ${0.12 + (1 - Math.abs(progress - 0.5)) * 0.09})`;
-        } else {
-          ctx.strokeStyle = isTerracotta
-            ? `rgba(200, 75, 42, ${0.1 + progress * 0.05})`
-            : `rgba(197, 154, 61, ${0.12 + (1 - Math.abs(progress - 0.5)) * 0.07})`;
-        }
-        ctx.lineWidth = isTerracotta ? 1.05 : 0.85;
-        ctx.stroke();
-      }
+        const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+        glow.addColorStop(0, `rgba(${pool.rgb}, ${pool.a})`);
+        glow.addColorStop(0.55, `rgba(${pool.rgb}, ${pool.a * 0.38})`);
+        glow.addColorStop(1, `rgba(${pool.rgb}, 0)`);
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, width, height);
+      });
 
       raf = 0;
       if (shouldRun()) {
-        time += 0.011;
+        time += 0.004;
         raf = requestAnimationFrame(draw);
       }
     }

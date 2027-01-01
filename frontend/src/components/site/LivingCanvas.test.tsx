@@ -8,7 +8,12 @@ let frames: Map<number, FrameRequestCallback>;
 let nextFrame: number;
 let observers: FakeObserver[];
 let visibility: DocumentVisibilityState;
+// What the canvas paints with: filled glow only, never a stroked line.
+const fillRect = vi.fn();
 const stroke = vi.fn();
+const lineTo = vi.fn();
+const createRadialGradient = vi.fn(() => ({ addColorStop: () => {} }));
+const drawing = { fillRect, stroke, lineTo, createRadialGradient };
 
 class FakeObserver {
   disconnected = false;
@@ -55,21 +60,38 @@ beforeEach(() => {
   vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
   // jsdom has no canvas drawing: any context method is a no-op.
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
-    () => new Proxy({ stroke }, { get: (target, key) => (key in target ? target[key as "stroke"] : () => {}) }) as never,
+    () =>
+      new Proxy(drawing, {
+        get: (target, key) => (key in target ? target[key as keyof typeof drawing] : () => {}),
+        set: () => true,
+      }) as never,
   );
   reducedMotion(false);
 });
 
 afterEach(() => {
   cleanup();
+  vi.clearAllMocks();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe("LivingCanvas", () => {
+  it("paintsSoftGlowAndNoLines", () => {
+    for (const tone of ["dark", "light"] as const) {
+      render(<LivingCanvas tone={tone} />);
+      expect(createRadialGradient).toHaveBeenCalled();
+      expect(fillRect).toHaveBeenCalled();
+      expect(stroke).not.toHaveBeenCalled();
+      expect(lineTo).not.toHaveBeenCalled();
+      cleanup();
+      vi.clearAllMocks();
+    }
+  });
+
   it("drawsAStillFrameButRunsNoLoopUntilItIsOnScreen", () => {
     render(<LivingCanvas />);
-    expect(stroke).toHaveBeenCalled();
+    expect(fillRect).toHaveBeenCalled();
     expect(frames.size).toBe(0);
 
     observers[0].report(false);
@@ -112,7 +134,7 @@ describe("LivingCanvas", () => {
     reducedMotion(true);
     render(<LivingCanvas />);
     observers[0].report(true);
-    expect(stroke).toHaveBeenCalled();
+    expect(fillRect).toHaveBeenCalled();
     expect(frames.size).toBe(0);
   });
 

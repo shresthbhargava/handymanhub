@@ -136,7 +136,7 @@
   line-height: 1.76;
 }
 
-/* Smooth organic atmospheres (zero square graph-paper grids) */
+/* Smooth organic atmospheres: colour only, no grids, rules or lines. */
 .site-dark {
   background-color: var(--ed-obsidian);
   background-image:
@@ -152,7 +152,7 @@
   --color-line: var(--ed-rule-dark);
 }
 
-.site-draft-grid {
+.site-cotton {
   background-color: var(--ed-cotton);
   background-image:
     radial-gradient(1040px circle at 88% 12%, rgba(200, 75, 42, 0.09), transparent 54%),
@@ -166,17 +166,6 @@
     radial-gradient(940px circle at 14% 18%, rgba(200, 75, 42, 0.09), transparent 55%),
     radial-gradient(840px circle at 88% 76%, rgba(46, 111, 86, 0.09), transparent 52%),
     linear-gradient(180deg, #ece6da 0%, #e5ded0 100%);
-}
-
-/* Flowing curved sandstone/brass arch backdrop */
-.ed-arches-dark {
-  background-image: url("data:image/svg+xml,%3Csvg width='320' height='160' viewBox='0 0 320 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23c59a3d' stroke-opacity='0.12' stroke-width='0.9'%3E%3Cpath d='M0 160 C80 60 240 60 320 160'/%3E%3Cpath d='M-160 160 C-80 20 80 20 160 160'/%3E%3Cpath d='M160 160 C240 20 400 20 480 160'/%3E%3C/g%3E%3C/svg%3E");
-  background-size: 320px 160px;
-}
-
-.ed-arches-light {
-  background-image: url("data:image/svg+xml,%3Csvg width='360' height='180' viewBox='0 0 360 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23c84b2a' stroke-opacity='0.065' stroke-width='0.9'%3E%3Cpath d='M0 180 C90 65 270 65 360 180'/%3E%3Cpath d='M-180 180 C-90 25 90 25 180 180'/%3E%3Cpath d='M180 180 C270 25 450 25 540 180'/%3E%3C/g%3E%3C/svg%3E");
-  background-size: 360px 180px;
 }
 
 .site-paper {
@@ -295,13 +284,6 @@
   }
 }
 
-/* Smooth brass horizon line */
-.ed-brass-horizon {
-  height: 1px;
-  width: 100%;
-  background: linear-gradient(to right, transparent, rgba(197, 154, 61, 0.6), transparent);
-}
-
 /* 3D Skill Passport card */
 .passport-stage {
   perspective: 1600px;
@@ -346,7 +328,6 @@
   background: rgba(14, 14, 13, 0.92);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--ed-rule-dark);
   color: var(--ed-cotton);
   --color-ink: var(--ed-cotton);
   --color-muted: var(--ed-ash);
@@ -389,6 +370,134 @@
 
 .site-faq-plus {
   transition: transform 240ms var(--site-ease);
+}
+
+/*
+ * Giant word behind a section (SectionWord). A huge, faint Baloo 2 word that
+ * reads as texture, never as text: it sits under the section's content
+ * (z-index -1 inside the section's own stacking context), takes no pointer
+ * events, and is clipped to its section so it can never widen the page.
+ * `overflow: clip` rather than `hidden`, so the frame is not a scroll
+ * container and the word's view() timeline follows the page's own scroll.
+ */
+.site-word-frame {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: clip;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Still clipped: the section around it is `overflow: clip`, as is `.site`. */
+.site-word-frame[data-bleed] {
+  inset-inline: calc(50% - 50vw);
+}
+
+.site-word {
+  position: absolute;
+  display: block;
+  font-family: var(--font-baloo), var(--font-mukta), system-ui, sans-serif;
+  font-size: clamp(8.5rem, 23vw, 25rem);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  /*
+   * background-clip: text paints only inside the box, so the padding keeps
+   * overhanging glyphs (a Devanagari matra, a Latin "t") inside it. The
+   * offsets below take the padding back off.
+   */
+  padding: 0.25em 0.2em;
+  /* Fades from faint to nothing, as if pressed into the surface. */
+  --site-word-ink: rgb(22 21 19 / 0.07);
+  color: transparent;
+  background-image: linear-gradient(180deg, var(--site-word-ink) 24%, transparent 96%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+.site-word:lang(hi) {
+  letter-spacing: -0.01em;
+}
+
+.site-word[data-tone="dark"] {
+  --site-word-ink: rgb(197 154 61 / 0.13);
+}
+
+.site-word[data-tone="photo"] {
+  --site-word-ink: rgb(244 241 234 / 0.1);
+}
+
+.site-word[data-align="start"] {
+  inset-inline-start: -0.2em;
+}
+
+.site-word[data-align="end"] {
+  inset-inline-end: -0.2em;
+}
+
+.site-word[data-align="center"] {
+  inset-inline: 0;
+  text-align: center;
+}
+
+.site-word[data-place="top"] {
+  top: -0.29em;
+}
+
+.site-word[data-place="middle"] {
+  top: 50%;
+  margin-top: -0.8em;
+}
+
+.site-word[data-place="bottom"] {
+  bottom: -0.55em;
+}
+
+/*
+ * Phones stack a section's columns, so a word at the top would sit right
+ * under the word at the bottom of the section before. On phones every word
+ * rests at the foot of its own section instead.
+ */
+@media (max-width: 639px) {
+  .site-word[data-place="top"],
+  .site-word[data-place="middle"] {
+    top: auto;
+    margin-top: 0;
+    bottom: -0.55em;
+  }
+}
+
+/* Desktop only: the word drifts a little sideways as its section scrolls by. */
+@supports (animation-timeline: view()) {
+  @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+    .site-word {
+      animation: site-word-drift linear both;
+      animation-timeline: view();
+      animation-range: cover;
+    }
+
+    .site-word[data-align="end"] {
+      animation-direction: reverse;
+    }
+  }
+}
+
+@keyframes site-word-drift {
+  from {
+    transform: translateX(-2vw);
+  }
+  to {
+    transform: translateX(2vw);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-word {
+    animation: none !important;
+    transform: none !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

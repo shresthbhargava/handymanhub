@@ -355,6 +355,51 @@
     },
     "ctaTitle": "और कुछ जानना चाहते हैं?",
     "ctaBody": "पूरी प्रक्रिया देखें या पायलट खाते से लॉग इन करें।"
+  },
+  "bgWords": {
+    "home": {
+      "hero": "हुनर",
+      "craft": "कारीगरी",
+      "roles": "सेतु",
+      "trust": "पासपोर्ट",
+      "closing": "शुरू"
+    },
+    "howItWorks": {
+      "hero": "कैसे",
+      "photo": "फ़ोटो",
+      "mentor": "जाँच",
+      "passport": "पासपोर्ट",
+      "verify": "भरोसा",
+      "split": "फ़र्क़"
+    },
+    "workers": {
+      "hero": "कामगार",
+      "offline": "ऑफ़लाइन",
+      "trades": "काम",
+      "privacy": "मर्ज़ी"
+    },
+    "mentors": {
+      "hero": "मेंटर",
+      "fairness": "निष्पक्ष"
+    },
+    "customers": {
+      "hero": "ग्राहक",
+      "table": "साफ़",
+      "employers": "आगे"
+    },
+    "about": {
+      "hero": "सच",
+      "roadmap": "रास्ता",
+      "tech": "निजता",
+      "honesty": "खरा"
+    },
+    "faq": {
+      "hero": "सवाल",
+      "passport": "पासपोर्ट",
+      "privacy": "निजता",
+      "offline": "ऑफ़लाइन",
+      "pilot": "पायलट",
+      "cta": "जवाब"
+    }
   }
 }
-

@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/icons";
 import { LivingCanvas } from "@/components/site/LivingCanvas";
 import { PassportCard3D } from "@/components/site/PassportCard3D";
+import { SectionWord } from "@/components/site/SectionWord";
 import type { SiteAccount } from "@/components/site/SiteHeader";
 import { SiteShell } from "@/components/site/SiteShell";
 import { TradePhotoPlate } from "@/components/site/TradePhotoPlate";
@@ -24,8 +25,8 @@ import { passportsEnabled } from "@/lib/passport/enabled";
 const WIDTH = "mx-auto w-full max-w-[78rem] px-4 sm:px-8";
 
 /**
- * Flagship Obsidian & Terracotta homepage — zero grids, zero interactive crypto
- * lab on the consumer surface, preserving all `page.test.tsx` contracts.
+ * Flagship Obsidian & Terracotta homepage: no grids, rules or lines; a giant
+ * faint word behind each section. Preserves all `page.test.tsx` contracts.
  */
 export function HomePage({ account }: { account?: SiteAccount }) {
   return (
@@ -47,7 +48,7 @@ function Hero({ account }: { account?: SiteAccount }) {
   return (
     <section
       aria-labelledby="home-title"
-      className="site-dark relative isolate overflow-hidden"
+      className="site-dark relative isolate overflow-clip"
     >
       <div className="absolute inset-0 -z-10">
         <TradePhotoPlate
@@ -63,7 +64,8 @@ function Hero({ account }: { account?: SiteAccount }) {
         <div aria-hidden="true" className="site-hero-scrim absolute inset-0" />
       </div>
 
-      <LivingCanvas tone="dark" className="-z-10 opacity-65" />
+      <LivingCanvas tone="dark" className="-z-10 opacity-80" />
+      <SectionWord word={s.bgWords.home.hero} tone="photo" align="end" place="bottom" />
 
       <div
         className={`${WIDTH} grid min-h-[min(86svh,54rem)] items-center gap-12 pt-12 pb-16 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] lg:gap-14 lg:pt-16 lg:pb-20`}
@@ -88,12 +90,12 @@ function Hero({ account }: { account?: SiteAccount }) {
           </div>
 
           {!passports && (
-            <p className="mt-7 max-w-[44ch] border-s-2 border-[#c59a3d] ps-3.5 text-sm font-semibold text-[#f4f1ea]/85">
+            <p className="mt-7 max-w-[44ch] w-fit rounded-md bg-[#c59a3d]/15 px-4 py-3 text-sm font-semibold text-[#f4f1ea]/85">
               {t("passportsLater")}
             </p>
           )}
           {account && !marketplaceEnabled() && (
-            <p className="mt-4 max-w-[44ch] border-s-2 border-[#c59a3d] ps-3.5 text-sm font-semibold text-[#f4f1ea]/85">
+            <p className="mt-4 max-w-[44ch] w-fit rounded-md bg-[#c59a3d]/15 px-4 py-3 text-sm font-semibold text-[#f4f1ea]/85">
               {t("roles.customer.afterPilot")}
             </p>
           )}
@@ -103,8 +105,6 @@ function Hero({ account }: { account?: SiteAccount }) {
           <PassportCard3D />
         </div>
       </div>
-
-      <div aria-hidden="true" className="ed-brass-horizon" />
     </section>
   );
 }
@@ -121,13 +121,13 @@ function EditorialTradeStrip() {
   ];
 
   return (
-    <section className="site-draft-grid relative isolate overflow-hidden border-b border-line">
-      <div aria-hidden="true" className="ed-arches-light pointer-events-none absolute inset-0 -z-10" />
-      <LivingCanvas tone="light" className="-z-10 opacity-45" />
+    <section className="site-cotton relative isolate overflow-clip">
+      <LivingCanvas tone="light" className="-z-10 opacity-70" />
+      <SectionWord word={s.bgWords.home.craft} align="end" place="bottom" />
 
-      <div className={`${WIDTH} grid items-center gap-10 py-16 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:gap-16 lg:py-24`}>
+      <div className={`${WIDTH} grid items-center gap-10 py-14 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:gap-16 lg:py-20`}>
         <div>
-          <div className="overflow-hidden rounded-lg border border-line bg-[#0e0e0d] shadow-badge">
+          <div className="overflow-hidden rounded-lg bg-[#0e0e0d] shadow-badge">
             <TradePhotoPlate
               name="trade-plumbing"
               alt={s.photos.plumbing}
@@ -137,9 +137,9 @@ function EditorialTradeStrip() {
               className="aspect-[4/3] w-full"
             />
           </div>
-          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold text-ink">
+          <div className="mt-4 flex flex-wrap gap-2 text-sm font-semibold text-ink">
             {trades.map((trade) => (
-              <span key={trade} className="border-s-2 border-[#c84b2a] ps-2.5">
+              <span key={trade} className="rounded-full bg-[#eae4d7] px-3.5 py-1">
                 {trade}
               </span>
             ))}
@@ -211,7 +211,7 @@ function Roles() {
       end: open ? (
         link("/login/#customer", t("customer.action"))
       ) : (
-        <p className="inline-block rounded-md border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink">
+        <p className="inline-block rounded-md bg-surface px-3 py-2 text-sm font-semibold text-ink">
           {t("customer.afterPilot")}
         </p>
       ),
@@ -219,21 +219,18 @@ function Roles() {
   ];
 
   return (
-    <section aria-labelledby="home-roles" className="ed-linen relative isolate overflow-hidden border-b border-line">
-      <div aria-hidden="true" className="ed-arches-light pointer-events-none absolute inset-0 -z-10" />
-      <div className={`${WIDTH} py-16 lg:py-24`}>
+    <section aria-labelledby="home-roles" className="ed-linen relative isolate overflow-clip">
+      <SectionWord word={s.bgWords.home.roles} align="start" place="bottom" />
+      <div className={`${WIDTH} py-14 lg:py-20`}>
         <h2 id="home-roles" className="site-display site-h2 max-w-[20ch] text-ink">
           {t("title")}
         </h2>
 
         {/* Unnumbered role columns preserving page.test.tsx contract */}
-        <div className="mt-10 grid border-t border-line md:grid-cols-3 md:divide-x md:divide-line">
+        <div className="mt-10 grid gap-10 md:grid-cols-3 md:gap-10 lg:gap-14">
           {roles.map(({ id, Icon, body, learnHref, learnLabel, end }) => (
-            <article
-              key={id}
-              className="flex flex-col border-b border-line py-8 md:border-b-0 md:px-8 md:py-10 md:first:ps-0 md:last:pe-0"
-            >
-              <span className="inline-flex size-12 items-center justify-center rounded-md border border-ink bg-surface text-ink">
+            <article key={id} className="flex flex-col">
+              <span className="inline-flex size-12 items-center justify-center rounded-full bg-[#0e0e0d] text-[#dfbc6d]">
                 <Icon className="size-6 shrink-0" />
               </span>
               <h3 className="site-display site-h3 mt-5 text-ink">{t(`${id}.title`)}</h3>
@@ -268,9 +265,9 @@ function Trust() {
   const passports = passportsEnabled();
 
   return (
-    <section aria-labelledby="home-trust" className="site-dark relative isolate overflow-hidden border-b border-[#2c2a26]">
-      <div aria-hidden="true" className="ed-arches-dark pointer-events-none absolute inset-0 -z-10 opacity-30" />
-      <div className={`${WIDTH} grid gap-10 py-16 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.55fr)] lg:gap-16 lg:py-24`}>
+    <section aria-labelledby="home-trust" className="site-dark relative isolate overflow-clip">
+      <SectionWord word={s.bgWords.home.trust} tone="dark" align="start" place="bottom" />
+      <div className={`${WIDTH} grid gap-10 py-14 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.55fr)] lg:gap-16 lg:py-20`}>
         <div>
           <h2 id="home-trust" className="site-display site-h2 max-w-[16ch] text-[#f4f1ea]">
             {t(passports ? "title" : "titleLater")}
@@ -283,11 +280,11 @@ function Trust() {
           </div>
         </div>
 
-        <dl className="border-t border-[#2c2a26]">
+        <dl className="space-y-3">
           {PROMISES.map(({ id, Icon }) => (
             <div
               key={id}
-              className="grid gap-2 border-b border-[#2c2a26] py-6 sm:grid-cols-[16rem_minmax(0,1fr)] sm:gap-8"
+              className="grid gap-2 rounded-lg bg-[#f4f1ea]/[0.04] px-5 py-5 sm:grid-cols-[15rem_minmax(0,1fr)] sm:gap-8 sm:px-6"
             >
               <dt className="site-display flex items-start gap-3 text-lg font-bold text-[#f4f1ea]">
                 <Icon className="mt-0.5 size-6 shrink-0 text-[#c59a3d]" />
@@ -305,8 +302,8 @@ function Trust() {
 function ClosingBand() {
   const { s } = useSiteMessages();
   return (
-    <section className="site-draft-grid relative isolate overflow-hidden">
-      <div aria-hidden="true" className="ed-arches-light pointer-events-none absolute inset-0 -z-10" />
+    <section className="site-cotton relative isolate overflow-clip">
+      <SectionWord word={s.bgWords.home.closing} align="center" place="bottom" />
       <div className={`${WIDTH} flex flex-col gap-6 py-16 lg:flex-row lg:items-end lg:justify-between lg:py-24`}>
         <div className="max-w-[44rem]">
           <h2 className="site-display site-h2 text-ink">{s.home.closingTitle}</h2>

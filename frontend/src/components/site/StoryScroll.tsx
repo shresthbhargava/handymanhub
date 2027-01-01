@@ -2,13 +2,15 @@
 
 import { LivingCanvas } from "./LivingCanvas";
 import { PassportCard3D } from "./PassportCard3D";
+import { SectionWord } from "./SectionWord";
 import { TradePhotoPlate } from "./TradePhotoPlate";
 import { useSiteMessages } from "./useSiteMessages";
 
 /**
  * Balanced 4-chapter process walkthrough for /how-it-works/.
- * Replaces the sticky vertical bar with crisp alternating rows, eager photo
- * loading, and the real interactive Skill Passport card on Step 03.
+ * Alternating rows, each with its own giant word behind it, eager photo
+ * loading, and the real interactive Skill Passport card on step C.
+ * No rules or dividers: space and the words carry the rhythm.
  */
 export function StoryScroll() {
   const { s } = useSiteMessages();
@@ -16,24 +18,28 @@ export function StoryScroll() {
   const chapters = [
     {
       id: "photo",
+      word: s.bgWords.howItWorks.photo,
       photo: "hero-hands-wiring",
       alt: s.photos.heroWiring,
       ...s.howItWorks.steps.photo,
     },
     {
       id: "mentor",
+      word: s.bgWords.howItWorks.mentor,
       photo: "mentor-review-phone",
       alt: s.photos.mentorPhone,
       ...s.howItWorks.steps.mentor,
     },
     {
       id: "passport",
+      word: s.bgWords.howItWorks.passport,
       photo: "trade-plumbing",
       alt: s.photos.plumbing,
       ...s.howItWorks.steps.passport,
     },
     {
       id: "verify",
+      word: s.bgWords.howItWorks.verify,
       photo: "customer-verify-scan",
       alt: s.photos.verifyScan,
       ...s.howItWorks.steps.verify,
@@ -41,29 +47,28 @@ export function StoryScroll() {
   ];
 
   return (
-    <section className="site-draft-grid relative isolate overflow-x-clip border-y border-line">
-      <div aria-hidden="true" className="ed-arches-light pointer-events-none absolute inset-0 -z-10" />
-      <LivingCanvas tone="light" className="-z-10 opacity-45" />
+    <section className="site-cotton relative isolate overflow-clip">
+      <LivingCanvas tone="light" className="-z-10 opacity-70" />
 
-      <div className="relative z-10 mx-auto w-full max-w-[78rem] px-4 py-14 sm:px-8 lg:py-20">
+      <div className="relative mx-auto w-full max-w-[78rem] px-4 pt-10 pb-6 sm:px-8 lg:pt-14 lg:pb-10">
         {/* Clean scannable step index */}
         <nav
           aria-label={s.howItWorks.stepLabel}
-          className="grid gap-3 border-b border-line pb-10 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6"
+          className="flex flex-wrap gap-2.5"
         >
           {chapters.map((ch) => (
             <a
               key={ch.id}
               href={`#step-${ch.id}`}
-              className="flex items-baseline gap-3 py-2 text-ink no-underline transition-colors hover:text-[#c84b2a]"
+              className="group inline-flex min-h-11 items-baseline gap-2.5 rounded-full bg-[#eae4d7] px-4 py-2 text-ink no-underline transition-colors hover:bg-[#0e0e0d] hover:text-[#f4f1ea]"
             >
-              <span className="ed-figures text-sm font-semibold text-[#c84b2a]">{ch.marker}</span>
+              <span className="ed-figures text-sm font-semibold text-[#a93e21] group-hover:text-[#e06341]">{ch.marker}</span>
               <span className="site-display text-base font-bold">{ch.title}</span>
             </a>
           ))}
         </nav>
 
-        <div className="divide-y divide-line">
+        <div>
           {chapters.map((ch, idx) => {
             const flipped = idx % 2 === 1;
             const isPassportStep = ch.id === "passport";
@@ -71,15 +76,16 @@ export function StoryScroll() {
               <article
                 key={ch.id}
                 id={`step-${ch.id}`}
-                className="grid scroll-mt-24 items-center gap-10 py-14 lg:grid-cols-12 lg:gap-16 lg:py-16"
+                className="relative isolate grid scroll-mt-24 items-center gap-8 py-10 lg:grid-cols-12 lg:gap-16 lg:py-14"
               >
+                <SectionWord word={ch.word} align={flipped ? "start" : "end"} place="bottom" bleed />
                 <div className={`lg:col-span-6 ${flipped ? "lg:order-2" : ""}`}>
                   {isPassportStep ? (
                     <div className="flex justify-center rounded-lg bg-[#0e0e0d] px-5 py-10 shadow-badge sm:px-8">
                       <PassportCard3D />
                     </div>
                   ) : (
-                    <div className="overflow-hidden rounded-lg border border-line bg-[#0e0e0d] shadow-badge">
+                    <div className="overflow-hidden rounded-lg bg-[#0e0e0d] shadow-badge">
                       <TradePhotoPlate
                         name={ch.photo}
                         alt={ch.alt}
@@ -98,7 +104,7 @@ export function StoryScroll() {
                   </p>
                   <h2 className="site-display site-h2 mt-3 text-ink">{ch.title}</h2>
                   <p className="site-lead mt-4 max-w-[44ch] text-muted">{ch.body}</p>
-                  <p className="mt-5 max-w-[44ch] border-s-2 border-[#c59a3d] ps-4 text-base font-semibold text-ink">
+                  <p className="mt-5 max-w-[44ch] w-fit rounded-md bg-[#c59a3d]/15 px-4 py-3 text-base font-semibold text-ink">
                     {ch.detail}
                   </p>
                 </div>

@@ -81,7 +81,7 @@ export function VerifyPassportDemo({ id }: { id?: string }) {
     <section
       id={id}
       aria-labelledby={headingId}
-      className="site-dark site-draft-grid-dark relative border-y border-line"
+      className="site-dark relative"
     >
       <div className="mx-auto grid w-full max-w-[75rem] gap-10 px-4 py-16 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-start lg:gap-16 lg:py-24">
         {/* Left: Controls */}
@@ -188,12 +188,11 @@ export function VerifyPassportDemo({ id }: { id?: string }) {
                 {s.nav.verify}
               </span>
             </div>
-            <div aria-hidden="true" className="ruler -mx-5 h-3" />
           </div>
 
           <div className="px-5 py-6 sm:px-6">
             {/* Step progress list */}
-            <ol className="divide-y divide-line border-y border-line">
+            <ol className="space-y-2">
               {steps.map((label, idx) => {
                 const n = idx + 1;
                 const active = phase === "checking" && step === n;

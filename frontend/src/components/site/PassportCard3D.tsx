@@ -107,7 +107,7 @@ export function PassportCard3D({ className = "" }: { className?: string }) {
                   </thead>
                   <tbody>
                     {trades.map(({ name, items, mentors }) => (
-                      <tr key={name} className="border-t border-[#d5cec2]">
+                      <tr key={name}>
                         <th scope="row" className="py-2.5 text-start font-semibold text-[#161513]">
                           {name}
                         </th>
@@ -123,7 +123,7 @@ export function PassportCard3D({ className = "" }: { className?: string }) {
                 <p className="mt-0.5 text-sm font-semibold text-[#161513]">{t("countsOnly")}</p>
               </div>
 
-              <div className="flex items-center gap-2.5 border-t border-dashed border-[#d5cec2] bg-[#eae4d7] px-5 py-3.5 text-[#2e6f56]">
+              <div className="flex items-center gap-2.5 bg-[#eae4d7] px-5 py-3.5 text-[#2e6f56]">
                 <SealIcon className="size-5 shrink-0" />
                 <p className="text-sm font-semibold">{t("signed")}</p>
               </div>
@@ -160,7 +160,7 @@ export function PassportCard3D({ className = "" }: { className?: string }) {
                 </p>
               </div>
 
-              <div className="ed-figures grid grid-cols-2 gap-2 border-t border-dashed border-[#2c2a26] px-4 py-3 text-sm leading-tight">
+              <div className="ed-figures grid grid-cols-2 gap-2 bg-[#0e0e0d] px-4 py-3 text-sm leading-tight">
                 <div className="min-w-0">
                   <p className="text-[#a69f93]">{s.passportCard.issuerLabel}</p>
                   <p className="mt-0.5 font-semibold text-[#f4f1ea]">{s.passportCard.issuerValue}</p>

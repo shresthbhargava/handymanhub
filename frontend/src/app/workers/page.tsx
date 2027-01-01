@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { CheckCircleIcon, ClockIcon, EyeIcon, LockIcon, SignalIcon } from "@/components/ui/icons";
+import { SectionWord } from "@/components/site/SectionWord";
 import { SiteReveal } from "@/components/site/SiteReveal";
 import { SiteShell } from "@/components/site/SiteShell";
 import { TradePhotoPlate } from "@/components/site/TradePhotoPlate";
@@ -15,7 +16,7 @@ export default function WorkersPage() {
   return (
     <SiteShell>
       {/* Full-bleed photography hero */}
-      <section className="site-dark relative isolate overflow-hidden border-b border-line">
+      <section className="site-dark relative isolate overflow-clip">
         <div className="absolute inset-0 -z-10">
           <TradePhotoPlate
             name="hero-hands-wiring"
@@ -28,7 +29,8 @@ export default function WorkersPage() {
           />
           <div aria-hidden="true" className="site-hero-scrim absolute inset-0" />
         </div>
-        <div className={`${WIDTH} flex min-h-[min(66svh,40rem)] flex-col justify-center py-16 lg:py-24`}>
+        <SectionWord word={s.bgWords.workers.hero} tone="photo" align="end" place="bottom" />
+        <div className={`${WIDTH} flex min-h-[min(62svh,38rem)] flex-col justify-center py-14 lg:py-20`}>
           <h1 className="site-display site-h1 max-w-[16ch] text-limewash">{s.workers.title}</h1>
           <p className="site-lead mt-5 max-w-[42ch] text-limewash/90">{s.workers.lead}</p>
           <div className="mt-8 flex flex-wrap gap-3">
@@ -37,27 +39,27 @@ export default function WorkersPage() {
             </Link>
           </div>
         </div>
-        <div aria-hidden="true" className="ed-brass-horizon" />
       </section>
 
       {/* Weak-signal outbox band */}
-      <section className="site-draft-grid border-b border-line bg-page">
-        <div className={`${WIDTH} grid items-center gap-10 py-16 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-16 lg:py-24`}>
+      <section className="site-cotton relative isolate overflow-clip">
+        <SectionWord word={s.bgWords.workers.offline} align="start" place="bottom" />
+        <div className={`${WIDTH} grid items-center gap-10 py-14 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-16 lg:py-20`}>
           <SiteReveal>
             <div className="mx-auto max-w-sm overflow-hidden rounded-[1.75rem] border-[6px] border-site-slate bg-surface shadow-badge">
               <div className="flex items-center justify-between bg-site-slate px-4 py-3 text-sm font-semibold text-limewash">
                 <span>{s.workers.queueTitle}</span>
                 <SignalIcon className="size-4 text-helmet" />
               </div>
-              <div className="divide-y divide-line p-4">
-                <div className="flex items-start justify-between gap-3 py-3">
+              <div className="space-y-2 p-3">
+                <div className="flex items-start justify-between gap-3 rounded-lg bg-[#f4f1ea] px-3 py-3">
                   <div>
                     <p className="font-semibold text-ink">{s.workers.queueItem1}</p>
                     <p className="mt-0.5 text-sm text-muted">{s.workers.queueItem1State}</p>
                   </div>
                   <ClockIcon className="mt-1 size-5 shrink-0 text-ink" />
                 </div>
-                <div className="flex items-start justify-between gap-3 py-3">
+                <div className="flex items-start justify-between gap-3 rounded-lg bg-[#f4f1ea] px-3 py-3">
                   <div>
                     <p className="font-semibold text-ink">{s.workers.queueItem2}</p>
                     <p className="mt-0.5 text-sm text-ok">{s.workers.queueItem2State}</p>
@@ -71,7 +73,7 @@ export default function WorkersPage() {
           <SiteReveal delay={0.08}>
             <h2 className="site-display site-h2 text-ink">{s.workers.offlineTitle}</h2>
             <p className="site-lead mt-4 max-w-[46ch] text-muted">{s.workers.offlineBody}</p>
-            <ul className="mt-6 space-y-3 border-t border-line pt-6">
+            <ul className="mt-6 space-y-3">
               {[s.workers.offlinePoints.p1, s.workers.offlinePoints.p2, s.workers.offlinePoints.p3].map((point) => (
                 <li key={point} className="flex items-start gap-3 text-base text-ink">
                   <CheckCircleIcon className="mt-1 size-5 shrink-0 text-ok" />
@@ -84,8 +86,9 @@ export default function WorkersPage() {
       </section>
 
       {/* Asymmetric documentary photo mosaic (not uniform cards) */}
-      <section className="bg-surface">
-        <div className={`${WIDTH} py-16 lg:py-24`}>
+      <section className="ed-linen relative isolate overflow-clip">
+        <SectionWord word={s.bgWords.workers.trades} align="end" place="top" />
+        <div className={`${WIDTH} py-14 lg:py-20`}>
           <h2 className="site-display site-h2 max-w-[20ch] text-ink">{s.workers.tradesTitle}</h2>
           <p className="site-lead mt-3 max-w-[46ch] text-muted">{s.workers.tradesLead}</p>
 
@@ -97,7 +100,7 @@ export default function WorkersPage() {
                 width={960}
                 height={720}
                 sizes="(max-width: 767px) 100vw, 58vw"
-                className="aspect-[4/3] w-full rounded-lg border border-line"
+                className="aspect-[4/3] w-full rounded-lg"
               />
               <figcaption className="mt-2.5 text-sm font-semibold text-ink">{s.home.trades.masonry}</figcaption>
             </figure>
@@ -109,7 +112,7 @@ export default function WorkersPage() {
                 width={800}
                 height={1067}
                 sizes="(max-width: 767px) 100vw, 40vw"
-                className="aspect-[3/4] w-full rounded-lg border border-line md:aspect-[4/5]"
+                className="aspect-[3/4] w-full rounded-lg md:aspect-[4/5]"
               />
               <figcaption className="mt-2.5 text-sm font-semibold text-ink">{s.home.trades.painting}</figcaption>
             </figure>
@@ -121,7 +124,7 @@ export default function WorkersPage() {
                 width={960}
                 height={720}
                 sizes="(max-width: 767px) 100vw, 40vw"
-                className="aspect-[4/3] w-full rounded-lg border border-line"
+                className="aspect-[4/3] w-full rounded-lg"
               />
               <figcaption className="mt-2.5 text-sm font-semibold text-ink">{s.home.trades.carpentry}</figcaption>
             </figure>
@@ -133,7 +136,7 @@ export default function WorkersPage() {
                 width={960}
                 height={720}
                 sizes="(max-width: 767px) 100vw, 58vw"
-                className="aspect-[4/3] w-full rounded-lg border border-line"
+                className="aspect-[4/3] w-full rounded-lg"
               />
               <figcaption className="mt-2.5 text-sm font-semibold text-ink">
                 {s.home.trades.plumbing} · {s.home.trades.electrical} · {s.home.trades.cleaning}
@@ -144,10 +147,11 @@ export default function WorkersPage() {
       </section>
 
       {/* Dark slate privacy & consent promise */}
-      <section className="site-dark border-y border-line">
-        <div className={`${WIDTH} py-16 lg:py-24`}>
+      <section className="site-dark relative isolate overflow-clip">
+        <SectionWord word={s.bgWords.workers.privacy} tone="dark" align="start" place="bottom" />
+        <div className={`${WIDTH} py-14 lg:py-20`}>
           <h2 className="site-display site-h2 text-on-foot">{s.workers.privacyTitle}</h2>
-          <dl className="mt-10 grid gap-8 border-t border-line pt-8 md:grid-cols-3 md:gap-10">
+          <dl className="mt-10 grid gap-8 md:grid-cols-3 md:gap-10">
             <div>
               <dt className="site-display flex items-start gap-2.5 text-lg font-bold text-on-foot">
                 <LockIcon className="mt-0.5 size-6 shrink-0 text-helmet" />
@@ -171,7 +175,7 @@ export default function WorkersPage() {
             </div>
           </dl>
 
-          <p className="mt-12 border-s-2 border-[#c59a3d] ps-4 text-sm font-semibold text-[#f4f1ea]">
+          <p className="mt-10 w-fit rounded-md bg-[#c59a3d]/15 px-4 py-3 text-sm font-semibold text-[#f4f1ea]">
             {s.workers.honestNote}
           </p>
 

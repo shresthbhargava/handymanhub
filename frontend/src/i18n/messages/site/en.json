@@ -355,6 +355,51 @@
     },
     "ctaTitle": "Want to learn more?",
     "ctaBody": "Walk through the workflow or log in with a pilot account."
+  },
+  "bgWords": {
+    "home": {
+      "hero": "Skill",
+      "craft": "Craft",
+      "roles": "Bridge",
+      "trust": "Proof",
+      "closing": "Start"
+    },
+    "howItWorks": {
+      "hero": "How",
+      "photo": "Photo",
+      "mentor": "Check",
+      "passport": "Passport",
+      "verify": "Trust",
+      "split": "Apart"
+    },
+    "workers": {
+      "hero": "Workers",
+      "offline": "Offline",
+      "trades": "Work",
+      "privacy": "Consent"
+    },
+    "mentors": {
+      "hero": "Mentor",
+      "fairness": "Fair"
+    },
+    "customers": {
+      "hero": "Customer",
+      "table": "Clear",
+      "employers": "Next"
+    },
+    "about": {
+      "hero": "Truth",
+      "roadmap": "Path",
+      "tech": "Privacy",
+      "honesty": "Honest"
+    },
+    "faq": {
+      "hero": "Ask",
+      "passport": "Passport",
+      "privacy": "Privacy",
+      "offline": "Offline",
+      "pilot": "Pilot",
+      "cta": "Answers"
+    }
   }
 }
-
