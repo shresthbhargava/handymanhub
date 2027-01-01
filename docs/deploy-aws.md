@@ -22,115 +22,67 @@ That is about US$22 a month in total. New accounts get Free Tier credits: US$100
 3. **Set a budget alert before creating anything.** Go to *Billing → Budgets → Create budget → Monthly cost budget*, set US$25, and add your email. AWS then emails you if spending heads past it. Credits may hide spending from a cost budget, so under its advanced options untick *Credits* if that option is ticked. You then see real usage while the credits pay for it.
 4. **Choose the region.** At the top right, pick **Asia Pacific (Mumbai) ap-south-1** and keep it for every step below.
 
-## 2. Create the server
+## 2. Create everything with one template
 
-Go to *EC2 → Launch instance*:
+The file [`deploy/aws/hunarsetu.yaml`](../deploy/aws/hunarsetu.yaml) is a CloudFormation template. Uploading it once creates all of these:
+- the server: t3.small, Ubuntu 24.04, a 20 GB encrypted disk;
+- a fixed public IP;
+- a firewall that opens only HTTP and HTTPS;
+- the photos bucket, with its upload rule for your Vercel URL;
+- the backups bucket, which deletes backups after 30 days;
+- one access user for each bucket, with only the permissions it needs.
 
-| Setting | Value |
-| --- | --- |
-| Name | `hunarsetu` |
-| Image | **Ubuntu Server 24.04 LTS**, 64-bit (x86) |
-| Instance type | **t3.small** (2 vCPU, 2 GB) |
-| Key pair | Create one named `hunarsetu` and download `hunarsetu.pem`. Keep it safe: it is your only way in |
-| Network | Create a security group with three inbound rules: **SSH (22) from My IP**, **HTTP (80) from anywhere**, **HTTPS (443) from anywhere** |
-| Storage | **20 GB gp3** |
+On its first boot, the server also installs Docker, a 2 GB swap file, automatic security updates and the nightly backup.
 
-Not every instance type is allowed on every account plan. If t3.small is refused, upgrade the account plan rather than using t3.micro: 1 GB is too little for MySQL plus the backend.
+1. Download the template from GitHub: open the file, then *Download raw file*.
+2. In the console, check the region is **Mumbai**. Then go to *CloudFormation → Create stack → With new resources*, choose *Upload a template file*, and pick `hunarsetu.yaml`.
+3. **Stack name:** `hunarsetu`. **Parameters:**
+   - **VercelOrigin:** your Vercel production URL, exactly, with no trailing slash, for example `https://handymanhub-frontend.vercel.app`.
+   - **BucketSuffix:** something of your own, such as your name in lowercase. Bucket names must be unique across all of AWS.
+   - Leave the rest as they are.
+4. Click through to the last page, tick *I acknowledge that AWS CloudFormation might create IAM resources*, and create the stack.
+5. Wait for **CREATE_COMPLETE**, which takes about 5 minutes. Then open the stack's **Outputs** tab: every value below comes from there.
 
-Home and mobile IP addresses in India change often. If SSH stops connecting one day, edit the security group's SSH rule to *My IP* again.
+If the stack fails, the *Events* tab names the resource and the reason. Two common causes:
+- **A bucket name is taken:** delete the stack and choose another `BucketSuffix`.
+- **No default VPC:** some older accounts deleted theirs. Create one with *VPC → Your VPCs → Actions → Create default VPC*.
 
-Then give the server a fixed address. Go to *EC2 → Elastic IPs → Allocate*, then *Associate* it with the `hunarsetu` instance. Without this, the address changes every time the server stops.
+**Deleting the stack keeps both buckets and the server's disk on purpose,** so a wrong click can't destroy participants' data. See "Stopping everything" at the end for how to remove them.
 
 ## 3. A domain name for the API
 
 HTTPS needs a name, not a bare IP. The Vercel app is HTTPS, and browsers block it from calling a plain-HTTP API.
 
-- **Free:** at [duckdns.org](https://www.duckdns.org), sign in, create a subdomain such as `hunarsetu-api`, and set its IP to the **Elastic IP**. Your API is then `hunarsetu-api.duckdns.org`.
-- **Own domain:** add an `A` record, for example `api.yourdomain.in`, pointing to the Elastic IP. Add no `AAAA` (IPv6) record.
+- **Free:** at [duckdns.org](https://www.duckdns.org), sign in, create a subdomain such as `hunarsetu-api`, and set its IP to the stack's **ServerPublicIp**. Your API is then `hunarsetu-api.duckdns.org`.
+- **Own domain:** add an `A` record, for example `api.yourdomain.in`, pointing to that address. Add no `AAAA` (IPv6) record.
 
-Check from your computer: `nslookup hunarsetu-api.duckdns.org` must print the Elastic IP.
+Check from your computer: `nslookup hunarsetu-api.duckdns.org` must print that address.
 
-## 4. S3: two buckets and two access keys
+## 4. Access keys for the two users
 
-Create both buckets in **ap-south-1**. Bucket names are global, so add something of your own, for example `hunarsetu-evidence-<yourname>`.
+AWS can't put access keys' secrets in the template without showing them in the console, so you create these two by hand:
 
-### Photos bucket
+1. Go to *IAM → Users*. Open the user named in the Outputs as **MediaUserName**. It starts with `hunarsetu-MediaUser`.
+2. Under *Security credentials → Create access key*, choose *Application running on an AWS compute service* and tick the acknowledgement. AWS suggests an instance role, but the backend reads fixed keys from `.env`. Copy both values into a password manager straight away; the secret is shown only once.
+3. Repeat for **BackupUserName**.
 
-1. *S3 → Create bucket*. Leave **Block all public access** on.
-2. Under *Permissions → Cross-origin resource sharing (CORS)*, paste the rule below. Use your Vercel production URL exactly, with no trailing slash:
-   ```json
-   [{"AllowedOrigins":["https://<vercel-production-url>"],"AllowedMethods":["PUT","GET"],"AllowedHeaders":["content-type"],"MaxAgeSeconds":3600}]
-   ```
-3. **Do not add a lifecycle rule to this bucket.** See [Photo storage](runbook.md#photo-storage-cloudflare-r2) in the runbook for why: it would delete verified photos too.
+## 5. Open a shell on the server
 
-### Backups bucket
-
-1. Create the bucket, private as well.
-2. Under *Management → Create lifecycle rule*, scope it to the prefix `db/`. Set *Expire current versions of objects* after **30 days**, and *Delete expired object delete markers or incomplete multipart uploads* after **1 day**: a failed large upload otherwise leaves invisible parts you pay for. Leave versioning off. If it is ever turned on, also expire noncurrent versions after 30 days, or withdrawn participants' data stays longer than promised.
-
-### Access keys
-
-The backend and the backups each get their own IAM user, so a leaked key reaches only its own bucket.
-
-1. Go to *IAM → Users → Create user*: `hunarsetu-media`, with no console access.
-2. On that user, choose *Add permissions → Create inline policy → JSON*:
-   ```json
-   {"Version":"2012-10-17","Statement":[
-     {"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:DeleteObject"],"Resource":"arn:aws:s3:::<photos-bucket>/*"},
-     {"Effect":"Allow","Action":"s3:ListBucket","Resource":"arn:aws:s3:::<photos-bucket>"}
-   ]}
-   ```
-   **Keep `s3:ListBucket`.** Without it, AWS answers "access denied" for a photo that doesn't exist, instead of "no such key". The backend relies on "no such key" to report a missing photo.
-3. Under *Security credentials → Create access key*, choose *Application running on an AWS compute service*, tick the acknowledgement, and copy both values. AWS suggests an instance role instead, but the backend reads fixed keys from `.env`, so a key is needed here.
-4. Create `hunarsetu-backup` the same way, with **this** policy. It can upload and read backups but never delete them, so someone who takes over the server can't wipe the off-site copies; the lifecycle rule does the deleting:
-   ```json
-   {"Version":"2012-10-17","Statement":[
-     {"Effect":"Allow","Action":["s3:PutObject","s3:GetObject"],"Resource":"arn:aws:s3:::<backups-bucket>/*"},
-     {"Effect":"Allow","Action":"s3:ListBucket","Resource":"arn:aws:s3:::<backups-bucket>"}
-   ]}
-   ```
-
-## 5. Prepare the server
-
-From your computer, in the folder with the `.pem` file, make the key private. On macOS or Linux:
+No SSH key is needed. Open the **ConnectToServer** link from the Outputs, choose the **Session Manager** tab, and click *Connect*. A terminal opens in the browser. Switch to the normal user first:
 
 ```bash
-chmod 400 hunarsetu.pem
+sudo su - ubuntu
 ```
 
-On Windows (PowerShell), the equivalent:
-
-```powershell
-icacls hunarsetu.pem /inheritance:r /grant:r "$($env:USERNAME):R"
-```
-
-Then connect:
+Then check that the first-boot set-up has finished:
 
 ```bash
-ssh -i hunarsetu.pem ubuntu@<elastic-ip>
+ls ~/SETUP_DONE
 ```
 
-On the server:
+If the file isn't there yet, wait a minute and try again. The progress is in `sudo tail /var/log/hunarsetu-setup.log`. The repository is already in `~/handymanhub`.
 
-```bash
-git clone https://github.com/shresthbhargava/handymanhub.git
-```
-
-```bash
-cd handymanhub && sudo ./deploy/vm/scripts/setup-host.sh
-```
-
-`setup-host.sh` is safe to run again. It does the following:
-- installs Docker;
-- creates a 2 GB swap file, because this server has less than 4 GB of memory;
-- turns on automatic security updates;
-- schedules the nightly backup for 02:30 IST.
-
-It prints "firewall left as it is". That is expected: on AWS, the security group is the firewall.
-
-**Log out and SSH back in**, so your user can run `docker`.
-
-If the repository is private, clone it with a GitHub [deploy key](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys) (read-only, this repository only), not your personal password or token.
+Session Manager needs no port open, so the firewall has no SSH rule at all.
 
 ## 6. Fill in the settings
 
@@ -152,10 +104,10 @@ cd ~/handymanhub/deploy/vm && cp .env.example .env && chmod 600 .env && nano .en
 COMPOSE_FILE=docker-compose.yml:docker-compose.aws.yml
 MEDIA_S3_ENDPOINT=https://s3.ap-south-1.amazonaws.com
 MEDIA_S3_REGION=ap-south-1
-MEDIA_S3_BUCKET=<photos-bucket>
+MEDIA_S3_BUCKET=<PhotosBucketName from the Outputs>
 MEDIA_S3_ACCESS_KEY_ID=<hunarsetu-media key>
 MEDIA_S3_SECRET_ACCESS_KEY=<hunarsetu-media secret>
-BACKUP_S3_BUCKET=<backups-bucket>
+BACKUP_S3_BUCKET=<BackupsBucketName from the Outputs>
 BACKUP_S3_ACCESS_KEY_ID=<hunarsetu-backup key>
 BACKUP_S3_SECRET_ACCESS_KEY=<hunarsetu-backup secret>
 ```
@@ -207,7 +159,7 @@ Then **delete the `ADMIN_EMAIL` and `ADMIN_PASSWORD` lines** from `.env`, and ru
    - `NEXT_PUBLIC_API_BASE_URL=https://<API_DOMAIN>`
    - `NEXT_PUBLIC_MEDIA_ORIGIN=https://s3.ap-south-1.amazonaws.com`. Photo links are path-style, so the origin has no bucket name in it.
    - `NEXT_PUBLIC_VERIFY_ORIGIN=<the production app's URL>`
-2. Put the Vercel production URL in `.env` as `APP_CORS_ALLOWED_ORIGINS`, and in the photos bucket's CORS rule (step 4).
+2. Put the Vercel production URL in `.env` as `APP_CORS_ALLOWED_ORIGINS`, and in the template's **VercelOrigin** (if it changed, update the stack with the new value).
 3. Apply it with `./scripts/deploy.sh --no-pull --no-build`.
 
 ### Check it works before anyone relies on it
@@ -239,12 +191,11 @@ Run these in `~/handymanhub/deploy/vm`:
 - **Never run `docker compose down -v`.** The `-v` deletes the database. `docker compose down` and `docker compose restart` are safe.
 - **Run `./scripts/deploy.sh` at least monthly,** even with no new code. It picks up security updates for MySQL, Caddy and Java. Ubuntu updates itself; reboot when `/var/run/reboot-required` exists.
 - **Rotating secrets, database passwords and restoring the live database:** see [Rotating secrets](runbook.md#rotating-secrets) and [Backup and restore](runbook.md#backup-and-restore) in the runbook, and the comments in `scripts/restore.sh`.
-- **Memory:** if the backend restarts on its own, check whether it was killed for lack of memory: `docker inspect -f '{{.State.OOMKilled}}' $(docker compose ps -q backend)` prints `true` if so (also `sudo journalctl -k | grep -i oom`). A larger instance type, such as t3.medium (4 GB), is the fix. Change it with *Instance state → Stop*, then *Actions → Instance settings → Change instance type*, then *Start*. The Elastic IP stays the same.
+- **Memory:** if the backend restarts on its own, check whether it was killed for lack of memory: `docker inspect -f '{{.State.OOMKilled}}' $(docker compose ps -q backend)` prints `true` if so (also `sudo journalctl -k | grep -i oom`). A larger instance type, such as t3.medium (4 GB), is the fix. Change it by updating the stack with **InstanceType** set to `t3.medium`. The server restarts, and its IP and data stay the same.
 - **Stopping everything at the end:**
   1. Take a last backup and download the exports you need.
-  2. Terminate the instance.
-  3. **Release the Elastic IP.** An unattached IP is still charged.
+  2. Delete the `hunarsetu` stack in CloudFormation. This removes the server, the IP, the firewall and the two users. The buckets and the disk are kept on purpose.
+  3. Delete the kept disk (*EC2 → Volumes*, the 20 GB one that is *available*).
   4. Empty and delete both buckets.
-  5. Delete the two IAM users.
 
   Withdrawn participants' data must already be gone from the backups by then. See [Consent withdrawal](runbook.md#consent-withdrawal).
