@@ -71,13 +71,14 @@ function Home({ userId }: { userId: number }) {
 
   return (
     <Screen word="mentor">
+      {/* In the dark band; it still names the queue's section below. */}
+      <Title id="queue-title">{tHome("mentor")}</Title>
       {notice && (
         <Notice tone={notice === "sent" ? "ok" : "info"} role="status" className="mb-4">
           {t(`notices.${notice}`)}
         </Notice>
       )}
       <section aria-labelledby="queue-title">
-        <Title id="queue-title">{tHome("mentor")}</Title>
         <Queue userId={userId} />
       </section>
       <Link href="/mentor/capture/" className={`${buttonClass("secondary")} mt-8 w-full gap-3`}>

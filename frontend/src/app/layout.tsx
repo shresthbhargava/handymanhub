@@ -21,7 +21,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  // Obsidian, day and night: the page's own background.
+  // Obsidian, day and night: the dark band at the top of every screen.
   themeColor: "#0e0e0d",
 };
 

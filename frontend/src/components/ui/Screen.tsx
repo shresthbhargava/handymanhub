@@ -1,7 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import type { ComponentType, ReactNode, SVGProps } from "react";
+import {
+  Children,
+  cloneElement,
+  Fragment,
+  isValidElement,
+  type ComponentType,
+  type ReactElement,
+  type ReactNode,
+  type SVGProps,
+} from "react";
 import { ChevronLeftIcon } from "./icons";
 import { ScreenWord, type ScreenWordKey } from "./ScreenWord";
 
@@ -14,15 +23,66 @@ type ScreenProps = {
   children: ReactNode;
 };
 
-/** The content of a signed-in screen, under the app's header. */
+/** The dark band at the top of a screen, under the app's header: full width, its content in the column. */
+const BAND = "screen-band band-dark col-span-full pt-3 pb-6 sm:pt-4 sm:pb-8";
+
+/** The children in order, with fragments opened up (a screen's `header` may be one). */
+function flatten(children: ReactNode, prefix = ""): ReactNode[] {
+  return Children.toArray(children).flatMap((child) => {
+    if (!isValidElement(child)) return [child];
+    const key = `${prefix}${child.key ?? ""}`;
+    if (child.type === Fragment) return flatten((child as ReactElement<{ children?: ReactNode }>).props.children, key);
+    return [prefix ? cloneElement(child, { key }) : child];
+  });
+}
+
+/** What a screen's head is made of. */
+const HEAD: unknown[] = [BackLink, Title, ScreenHead];
+
+/**
+ * A screen's head and the rest: the back link and title it starts with go in
+ * the dark band, the rest on the cream under it.
+ */
+function splitHead(children: ReactNode): [ReactNode[], ReactNode[]] {
+  const all = flatten(children);
+  let end = 0;
+  while (end < all.length && isValidElement(all[end]) && HEAD.includes((all[end] as ReactElement).type)) end++;
+  return [all.slice(0, end), all.slice(end)];
+}
+
+/**
+ * The content of a signed-in screen, under the app's header. Its head (a
+ * BackLink, a Title or a ScreenHead it starts with) goes in the dark band,
+ * which continues the header's; everything after it sits on the cream.
+ * The rest stay the main's own children, as the screens and tests expect.
+ */
 export function Screen({ word, wide = false, className, children }: ScreenProps) {
   const width = wide ? "max-w-5xl" : "max-w-2xl";
+  const [head, body] = splitHead(children);
   return (
-    <main className={`ds mx-auto w-full ${width} px-4 pt-4 pb-20 sm:px-6 sm:pt-8 ${className ?? ""}`.trim()}>
+    <main
+      data-screen-body=""
+      className={`ds mx-auto w-full ${width} px-4 pb-20 sm:px-6 ${head.length ? "" : "pt-4 sm:pt-8"} ${className ?? ""}`
+        .replace(/\s+/g, " ")
+        .trim()}
+    >
       <ScreenWord word={word} />
-      {children}
+      {head.length > 0 && (
+        <div data-screen-band="" className={`${BAND} mb-6`}>
+          {head}
+        </div>
+      )}
+      {body}
     </main>
   );
+}
+
+/**
+ * The part of a screen's head that is not just its back link and title, such
+ * as a title with a button beside it: it goes in the dark band with them.
+ */
+export function ScreenHead({ className, children }: { className?: string; children: ReactNode }) {
+  return className ? <div className={className}>{children}</div> : <>{children}</>;
 }
 
 /** A screen's one h1. */

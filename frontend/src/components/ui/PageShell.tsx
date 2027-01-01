@@ -34,20 +34,28 @@ type PageShellProps = {
   children: ReactNode;
 };
 
-/** A screen: the bar with the name and actions, then the title and content. */
+/**
+ * A screen: the dark band with the name, the actions and the title, then the
+ * content on the cream under it.
+ */
 export function PageShell({ title, word, actions, wide = false, children }: PageShellProps) {
   const width = wide ? "max-w-5xl" : "max-w-2xl";
   return (
     <div className="ds min-h-dvh">
-      <header className={`mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-4 py-2 sm:px-6`}>
-        <span className="me-auto">
-          <Wordmark />
-        </span>
-        {actions}
+      <header data-screen-band="" className="band-dark band-top bg-page">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-4 py-2 sm:px-6">
+          <span className="me-auto">
+            <Wordmark />
+          </span>
+          {actions}
+        </div>
       </header>
-      <main className={`mx-auto ${width} px-4 pt-6 pb-16 sm:px-6`}>
+      <main data-screen-body="" className={`mx-auto ${width} px-4 pb-16 sm:px-6`}>
         <ScreenWord word={word} tone="calm" />
-        <h1 className="text-2xl font-extrabold wrap-break-word">{title}</h1>
+        {/* Screen's BAND, written out: the login need not load the signed-in screens' parts. */}
+        <div data-screen-band="" className="screen-band band-dark col-span-full mb-6 pt-3 pb-6 sm:pt-4 sm:pb-8">
+          <h1 className="text-2xl font-extrabold wrap-break-word sm:pt-2">{title}</h1>
+        </div>
         {children}
       </main>
     </div>

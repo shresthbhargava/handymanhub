@@ -12,8 +12,10 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 
 /* The spec's tokens, and only those: Tailwind's own palette and scale are off.
-   The app wears the public site's Obsidian & Terracotta colours, dark on every
-   phone; the marketing pages override these again inside `.site` (site.css). */
+   The app wears the public site's Obsidian & Terracotta colours as the site
+   does: a dark obsidian band at the top of each screen (`.band-dark`, below)
+   and the site's light cream sections for everything under it. The marketing
+   pages override these again inside `.site` (site.css). */
 @theme {
   --color-*: initial;
   /* The palette, by name. Slate and helmet keep their old names, now obsidian and brass. */
@@ -25,32 +27,34 @@
   --color-verified: #2e7d4f;
   --color-rule-grey: #c9ced4;
 
-  /* What the screens use. Contrast on the page (#0e0e0d) and on a surface (#1a1916). */
-  --color-page: #0e0e0d;
-  /* Cotton: 17.1:1 on the page, 15.6:1 on a surface. */
-  --color-ink: #f4f1ea;
-  /* Secondary text, ash: 7.4:1 on the page, 6.7:1 on a surface, 5.7:1 on the skill card band. */
-  --color-muted: #a69f93;
-  --color-surface: #1a1916;
+  /* What the screens use: the site's light sections. Contrast on the page
+     (cotton, #f4f1ea) and on a surface (ivory, #fbf9f4). */
+  --color-page: #f4f1ea;
+  /* Ink: 16.2:1 on the page, 17.3:1 on a surface. */
+  --color-ink: #161513;
+  /* Secondary text, stone: 6.3:1 on the page, 6.7:1 on a surface. */
+  --color-muted: #5c5850;
+  /* Cards and inputs: ivory, a shade lighter than the page. */
+  --color-surface: #fbf9f4;
   /* Rules between rows: decoration, not a boundary anything depends on. */
-  --color-line: #36332d;
-  /* Input borders must reach 3:1: 4.3:1 on the page, 3.9:1 on a surface. */
-  --color-field: #7d766a;
-  /* Soft brass: 10.6:1. Links are underlined as well. */
-  --color-link: #dfbc6d;
-  /* Verdigris: 7.8:1. Status colours: ok green, pending brass, danger red, all above 5.7:1. */
-  --color-ok: #5cb590;
+  --color-line: #d5cec2;
+  /* Input borders must reach 3:1: 5.1:1 on the page, 5.5:1 on a surface. */
+  --color-field: #6b655c;
+  /* Deep terracotta: 5.5:1 on the page. Links are underlined as well. */
+  --color-link: #a93e21;
+  /* Verdigris: 5.3:1. Status colours: ok green, pending bronze, danger red, all above 5:1. */
+  --color-ok: #2e6f56;
   /* Terracotta, the one loud colour: the action a screen is for. White on it is 4.7:1. */
   --color-accent: #c84b2a;
   --color-on-accent: #ffffff;
-  /* Something waiting or not yet done: brass, apart from danger's red and accent's terracotta. */
-  --color-pending: #c59a3d;
-  /* A refusal, what can't be undone: 8.0:1. */
-  --color-danger: #ef8a81;
-  /* Brass: 7.4:1 against the page, around every focused control. */
-  --color-focus: #c59a3d;
-  /* The band at the head of a record (the skill card). */
-  --color-foot: #2a2723;
+  /* Something waiting or not yet done: bronze (5.4:1), apart from danger's red and accent's terracotta. */
+  --color-pending: #7f5d12;
+  /* A refusal, what can't be undone: 6.6:1. */
+  --color-danger: #9e2a23;
+  /* Terracotta, as on the site's light sections: 4.1:1 on the page, 4.4:1 on a surface. */
+  --color-focus: #c84b2a;
+  /* The band at the head of a record (the skill card): obsidian, as the top band. */
+  --color-foot: #0e0e0d;
   --color-on-foot: #f4f1ea;
 
   --font-*: initial;
@@ -93,7 +97,7 @@
 
 @layer base {
   :root {
-    color-scheme: dark;
+    color-scheme: light;
     --leading-sm: 1.5;
     --leading-body: 1.6;
     --leading-lg: 1.4;
@@ -116,16 +120,44 @@
 
   body {
     margin: 0;
-    /* The site's dark atmosphere, faintly: brass at the top corner, terracotta
-       across. Painted once at the top of the page; nothing moves. */
+    /* The site's cream sections: terracotta faintly at the top corner, brass
+       lower down. Painted once; nothing moves. */
     background-color: var(--color-page);
     background-image:
-      radial-gradient(56rem circle at 8% -6rem, rgb(197 154 61 / 0.08), transparent 60%),
-      radial-gradient(48rem circle at 100% 12rem, rgb(200 75 42 / 0.07), transparent 60%);
+      radial-gradient(64rem circle at 100% 0, rgb(200 75 42 / 0.06), transparent 55%),
+      radial-gradient(56rem circle at 0 100%, rgb(197 154 61 / 0.09), transparent 55%);
     background-repeat: no-repeat;
     color: var(--color-ink);
     font-family: var(--font-body);
     -webkit-text-size-adjust: 100%;
+  }
+
+  /* The marketing pages are obsidian at their edges: no cream past them. */
+  :root:has(.site) body {
+    background-color: var(--color-site-slate);
+    background-image: none;
+  }
+
+  /*
+   * The dark top band of every app screen: the header and the screen's title,
+   * in the site's obsidian with cotton text. The tokens change inside it only.
+   * Contrast on obsidian (#0e0e0d): cotton 17.1:1, ash 7.4:1, soft brass links
+   * 10.6:1, brass focus ring 7.4:1, input borders 4.3:1.
+   */
+  .band-dark {
+    color-scheme: dark;
+    --color-page: #0e0e0d;
+    --color-ink: #f4f1ea;
+    --color-muted: #a69f93;
+    --color-surface: #1a1916;
+    --color-line: #2c2a26;
+    --color-field: #7d766a;
+    --color-link: #dfbc6d;
+    --color-ok: #5cb590;
+    --color-pending: #c59a3d;
+    --color-danger: #ef8a81;
+    --color-focus: #c59a3d;
+    color: var(--color-ink);
   }
 
   /* Preflight's border reset, inside redesigned screens only: a one-sided
@@ -182,10 +214,31 @@
 }
 
 /*
+ * The screen's head inside its dark band (ui/Screen.tsx, ui/PageShell.tsx):
+ * the back link and the title. Its obsidian reaches both edges of the window
+ * however narrow the column: a border image drawn outside the box, which
+ * takes no room and can never widen the page.
+ */
+@layer components {
+  .screen-band {
+    /* One image over the box and out to the edges, so both meet the cream in
+       the same line; a background colour here would be drawn apart from it. */
+    border-image: linear-gradient(var(--color-page) 0 0) fill 0 // 0 100vmax;
+  }
+
+  /* The header reaches a pixel into the head under it, so that no hairline of
+     cream shows between the two where a screen's pixels are fractional. */
+  .band-top {
+    box-shadow: 0 1px 0 var(--color-page);
+  }
+}
+
+/*
  * The giant, faint word behind every app screen (ui/ScreenWord.tsx), as the
- * public site has behind its sections. Fixed to the window, under all content
- * (z-index -1 in the root's stacking context), clipped, never a target.
- * Fainter than the site's: these screens are forms and lists.
+ * public site has behind its light sections: obsidian ink pressed into the
+ * cream. Fixed to the window, under all content (z-index -1 in the root's
+ * stacking context), so the dark band covers it; clipped, never a target.
+ * A little fainter than the site's: these screens are forms and lists.
  */
 @layer components {
   .screen-word {
@@ -199,11 +252,11 @@
     overflow: clip;
     pointer-events: none;
     user-select: none;
-    --screen-word-ink: rgb(197 154 61 / 0.05);
+    --screen-word-ink: rgb(22 21 19 / 0.05);
   }
 
   .screen-word[data-tone="calm"] {
-    --screen-word-ink: rgb(197 154 61 / 0.095);
+    --screen-word-ink: rgb(22 21 19 / 0.065);
   }
 
   .screen-word::before {

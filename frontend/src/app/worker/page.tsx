@@ -138,7 +138,7 @@ function Home({ session: { userId, name } }: { session: Session }) {
           </ul>
         </nav>
       )}
-      <SkillCard card={card} className="lg:col-start-2 lg:row-span-6 lg:row-start-1 lg:mt-3 lg:self-start" />
+      <SkillCard card={card} className="lg:col-start-2 lg:row-span-6 lg:row-start-2 lg:mt-3 lg:self-start" />
       <MyWork work={work} taskName={taskName} />
     </Screen>
   );

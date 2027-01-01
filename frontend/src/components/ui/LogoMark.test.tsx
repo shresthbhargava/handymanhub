@@ -98,6 +98,7 @@ describe("LogoMark", () => {
 describe("manifest", () => {
   const manifest = JSON.parse(readFileSync(join(PUBLIC, "manifest.webmanifest"), "utf8")) as {
     theme_color: string;
+    background_color: string;
     icons: { src: string; sizes: string; type: string; purpose: string }[];
   };
 
@@ -108,6 +109,8 @@ describe("manifest", () => {
     const plain = manifest.icons.filter((icon) => icon.purpose === "any").map((icon) => icon.sizes);
     expect(plain).toEqual(["192x192", "512x512"]);
     expect(manifest.theme_color).toBe("#0e0e0d");
+    // The splash screen is the screens' cream; the bar above it, the dark band's obsidian.
+    expect(manifest.background_color).toBe("#f4f1ea");
   });
 
   it("everyIconIsAPngOfItsStatedSize", () => {
