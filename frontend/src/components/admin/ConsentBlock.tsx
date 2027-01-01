@@ -11,7 +11,7 @@ const METHODS = [
 ] as const;
 
 /** The whole text. Its headings are marked "#" or "**"; every other line is shown as written. */
-function Wording({ consent }: { consent: ConsentText }) {
+export function Wording({ consent }: { consent: ConsentText }) {
   return (
     <div className="consent" lang={consent.language}>
       {consent.text
