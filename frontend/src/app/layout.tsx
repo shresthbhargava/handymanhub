@@ -14,11 +14,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  // Limewash by day, site slate at night: the page's own background.
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f6f7f2" },
-    { media: "(prefers-color-scheme: dark)", color: "#22303f" },
-  ],
+  // Obsidian, day and night: the page's own background.
+  themeColor: "#0e0e0d",
 };
 
 // Both are drawn for Devanagari and Latin together. next/font copies the files

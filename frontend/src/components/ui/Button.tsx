@@ -9,9 +9,12 @@ const BASE =
   "disabled:cursor-not-allowed disabled:opacity-55 aria-disabled:cursor-not-allowed aria-disabled:opacity-55";
 
 const VARIANTS: Record<ButtonVariant, string> = {
-  // The one bold colour: the action the screen is for.
-  primary: "border-2 border-on-accent/15 bg-accent text-on-accent hover:brightness-95 active:brightness-90",
-  secondary: "border-2 border-ink bg-transparent text-ink hover:bg-ink/5 active:bg-ink/10",
+  // The one bold colour, terracotta: the action the screen is for. Darker, never
+  // lighter, on hover, so the white text keeps its contrast.
+  primary: "border-2 border-transparent bg-accent text-on-accent hover:brightness-90 active:brightness-80",
+  // The site's outlined button: a soft cotton frame that turns brass.
+  secondary:
+    "border-2 border-ink/50 bg-page/40 text-ink hover:border-helmet hover:text-link active:bg-ink/10",
   quiet: "border-2 border-transparent bg-transparent text-link underline underline-offset-4 hover:bg-link/8",
   // What can't be undone: withdrawing, deleting, making a passport not current.
   danger: "border-2 border-danger bg-transparent text-danger hover:bg-danger/8 active:bg-danger/12",
@@ -48,5 +51,5 @@ export function Button({ variant, size = "default", className, type = "button", 
  */
 export const TOGGLE =
   "inline-flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-md border-2 border-field bg-surface px-2 py-2 " +
-  "text-center font-semibold text-ink hover:border-ink disabled:cursor-not-allowed disabled:opacity-55 " +
+  "text-center font-semibold text-ink hover:border-helmet disabled:cursor-not-allowed disabled:opacity-55 " +
   "aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-page";

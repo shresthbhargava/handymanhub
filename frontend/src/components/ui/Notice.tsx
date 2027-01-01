@@ -9,8 +9,9 @@ const TONES: Record<Tone, { box: string; icon: string; Icon: ComponentType<SVGPr
   danger: { box: "border-danger font-semibold text-danger", icon: "text-danger", Icon: AlertIcon },
   ok: { box: "border-ok text-ink", icon: "text-ok", Icon: CheckCircleIcon },
   offline: { box: "border-field text-ink", icon: "text-muted", Icon: OfflineIcon },
-  info: { box: "border-link text-ink", icon: "text-link", Icon: InfoIcon },
-  waiting: { box: "border-accent text-ink", icon: "text-ink", Icon: ClockIcon },
+  // Info is neutral, so that brass means only waiting and terracotta only the main action.
+  info: { box: "border-muted text-ink", icon: "text-ink", Icon: InfoIcon },
+  waiting: { box: "border-pending text-ink", icon: "text-pending", Icon: ClockIcon },
 };
 
 type NoticeProps = HTMLAttributes<HTMLParagraphElement> & {

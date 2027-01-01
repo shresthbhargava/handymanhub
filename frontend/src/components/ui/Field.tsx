@@ -3,12 +3,12 @@ import { useId, type InputHTMLAttributes, type ReactNode } from "react";
 /** The frame of every text box, select and text area: 48 px high at least, a 3:1 border. */
 export const INPUT =
   "block min-h-12 w-full rounded-md border-2 border-field bg-surface px-3.5 py-2 text-lg text-ink " +
-  "aria-invalid:border-danger disabled:opacity-60";
+  "placeholder:text-muted hover:border-ink/70 focus:border-helmet aria-invalid:border-danger disabled:opacity-60";
 
 /** A checkbox or radio button with its label: the whole row is the tap target. */
 export const CHOICE =
   "flex min-h-12 cursor-pointer items-center gap-3 py-1.5 has-disabled:cursor-not-allowed has-disabled:opacity-60";
-export const CHOICE_INPUT = "size-6 shrink-0 accent-ink";
+export const CHOICE_INPUT = "size-6 shrink-0 accent-accent";
 
 /** A checkbox or radio button and its label. */
 export function Choice({
