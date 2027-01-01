@@ -711,5 +711,116 @@
     "changed": "The text has changed. Read it again.",
     "askCoordinator": "Your answer was not recorded. Ask the pilot coordinator.",
     "tryAgain": "Your answer was not recorded. Try again."
+  },
+  "customer": {
+    "closed": {
+      "title": "Book a worker"
+    },
+    "find": {
+      "title": "Find a worker",
+      "lead": "Choose the work you need and the pincode where it is.",
+      "trade": "Trade",
+      "chooseTrade": "Choose a trade",
+      "pincode": "Pincode",
+      "pincodeHint": "6 digits, where the work is",
+      "search": "Find workers",
+      "searching": "Looking for workers…",
+      "tradeRequired": "Choose a trade.",
+      "pincodeInvalid": "Enter a 6-digit pincode.",
+      "results": "Workers for {trade} in {pincode}",
+      "count": "{count, plural, one {# worker is free} other {# workers are free}}",
+      "none": "No free workers for this trade in {pincode} yet. Try a nearby pincode.",
+      "failed": "Could not search. Try again.",
+      "skillsFailed": "Could not load the trades. Try again.",
+      "retry": "Try again",
+      "myBookings": "My bookings"
+    },
+    "worker": {
+      "area": "Pincode {pincode}",
+      "years": "{count, plural, one {# year} other {# years}} in this work",
+      "ratingLabel": "Customer rating",
+      "rating": "{rating} out of 5",
+      "reviewCount": "{count, plural, one {from # review} other {from # reviews}}",
+      "noReviews": "No reviews yet",
+      "see": "See {name}'s profile",
+      "book": "Book {name}",
+      "dailyRate": "₹{rate} a day",
+      "back": "Back to search",
+      "trades": "Trades",
+      "available": "Taking bookings",
+      "notAvailable": "Not taking bookings now",
+      "reviewsTitle": "What customers said",
+      "gone": "This worker is not on HunarSetu.",
+      "failed": "Could not load this worker. Try again."
+    },
+    "book": {
+      "title": "Book {name}",
+      "back": "Back to {name}",
+      "trade": "Work",
+      "date": "Start date",
+      "days": "Days",
+      "daysHint": "How many days the job takes, 1 to 365",
+      "address": "Address",
+      "addressHint": "Where the work is",
+      "notes": "Notes",
+      "notesHint": "What needs doing. Optional.",
+      "submit": "Book {name}",
+      "sending": "Booking…",
+      "dateRequired": "Choose a start date, today or later.",
+      "daysInvalid": "Enter a number of days from 1 to 365.",
+      "error": {
+        "gone": "This worker can no longer be booked. Go back and choose another.",
+        "taken": "{name} is already booked on some of these days. Choose another start date.",
+        "offline": "No connection, so nothing was booked. Your details are kept: try again when you are online.",
+        "invalid": "The booking was refused. Check the date and try again.",
+        "failed": "Could not book. Your details are kept: try again."
+      },
+      "done": "Booked. {name} will confirm it.",
+      "seeBookings": "See my bookings",
+      "noCustomer": "Log out and log in again to book."
+    },
+    "bookings": {
+      "title": "My bookings",
+      "back": "Find a worker",
+      "empty": "You have no bookings yet.",
+      "status": {
+        "PENDING": "Waiting for the worker",
+        "CONFIRMED": "Confirmed",
+        "IN_PROGRESS": "Work under way",
+        "COMPLETED": "Done",
+        "CANCELLED": "Cancelled"
+      },
+      "scheduled": "From {date}",
+      "days": "{count, plural, one {# day} other {# days}}",
+      "cancel": "Cancel booking",
+      "confirmCancel": "Cancel your booking with {name}?",
+      "yesCancel": "Yes, cancel it",
+      "keep": "No, keep it",
+      "cancelled": "Booking cancelled.",
+      "review": "Rate {name}",
+      "rating": "How was the work?",
+      "ratingValue": "{count} out of 5",
+      "comment": "Comment",
+      "commentHint": "Optional. Other customers will see it.",
+      "sendReview": "Send review",
+      "notNow": "Not now",
+      "reviewNeedsRating": "Choose a rating from 1 to 5.",
+      "reviewed": "You rated this job {rating} out of 5.",
+      "thanks": "Thank you. Your review is sent.",
+      "sending": "Sending…",
+      "error": {
+        "changed": "This booking has changed. The list is up to date now.",
+        "offline": "No connection, so nothing was changed. Try again when you are online.",
+        "failed": "That did not work. Try again."
+      },
+      "reviewError": {
+        "invalid": "This job already has a review, or is not done yet.",
+        "offline": "No connection, so the review was not sent. Try again when you are online.",
+        "failed": "Could not send the review. Try again."
+      },
+      "failed": "Could not load your bookings. Try again.",
+      "retry": "Try again",
+      "noCustomer": "Log out and log in again to see your bookings."
+    }
   }
 }

@@ -1,7 +1,14 @@
 import type { Role } from "../api/types";
 import { openDb } from "../db";
 
-export type Session = { userId: number; role: Role; name: string; refreshToken: string };
+export type Session = {
+  userId: number;
+  role: Role;
+  name: string;
+  refreshToken: string;
+  /** A customer's own customer profile, which a booking names. Only customers have one. */
+  customerId?: number;
+};
 
 // Memory only: never written to storage.
 let accessToken: string | null = null;

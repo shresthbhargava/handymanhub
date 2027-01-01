@@ -24,6 +24,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.unstubAllEnvs();
 });
 
 // Where the installed app opens (manifest start_url): never the marketing page.
@@ -45,6 +46,13 @@ describe("start", () => {
     state.session = { userId: 2, role: "CUSTOMER", name: "Meena", refreshToken: "r" };
     renderStart();
     expect(replace).toHaveBeenCalledWith("/");
+  });
+
+  it("sendsACustomerToTheCustomerScreensWhenTheMarketplaceIsOpen", () => {
+    vi.stubEnv("NEXT_PUBLIC_MARKETPLACE_ENABLED", "true");
+    state.session = { userId: 2, role: "CUSTOMER", name: "Meena", refreshToken: "r" };
+    renderStart();
+    expect(replace).toHaveBeenCalledWith("/customer/");
   });
 
   it("sendsASignedOutVisitorToLogIn", () => {

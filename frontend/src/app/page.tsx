@@ -11,7 +11,7 @@ const noSubscription = () => () => {};
 
 /**
  * The public homepage. Someone signed in goes to their own home, as before;
- * only customers, whose home this is, stay.
+ * only customers, whose home this is while the marketplace is closed, stay.
  */
 export default function Home() {
   const router = useRouter();
@@ -21,7 +21,8 @@ export default function Home() {
   // with this page (sw.template.js). It is not the homepage there: send the
   // visitor on, to log in or to their home.
   const elsewhere = useSyncExternalStore(noSubscription, () => window.location.pathname !== "/", () => false);
-  const away = session && session.role !== "CUSTOMER";
+  // A customer's home is this page, unless the marketplace is open.
+  const away = session && ROLE_HOME[session.role] !== "/";
 
   useEffect(() => {
     if (session === undefined) return;

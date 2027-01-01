@@ -5,6 +5,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { API_BASE_URL, ApiClient } from "./api/client";
 import type { Role } from "./api/types";
 import { openDb } from "./db";
+import { marketplaceEnabled } from "./marketplaceEnabled";
 import { Outbox } from "./outbox/outbox";
 import { SessionStore, type Session } from "./session/session";
 
@@ -12,13 +13,19 @@ type Services = { api: ApiClient; session: SessionStore; outbox: Outbox };
 
 const ServicesContext = createContext<Services | null>(null);
 
-/** Where each role starts. Customers have no screens yet: "/" tells them so. */
+/**
+ * Where each role starts. A customer's screens exist only where the marketplace
+ * is open; on the pilot "/" tells them booking opens later. Read when used, so
+ * that it follows the flag.
+ */
 export const ROLE_HOME: Record<Role, string> = {
   WORKER: "/worker/",
   MENTOR: "/mentor/",
   ASSESSOR: "/assessor/",
   ADMIN: "/admin/",
-  CUSTOMER: "/",
+  get CUSTOMER() {
+    return marketplaceEnabled() ? "/customer/" : "/";
+  },
 };
 
 export function ServicesProvider({ children }: { children: ReactNode }) {
