@@ -175,7 +175,12 @@ jobs:
           MYSQL_PASSWORD: hh
         ports:
           - 3306:3306
+        # Data in memory: every commit otherwise waits on an fsync to the runner's
+        # disk, and in the minute after the browser install that disk is busy
+        # writing back the unpacked browsers. Commits then stalled for up to 8 s,
+        # longer than the tests' 5 s expect timeout (run 52912436887).
         options: >-
+          --tmpfs /var/lib/mysql
           --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
           --health-interval=5s --health-timeout=5s --health-retries=30
     env:

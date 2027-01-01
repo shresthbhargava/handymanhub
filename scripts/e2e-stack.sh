@@ -107,7 +107,8 @@ up() {
     ! docker container inspect "$CONTAINER" >/dev/null 2>&1 ||
       die "container $CONTAINER already exists; remove it with 'docker rm -f $CONTAINER'"
     echo "mysql $CONTAINER" >>"$PIDS"
-    docker run -d --name "$CONTAINER" -p 127.0.0.1:3306:3306 \
+    # Data in memory, as in CI: a commit must not wait on a busy disk's fsync.
+    docker run -d --name "$CONTAINER" -p 127.0.0.1:3306:3306 --tmpfs /var/lib/mysql \
       -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=hh_test \
       -e MYSQL_USER=hh -e MYSQL_PASSWORD=hh mysql:8.4 >/dev/null
     # Over TCP: the temporary server MySQL initialises with doesn't listen on it.
