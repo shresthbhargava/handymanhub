@@ -90,6 +90,84 @@ describe("drain triggers", () => {
     await goOnline();
     expect(outbox.drain).toHaveBeenCalledTimes(2);
   });
+
+  // The phone says it is online before requests get through, so the drain the
+  // "online" event starts can fail. The item's backoff, grown while offline,
+  // would then put the next try 40 s or more away.
+  it("retriesWithinSecondsWhenTheDrainOnReconnectingFails", async () => {
+    vi.useFakeTimers();
+    outbox.items = [item("a", { lastErrorKind: "network" })];
+    render(<Triggers />, { wrapper: StrictMode });
+    await tick();
+    outbox.drain.mockClear();
+    outbox.wakeNetworkWaiting.mockClear();
+
+    await goOnline();
+    expect(outbox.drain).toHaveBeenCalledTimes(1);
+    // Each try waits for the last to end, then 1, 2, 4 and 8 s: the last is 15 s
+    // after reconnecting, and nothing it didn't wake is sent early.
+    for (const [delay, calls] of [[1_000, 2], [2_000, 3], [4_000, 4], [8_000, 5]] as const) {
+      await tick(delay - 1);
+      expect(outbox.drain).toHaveBeenCalledTimes(calls - 1);
+      await tick(1);
+      expect(outbox.wakeNetworkWaiting).toHaveBeenCalledTimes(calls);
+      expect(outbox.drain).toHaveBeenCalledTimes(calls);
+    }
+    // No more until the 30 s timer, which then goes by the backoff as before.
+    await tick(14_000);
+    expect(outbox.drain).toHaveBeenCalledTimes(5);
+  });
+
+  it("stopsRetryingOnceNothingWaitsForTheNetworkOrTheNetworkIsGoneAgain", async () => {
+    vi.useFakeTimers();
+    outbox.items = [item("a", { lastErrorKind: "network" })];
+    render(<Triggers />);
+    await tick();
+    outbox.drain.mockClear();
+
+    // Sent, or put off by the server: its backoff stands.
+    outbox.drain.mockImplementationOnce(async () => {
+      outbox.items = [item("a", { lastErrorKind: "transient" })];
+    });
+    await goOnline();
+    await tick(16_000);
+    expect(outbox.drain).toHaveBeenCalledTimes(1);
+
+    // Still short of the 30 s timer.
+    outbox.items = [item("a", { lastErrorKind: "network" })];
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    await goOnline();
+    await tick(10_000);
+    expect(outbox.drain).toHaveBeenCalledTimes(2);
+    onLine.mockRestore();
+  });
+
+  it("anotherOnlineEventRestartsTheRetriesRatherThanAddingToThem", async () => {
+    vi.useFakeTimers();
+    outbox.items = [item("a", { lastErrorKind: "network" })];
+    render(<Triggers />);
+    await tick();
+    outbox.drain.mockClear();
+
+    await goOnline();
+    await tick(500);
+    await goOnline();
+    expect(outbox.drain).toHaveBeenCalledTimes(2);
+    await tick(1_000);
+    expect(outbox.drain).toHaveBeenCalledTimes(3);
+    await tick(2_000);
+    expect(outbox.drain).toHaveBeenCalledTimes(4);
+  });
+
+  it("noQuickRetriesAfterTheDrainOnOpening", async () => {
+    vi.useFakeTimers();
+    outbox.items = [item("a", { lastErrorKind: "network" })];
+    render(<Triggers />);
+    await tick();
+    expect(outbox.drain).toHaveBeenCalledTimes(1);
+    await tick(20_000);
+    expect(outbox.drain).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("OutboxStatus", () => {
