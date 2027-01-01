@@ -1,3 +1,7 @@
+"use client";
+
+import { useSiteMessages } from "./useSiteMessages";
+
 type TradePhotoPlateProps = {
   /** Base filename inside /photos/ without extension */
   name: string;
@@ -15,6 +19,9 @@ type TradePhotoPlateProps = {
  * Static-export-friendly editorial photo plate serving AVIF with WebP fallback.
  * Uses native <picture> + explicit intrinsic dimensions so CLS stays ~0 and
  * `next/image` runtime overhead stays zero on marketing pages.
+ *
+ * The photos are generated, not taken in the pilot, so every plate says so in
+ * a visible caption.
  */
 export function TradePhotoPlate({
   name,
@@ -27,8 +34,9 @@ export function TradePhotoPlate({
   duotone = false,
   sizes,
 }: TradePhotoPlateProps) {
+  const { s } = useSiteMessages();
   return (
-    <div
+    <figure
       className={`relative overflow-hidden ${duotone ? "site-photo-duotone" : "bg-foot/10"} ${className}`.trim()}
     >
       <picture className="block h-full w-full">
@@ -45,7 +53,10 @@ export function TradePhotoPlate({
           className={`h-full w-full object-cover ${duotone ? "" : "site-photo"} ${imgClassName}`.trim()}
         />
       </picture>
-    </div>
+      <figcaption className="pointer-events-none absolute end-2 bottom-2 z-10 rounded-sm bg-[#0e0e0d]/75 px-2 py-0.5 text-xs leading-snug font-medium text-[#f4f1ea]">
+        {s.photos.caption}
+      </figcaption>
+    </figure>
   );
 }
 

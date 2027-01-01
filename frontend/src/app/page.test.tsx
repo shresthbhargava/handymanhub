@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/i18n/I18nProvider";
 import en from "@/i18n/messages/en.json";
 import hi from "@/i18n/messages/hi.json";
+import site from "@/i18n/messages/site/hi.json";
 import type { Session } from "@/lib/session/session";
 import Home from "./page";
 
@@ -78,6 +79,13 @@ describe("homepage", () => {
       expect(links[0].getAttribute("href")).toBe("/login/");
       cleanup();
     }
+  });
+
+  it("saysThePhotosAreIllustrative", () => {
+    renderHome();
+    expect(within(hero()).getByText(site.photos.caption)).toBeDefined();
+    expect(screen.getAllByText(site.photos.caption).length).toBeGreaterThanOrEqual(2);
+    expect(within(screen.getByRole("contentinfo")).getByText(site.footer.photosNote)).toBeDefined();
   });
 
   // Anti-goal: the passport is never shown as a certificate, or with a score.

@@ -44,6 +44,7 @@ export function SiteFooter() {
               {s.footer.experimental}
             </p>
             <p className="max-w-[46ch] text-sm text-[#a69f93]">{s.footer.pilotNote}</p>
+            <p className="max-w-[46ch] text-sm text-[#a69f93]">{s.footer.photosNote}</p>
           </div>
 
           <nav aria-label={s.footer.siteGroup}>

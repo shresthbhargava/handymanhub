@@ -20,7 +20,8 @@
     "experimental": "Experimental — not a certification",
     "pilotNote": "This is a research pilot. Skill passports and customer booking open after the pilot.",
     "staff": "Staff login",
-    "builtFor": "For skilled tradespeople across India."
+    "builtFor": "For skilled tradespeople across India.",
+    "photosNote": "Photos on this site are illustrative and do not show pilot participants."
   },
   "photos": {
     "heroWiring": "Close-up of an electrician's hands preparing copper wires inside a wall junction box with insulated tools",
@@ -28,8 +29,9 @@
     "masonry": "Close-up of a mason's hands smoothing grey mortar along red brickwork with a steel trowel",
     "carpentry": "Close-up of a carpenter's hands planing a timber doorframe beside a measuring tape",
     "painting": "Close-up of a painter's hands rolling clean paint along a taped edge on a plaster wall",
-    "mentorPhone": "A senior mentor examining a job photograph on an Android phone at a worksite",
-    "verifyScan": "Two hands in daylight scanning the QR code on a yellow-banded example skill passport card"
+    "mentorPhone": "A person looking closely at a photo of finished work on an Android phone at a worksite",
+    "verifyScan": "Two hands in daylight scanning the QR code on a yellow-banded example skill passport card",
+    "caption": "Illustrative image"
   },
   "passportCard": {
     "showQr": "Show QR code",

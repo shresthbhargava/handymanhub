@@ -32,5 +32,15 @@ describe("site messages", () => {
     expect(hi.howItWorks.scoreBox.label).toBe("प्रयोगात्मक — यह प्रमाणपत्र नहीं है");
     expect(en.howItWorks.scoreBox.label).toBe("Experimental — not a certification");
   });
-});
 
+  // The photos are generated: no alt text may pass anyone off as a pilot participant.
+  it("photoAltTextNamesNoOneAndClaimsNoPilotParticipant", () => {
+    for (const messages of [hi, en]) {
+      const { caption, ...alts } = messages.photos;
+      expect(caption.trim()).not.toBe("");
+      for (const [key, alt] of Object.entries(alts)) {
+        expect(alt, key).not.toMatch(/pilot|पायलट|HunarSetu|हुनरसेतु|mentor|मेंटर/i);
+      }
+    }
+  });
+});
