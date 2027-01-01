@@ -29,8 +29,8 @@ export default function Home() {
     else if (away) router.replace(ROLE_HOME[session.role]);
   }, [session, elsewhere, away, router]);
 
-  // Until the stored session is read, nobody sees the marketing page: a
-  // signed-in user would see it flash before going to their home.
-  if (session === undefined || elsewhere || away) return <Loading />;
+  // Shown while the stored session is read, so the exported page is the real
+  // homepage. The installed app opens on /start/ instead, with no flash.
+  if (elsewhere || away) return <Loading />;
   return <HomePage account={session ? { name: session.name, onLogout: logout } : undefined} />;
 }

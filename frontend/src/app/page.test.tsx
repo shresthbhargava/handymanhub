@@ -131,13 +131,19 @@ describe("homepage", () => {
 });
 
 describe("homepage for someone signed in", () => {
-  // The stored session is read from IndexedDB: until it is, nobody sees the marketing page.
-  it("showsLoadingWhileTheSessionIsBeingRead", () => {
+  // The exported page is the homepage: first visitors and search engines get it at
+  // once. Once the stored session turns out to be a signed-in user, they go home.
+  it("showsTheHomepageWhileTheSessionIsBeingReadThenSendsASignedInUserHome", () => {
     state.session = undefined;
-    renderHome();
-    expect(screen.getByRole("status").textContent).toBe(hi.common.loading);
-    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+    const { rerender } = renderHome();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(hi.landing.title);
+    expect(screen.queryByRole("status")).toBeNull();
     expect(replace).not.toHaveBeenCalled();
+
+    state.session = { userId: 1, role: "WORKER", name: "Asha", refreshToken: "r" };
+    rerender(<Home />);
+    expect(replace).toHaveBeenCalledWith("/worker/");
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
   });
 
   it("sendsASignedInWorkerToTheirHome", () => {
