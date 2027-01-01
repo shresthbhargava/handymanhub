@@ -22,11 +22,16 @@ Parameters:
     Type: String
     Default: t3.small
     AllowedValues: [t3.small, t3.medium]
-    Description: t3.small (2 GB) for the pilot; t3.medium (4 GB) if memory runs short.
+    Description: t3.small (2 GB) for the pilot; t3.medium (4 GB) needs the paid plan.
+  # A fixed image ID, pasted at creation, not a live lookup: CloudFormation
+  # re-resolves an SSM-parameter image on every stack update, and a new Ubuntu
+  # build would then replace the server with an empty one.
   UbuntuAmi:
-    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
-    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
-    Description: The current Ubuntu 24.04 image, looked up by Canonical's public parameter. Leave as it is.
+    Type: AWS::EC2::Image::Id
+    Description: >-
+      The Ubuntu 24.04 image ID for Mumbai, from CloudShell - aws ssm get-parameter
+      --name /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+      --query Parameter.Value --output text. Never change it afterwards.
   RepositoryUrl:
     Type: String
     Default: https://github.com/shresthbhargava/handymanhub.git
@@ -81,7 +86,7 @@ Resources:
           - ServerSideEncryptionByDefault:
               SSEAlgorithm: AES256
       # Unversioned, so expiry really deletes: a withdrawn participant's data
-      # leaves the backups within 30 days, as the runbook promises.
+      # leaves the backups within about 31 days (S3 rounds expiry to midnight UTC).
       LifecycleConfiguration:
         Rules:
           - Id: expire-backups-after-30-days
@@ -119,8 +124,9 @@ Resources:
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
-              # Upload and read, never delete: someone who takes over the server
-              # can't wipe the off-site copies. The lifecycle rule deletes.
+              # Upload and read, no delete; the lifecycle rule deletes. This is
+              # not immutability: PutObject can still overwrite an existing
+              # backup (unversioned bucket). Object Lock would be needed for that.
               - Effect: Allow
                 Action: [s3:PutObject, s3:GetObject]
                 Resource: !Sub ${BackupsBucket.Arn}/*
@@ -166,6 +172,8 @@ Resources:
       SecurityGroupIds: [!GetAtt ServerSecurityGroup.GroupId]
       MetadataOptions:
         HttpTokens: required
+        # 1: containers on the server can't reach the instance's credentials.
+        HttpPutResponseHopLimit: 1
       BlockDeviceMappings:
         - DeviceName: /dev/sda1
           Ebs:
@@ -183,8 +191,10 @@ Resources:
           #!/bin/bash
           set -euxo pipefail
           exec > /var/log/hunarsetu-setup.log 2>&1
-          apt-get update -y
-          apt-get install -y git
+          # First boot: apt-daily or unattended-upgrades may hold the lock.
+          export APT_OPTS="-o DPkg::Lock::Timeout=600 -o Acquire::Retries=5"
+          apt-get $APT_OPTS update -y
+          apt-get $APT_OPTS install -y git
           sudo -u ubuntu git clone ${RepositoryUrl} /home/ubuntu/handymanhub
           SUDO_USER=ubuntu /home/ubuntu/handymanhub/deploy/vm/scripts/setup-host.sh
           touch /home/ubuntu/SETUP_DONE

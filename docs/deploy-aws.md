@@ -29,22 +29,29 @@ The file [`deploy/aws/hunarsetu.yaml`](../deploy/aws/hunarsetu.yaml) is a CloudF
 - a fixed public IP;
 - a firewall that opens only HTTP and HTTPS;
 - the photos bucket, with its upload rule for your Vercel URL;
-- the backups bucket, which deletes backups after 30 days;
+- the backups bucket, which deletes backups after about 31 days;
 - one access user for each bucket, with only the permissions it needs.
 
 On its first boot, the server also installs Docker, a 2 GB swap file, automatic security updates and the nightly backup.
 
 1. Download the template from GitHub: open the file, then *Download raw file*.
 2. In the console, check the region is **Mumbai**. Then go to *CloudFormation → Create stack → With new resources*, choose *Upload a template file*, and pick `hunarsetu.yaml`.
-3. **Stack name:** `hunarsetu`. **Parameters:**
+3. **Get the Ubuntu image ID.** Click the **CloudShell** icon (`>_`) in the console's top bar, wait for the prompt, and paste:
+   ```bash
+   aws ssm get-parameter --region ap-south-1 --name /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id --query Parameter.Value --output text
+   ```
+   It prints an ID like `ami-0abc123…`. Copy it. The template takes a fixed ID on purpose: a live lookup would replace the server with an empty one the next time the stack is updated.
+4. **Stack name:** `hunarsetu`. **Parameters:**
    - **VercelOrigin:** your Vercel production URL, exactly, with no trailing slash, for example `https://handymanhub-frontend.vercel.app`.
    - **BucketSuffix:** something of your own, such as your name in lowercase. Bucket names must be unique across all of AWS.
+   - **UbuntuAmi:** the ID from CloudShell.
    - Leave the rest as they are.
-4. Click through to the last page, tick *I acknowledge that AWS CloudFormation might create IAM resources*, and create the stack.
-5. Wait for **CREATE_COMPLETE**, which takes about 5 minutes. Then open the stack's **Outputs** tab: every value below comes from there.
+5. Tick *I acknowledge that AWS CloudFormation might create IAM resources* (on the last page or on *Configure stack options*), and create the stack.
+6. Wait for **CREATE_COMPLETE**, which takes about 5 minutes. Then open the stack's **Outputs** tab: every value below comes from there.
 
 If the stack fails, the *Events* tab names the resource and the reason. Two common causes:
 - **A bucket name is taken:** delete the stack and choose another `BucketSuffix`.
+- **After any failed attempt,** the buckets stay behind, because they are kept on purpose. Before retrying with the same `BucketSuffix`, delete the empty `hunarsetu-evidence-<suffix>` and `hunarsetu-backups-<suffix>` buckets in S3, or use a new suffix.
 - **No default VPC:** some older accounts deleted theirs. Create one with *VPC → Your VPCs → Actions → Create default VPC*.
 
 **Deleting the stack keeps both buckets and the server's disk on purpose,** so a wrong click can't destroy participants' data. See "Stopping everything" at the end for how to remove them.
@@ -80,7 +87,14 @@ Then check that the first-boot set-up has finished:
 ls ~/SETUP_DONE
 ```
 
-If the file isn't there yet, wait a minute and try again. The progress is in `sudo tail /var/log/hunarsetu-setup.log`. The repository is already in `~/handymanhub`.
+If the file isn't there yet, wait a minute and try again. The progress is in `sudo tail /var/log/hunarsetu-setup.log`.
+- **If that log ends in an error,** run the set-up again; it is safe to re-run:
+  ```bash
+  sudo SUDO_USER=ubuntu ~/handymanhub/deploy/vm/scripts/setup-host.sh && touch ~/SETUP_DONE
+  ```
+- **Once `SETUP_DONE` exists,** type `exit`, then `sudo su - ubuntu` again, so your shell can use Docker.
+
+The repository is already in `~/handymanhub`.
 
 Session Manager needs no port open, so the firewall has no SSH rule at all.
 
@@ -191,11 +205,13 @@ Run these in `~/handymanhub/deploy/vm`:
 - **Never run `docker compose down -v`.** The `-v` deletes the database. `docker compose down` and `docker compose restart` are safe.
 - **Run `./scripts/deploy.sh` at least monthly,** even with no new code. It picks up security updates for MySQL, Caddy and Java. Ubuntu updates itself; reboot when `/var/run/reboot-required` exists.
 - **Rotating secrets, database passwords and restoring the live database:** see [Rotating secrets](runbook.md#rotating-secrets) and [Backup and restore](runbook.md#backup-and-restore) in the runbook, and the comments in `scripts/restore.sh`.
-- **Memory:** if the backend restarts on its own, check whether it was killed for lack of memory: `docker inspect -f '{{.State.OOMKilled}}' $(docker compose ps -q backend)` prints `true` if so (also `sudo journalctl -k | grep -i oom`). A larger instance type, such as t3.medium (4 GB), is the fix. Change it by updating the stack with **InstanceType** set to `t3.medium`. The server restarts, and its IP and data stay the same.
+- **Memory:** if the backend restarts on its own, check whether it was killed for lack of memory: `docker inspect -f '{{.State.OOMKilled}}' $(docker compose ps -q backend)` prints `true` if so (also `sudo journalctl -k | grep -i oom`). A larger instance type, such as t3.medium (4 GB), is the fix. t3.medium needs the paid plan first. Then choose *Update stack → Make a direct update*, but **preview it as a change set** and go ahead only if the `Server` row says **Replacement: False**. Changing only **InstanceType** restarts the server and keeps its IP and data. **Never change UbuntuAmi:** that replaces the server with an empty one.
 - **Stopping everything at the end:**
   1. Take a last backup and download the exports you need.
-  2. Delete the `hunarsetu` stack in CloudFormation. This removes the server, the IP, the firewall and the two users. The buckets and the disk are kept on purpose.
-  3. Delete the kept disk (*EC2 → Volumes*, the 20 GB one that is *available*).
-  4. Empty and delete both buckets.
+  2. Delete both users' access keys: *IAM → Users →* each `hunarsetu-` user *→ Security credentials → Access keys → Actions → Deactivate*, then *Delete*. Until then, the stack can't delete those users.
+  3. Point the DuckDNS name (or `A` record) away, and take down the Vercel app or change its API address. Otherwise the name points at an IP that AWS may give to someone else, who would then receive logins.
+  4. Delete the `hunarsetu` stack in CloudFormation. This removes the server, the IP, the firewall and the two users. The buckets and the disk are kept on purpose.
+  5. Delete every kept disk (*EC2 → Volumes*, any 20 GB one that is *available*). It holds `.env` with every secret.
+  6. Empty and delete both buckets.
 
   Withdrawn participants' data must already be gone from the backups by then. See [Consent withdrawal](runbook.md#consent-withdrawal).

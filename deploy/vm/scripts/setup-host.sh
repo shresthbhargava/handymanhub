@@ -8,6 +8,9 @@
 # automatic security updates and schedules the nightly backup. Safe to re-run.
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
+# Wait for a held dpkg lock (first boot runs apt-daily and unattended-upgrades)
+# and retry downloads, instead of failing at once.
+apt_get() { apt-get -o DPkg::Lock::Timeout=600 -o Acquire::Retries=5 "$@"; }
 
 if [ "$(id -u)" -ne 0 ]; then
   echo "Run with sudo." >&2; exit 1
@@ -23,14 +26,14 @@ echo "== Firewall inside the VM"
 # 80/443 as well, see docs/deploy-oracle.md step 3.)
 # This runs before Docker is installed, so the saved rules don't include
 # Docker's own chains, which Docker recreates at every start.
-apt-get update
+apt_get update
 reject_at=$(iptables -L INPUT --line-numbers -n 2>/dev/null | awk '$2 == "REJECT" { print $1; exit }' || true)
 if [ -z "$reject_at" ]; then
   # A home computer or a plain VPS: nothing blocks INPUT by default, and installing
   # iptables-persistent would remove ufw on Ubuntu Desktop. Leave the firewall alone.
   echo "No REJECT rule in INPUT: firewall left as it is."
 else
-apt-get install -y iptables-persistent netfilter-persistent
+apt_get install -y iptables-persistent netfilter-persistent
 added=0
 for rule in "-p tcp --dport 80" "-p tcp --dport 443" "-p udp --dport 443"; do
   # shellcheck disable=SC2086
@@ -66,21 +69,21 @@ fi
 
 echo "== Docker"
 if ! command -v docker >/dev/null; then
-  apt-get install -y ca-certificates curl
+  apt_get install -y ca-certificates curl
   install -m 0755 -d /etc/apt/keyrings
-  curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+  curl -fsSL --retry 5 https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
   chmod a+r /etc/apt/keyrings/docker.asc
   . /etc/os-release
   echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu ${VERSION_CODENAME} stable" \
     > /etc/apt/sources.list.d/docker.list
-  apt-get update
-  apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  apt_get update
+  apt_get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 fi
 usermod -aG docker "$RUN_AS"
 systemctl enable --now docker
 
 echo "== Automatic security updates (Ubuntu and Docker packages)"
-apt-get install -y unattended-upgrades
+apt_get install -y unattended-upgrades
 dpkg-reconfigure -f noninteractive unattended-upgrades
 cat > /etc/apt/apt.conf.d/52hunarsetu-docker-updates <<'CONF'
 // Docker comes from download.docker.com, which unattended-upgrades skips by default.
