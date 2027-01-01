@@ -108,6 +108,7 @@ describe("login", () => {
     showsEmail();
 
     fireEvent.click(staffLink());
+    expect(screen.getByText(hi.login.notStaff)).toBeDefined();
     for (const id of MODES) expect(mode(id).getAttribute("aria-pressed")).toBe("false");
     expect(staffLink().getAttribute("aria-current")).toBe("true");
     expect(screen.getByRole("heading", { name: hi.login.staffTitle })).toBeDefined();
@@ -127,6 +128,17 @@ describe("login", () => {
 
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/assessor/"));
     expect(services.api.pinLogin).toHaveBeenCalledWith("9876543210", "123456");
+  });
+
+  // Only the modes themselves: not names every object has, such as toString.
+  it("opensInWorkerModeForAnAddressThatNamesNoMode", () => {
+    for (const hash of ["#toString", "#constructor", "#__proto__", "#admin", "#"]) {
+      window.history.replaceState(null, "", `/login/${hash}`);
+      renderLogin();
+      expect(mode("worker").getAttribute("aria-pressed"), hash).toBe("true");
+      showsPhoneAndPin();
+      cleanup();
+    }
   });
 
   it("opensInTheModeItsAddressNames", () => {
@@ -153,7 +165,7 @@ describe("login", () => {
     expect(services.api.pinLogin).toHaveBeenCalledWith("9876543210", "123456");
     expect(screen.queryByRole("alert")).toBeNull();
 
-    // A worker who picked "customer": email is tried, and a worker lands at home.
+    // An admin who picked "customer": email is tried, and they land on the admin home.
     cleanup();
     replace.mockClear();
     services.api.emailLogin.mockResolvedValue({ role: "ADMIN" });

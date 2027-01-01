@@ -2,7 +2,7 @@
   "name": "हुनरसेतु (HunarSetu)",
   "short_name": "हुनरसेतु",
   "lang": "hi",
-  "start_url": "/",
+  "start_url": "/start/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#f6f7f2",

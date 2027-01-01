@@ -40,7 +40,7 @@ export function PageShell({ title, actions, wide = false, children }: PageShellP
         {actions}
       </header>
       <main className={`mx-auto ${width} px-4 pt-6 pb-16 sm:px-6`}>
-        <h1 className="text-2xl font-extrabold">{title}</h1>
+        <h1 className="text-2xl font-extrabold wrap-break-word">{title}</h1>
         {children}
       </main>
     </div>

@@ -62,7 +62,9 @@ function subscribeMode(listener: () => void) {
 
 function modeInAddress(): Mode {
   const hash = window.location.hash.slice(1);
-  return hash in CREDENTIAL ? (hash as Mode) : "worker";
+  // Own keys only: "#toString" is no mode. (Object.hasOwn needs Chrome 93, newer
+  // than some of the pilot's phones.)
+  return Object.prototype.hasOwnProperty.call(CREDENTIAL, hash) ? (hash as Mode) : "worker";
 }
 
 function showMode(mode: Mode) {
@@ -147,7 +149,7 @@ export default function LoginPage() {
                   disabled={!ready}
                   onClick={() => choose(id)}
                   className={
-                    "group flex min-h-16 w-full items-center gap-4 rounded-lg border-2 px-3.5 py-2.5 text-start " +
+                    "group flex min-h-16 w-full items-center gap-4 rounded-lg border-2 px-3.5 py-2.5 text-start font-normal " +
                     "border-line bg-transparent text-ink hover:border-field disabled:cursor-default " +
                     "aria-pressed:border-ink aria-pressed:bg-surface"
                   }

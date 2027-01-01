@@ -81,17 +81,65 @@ describe("homepage", () => {
     );
   });
 
+  // Roles, not steps: no heading is numbered, in either language's digits.
   it("showsTheThreeRolesWithoutNumbers", () => {
     renderHome();
     const titles = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
     expect(titles).toEqual(
       expect.arrayContaining([hi.landing.roles.worker.title, hi.landing.roles.mentor.title, hi.landing.roles.customer.title]),
     );
-    expect(screen.queryByRole("list", { name: /1|2|3/ })).toBeNull();
+    for (const heading of screen.getAllByRole("heading")) {
+      expect(heading.textContent!.trim(), heading.textContent!).not.toMatch(/^[\d०-९]/);
+    }
+  });
+
+  // The pilot build leaves NEXT_PUBLIC_PASSPORT_ENABLED unset: passports must not read as live.
+  it("passportCopyIsFutureWhenPassportsAreOff", () => {
+    const lead = () => within(hero()).getByText((_, el) => el?.tagName === "P" && el.textContent === hi.landing.lead);
+    const trustTitle = (name: string) => screen.queryByRole("heading", { level: 2, name });
+
+    renderHome();
+    expect(within(hero()).getByText(hi.landing.passportsLater)).toBeDefined();
+    expect(within(hero()).getByText(hi.landing.leadLater)).toBeDefined();
+    expect(within(hero()).queryByText(hi.landing.lead)).toBeNull();
+    expect(within(customerColumn()).getByText(hi.landing.roles.customer.bodyLater)).toBeDefined();
+    expect(within(customerColumn()).queryByText(hi.landing.roles.customer.body)).toBeNull();
+    expect(trustTitle(hi.landing.trust.titleLater)).not.toBeNull();
+    expect(trustTitle(hi.landing.trust.title)).toBeNull();
+    const trust = trustTitle(hi.landing.trust.titleLater)!.closest("section")!;
+    expect(within(trust).getByText(hi.landing.trust.later)).toBeDefined();
+    cleanup();
+
+    vi.stubEnv("NEXT_PUBLIC_PASSPORT_ENABLED", "true");
+    renderHome();
+    expect(within(hero()).queryByText(hi.landing.passportsLater)).toBeNull();
+    expect(lead()).toBeDefined();
+    expect(within(hero()).queryByText(hi.landing.leadLater)).toBeNull();
+    expect(within(customerColumn()).getByText(hi.landing.roles.customer.body)).toBeDefined();
+    expect(trustTitle(hi.landing.trust.title)).not.toBeNull();
+    expect(trustTitle(hi.landing.trust.titleLater)).toBeNull();
+    expect(screen.queryByText(hi.landing.trust.later)).toBeNull();
+  });
+
+  // Matches passport.about.who: shown once, it can be passed on; it can be made not current.
+  it("saysAShownPassportCanBePassedOnButMadeNotCurrent", () => {
+    for (const messages of [hi, en]) {
+      expect(messages.landing.trust.choice.body).toContain(messages === hi ? "आगे" : "pass it on");
+      expect(messages.landing.trust.choice.body).toContain(messages === hi ? "अब मान्य नहीं" : "not current");
+    }
   });
 });
 
 describe("homepage for someone signed in", () => {
+  // The stored session is read from IndexedDB: until it is, nobody sees the marketing page.
+  it("showsLoadingWhileTheSessionIsBeingRead", () => {
+    state.session = undefined;
+    renderHome();
+    expect(screen.getByRole("status").textContent).toBe(hi.common.loading);
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
   it("sendsASignedInWorkerToTheirHome", () => {
     state.session = { userId: 1, role: "WORKER", name: "Asha", refreshToken: "r" };
     renderHome();

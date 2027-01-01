@@ -48,11 +48,11 @@
   /* The spec's scale: 14 / 16 / 20 / 28 / 40 px. */
   --text-*: initial;
   --text-sm: 0.875rem;
-  --text-sm--line-height: 1.5;
+  --text-sm--line-height: var(--leading-sm);
   --text-base: 1rem;
   --text-base--line-height: var(--leading-body);
   --text-lg: 1.25rem;
-  --text-lg--line-height: 1.4;
+  --text-lg--line-height: var(--leading-lg);
   --text-xl: 1.75rem;
   --text-xl--line-height: var(--leading-heading);
   --text-2xl: 2.5rem;
@@ -82,13 +82,17 @@
 @layer base {
   :root {
     color-scheme: light;
+    --leading-sm: 1.5;
     --leading-body: 1.6;
+    --leading-lg: 1.4;
     --leading-heading: 1.15;
   }
 
   /* Devanagari's matras need more room above and below the line. */
   :root:lang(hi) {
+    --leading-sm: 1.7;
     --leading-body: 1.75;
+    --leading-lg: 1.65;
     --leading-heading: 1.3;
   }
 

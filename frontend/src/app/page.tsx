@@ -29,6 +29,8 @@ export default function Home() {
     else if (away) router.replace(ROLE_HOME[session.role]);
   }, [session, elsewhere, away, router]);
 
-  if (elsewhere || away) return <Loading />;
+  // Until the stored session is read, nobody sees the marketing page: a
+  // signed-in user would see it flash before going to their home.
+  if (session === undefined || elsewhere || away) return <Loading />;
   return <HomePage account={session ? { name: session.name, onLogout: logout } : undefined} />;
 }

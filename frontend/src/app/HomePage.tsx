@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/icons";
 import { Wordmark } from "@/components/ui/PageShell";
 import { marketplaceEnabled } from "@/lib/marketplaceEnabled";
+import { passportsEnabled } from "@/lib/passport/enabled";
 
 type Account = { name: string; onLogout: () => void };
 
@@ -66,13 +67,15 @@ export function HomePage({ account }: { account?: Account }) {
 
 function Hero({ account }: { account?: Account }) {
   const t = useTranslations("landing");
+  // The pilot build has no passports yet: say what will come, not what is there.
+  const passports = passportsEnabled();
   return (
     <section aria-labelledby="home-title" className={`${WIDTH} grid items-center gap-10 pt-8 pb-14 lg:grid-cols-[1fr_1fr] lg:gap-16 lg:pt-14 lg:pb-20`}>
       <div>
-        <h1 id="home-title" className="max-w-[16ch] text-2xl font-extrabold">
+        <h1 id="home-title" className="max-w-[16ch] text-2xl font-extrabold wrap-break-word">
           {t("title")}
         </h1>
-        <p className="mt-5 max-w-[38ch] text-lg text-muted">{t("lead")}</p>
+        <p className="mt-5 max-w-[38ch] text-lg text-muted">{t(passports ? "lead" : "leadLater")}</p>
         <div className="mt-8 flex flex-wrap gap-3">
           {!account && (
             <Link href="/login/" className={`${buttonClass("primary")} text-lg`}>
@@ -83,8 +86,14 @@ function Hero({ account }: { account?: Account }) {
             {t("verify")}
           </Link>
         </div>
-        {account && !marketplaceEnabled() && (
+        {!passports && (
           <p className="mt-6 flex max-w-[38ch] gap-2.5 text-muted">
+            <SealIcon className="mt-0.5 size-5 shrink-0" />
+            {t("passportsLater")}
+          </p>
+        )}
+        {account && !marketplaceEnabled() && (
+          <p className="mt-3 flex max-w-[38ch] gap-2.5 text-muted">
             <HouseIcon className="mt-0.5 size-5 shrink-0" />
             {t("roles.customer.afterPilot")}
           </p>
@@ -166,23 +175,26 @@ function PassportCard() {
 type Role = {
   id: "worker" | "mentor" | "customer";
   Icon: ComponentType<SVGProps<SVGSVGElement>>;
+  body: string;
   end: ReactNode;
 };
 
 function Roles() {
   const t = useTranslations("landing.roles");
   const open = marketplaceEnabled();
+  const passports = passportsEnabled();
   const link = (href: string, label: string) => (
     <Link href={href} className="inline-flex min-h-12 items-center font-semibold">
       {label}
     </Link>
   );
   const roles: Role[] = [
-    { id: "worker", Icon: HelmetIcon, end: link("/login/", t("worker.action")) },
-    { id: "mentor", Icon: ChecklistIcon, end: link("/login/#mentor", t("mentor.action")) },
+    { id: "worker", Icon: HelmetIcon, body: t("worker.body"), end: link("/login/", t("worker.action")) },
+    { id: "mentor", Icon: ChecklistIcon, body: t("mentor.body"), end: link("/login/#mentor", t("mentor.action")) },
     {
       id: "customer",
       Icon: HouseIcon,
+      body: t(passports ? "customer.body" : "customer.bodyLater"),
       end: open ? (
         link("/login/#customer", t("customer.action"))
       ) : (
@@ -199,14 +211,14 @@ function Roles() {
         </h2>
         {/* Roles, not steps: side by side and never numbered. */}
         <div className="mt-8 grid md:grid-cols-3 md:divide-x md:divide-line">
-          {roles.map(({ id, Icon, end }) => (
+          {roles.map(({ id, Icon, body, end }) => (
             <article
               key={id}
               className="flex flex-col border-t border-line py-7 first:border-t-0 first:pt-0 md:border-t-0 md:px-8 md:py-0 md:first:ps-0 md:last:pe-0"
             >
               <Icon className="size-9 text-ink" />
-              <h3 className="mt-3 text-lg">{t(`${id}.title`)}</h3>
-              <p className="mt-2 max-w-[40ch] flex-1 text-muted">{t(`${id}.body`)}</p>
+              <h3 className="mt-3 text-lg wrap-break-word">{t(`${id}.title`)}</h3>
+              <p className="mt-2 max-w-[40ch] flex-1 text-muted">{body}</p>
               <div className="mt-4">{end}</div>
             </article>
           ))}
@@ -225,12 +237,16 @@ const PROMISES = [
 
 function Trust() {
   const t = useTranslations("landing.trust");
+  const passports = passportsEnabled();
   return (
     <section aria-labelledby="home-trust" className="border-y border-line bg-surface">
       <div className={`${WIDTH} grid gap-8 py-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-16 lg:py-20`}>
-        <h2 id="home-trust" className="max-w-[18ch] text-xl">
-          {t("title")}
-        </h2>
+        <div>
+          <h2 id="home-trust" className="max-w-[18ch] text-xl">
+            {t(passports ? "title" : "titleLater")}
+          </h2>
+          {!passports && <p className="mt-3 max-w-[30ch] text-muted">{t("later")}</p>}
+        </div>
         <dl className="border-t border-line">
           {PROMISES.map(({ id, Icon }) => (
             <div key={id} className="grid gap-1.5 border-b border-line py-5 sm:grid-cols-[15rem_minmax(0,1fr)] sm:gap-6">
@@ -257,7 +273,8 @@ function Footer() {
     { href: "/login/#staff", label: tLogin("staff") },
   ];
   return (
-    <footer className="bg-foot text-on-foot">
+    // Pipe blue is 2.5:1 on slate: the focus ring here is helmet yellow.
+    <footer className="bg-foot text-on-foot [--color-focus:var(--color-helmet)]">
       <div className={`${WIDTH} flex flex-col gap-6 py-10 md:flex-row md:items-end md:justify-between`}>
         <div>
           <p className="flex items-center gap-2.5 font-display text-xl font-extrabold">

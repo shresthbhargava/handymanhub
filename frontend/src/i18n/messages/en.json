@@ -9,8 +9,10 @@
   "landing": {
     "title": "Proof of good work, in your pocket",
     "lead": "HunarSetu keeps photos of the jobs you finish. Mentors check the work, and you get a signed skill passport that anyone can check on their phone.",
+    "leadLater": "HunarSetu keeps photos of the jobs you finish, and mentors check the work. Later in the pilot, that work will go on a signed skill passport that anyone can check on their phone.",
     "login": "Log in",
     "verify": "Verify a passport",
+    "passportsLater": "Skill passports open later in the pilot.",
     "signedInAs": "Logged in as {name}",
     "card": {
       "caption": "An example skill passport",
@@ -41,12 +43,15 @@
       "customer": {
         "title": "For customers",
         "body": "Before you hire someone, ask for their passport. Scan the QR code or open the link to see that it is genuine and current.",
+        "bodyLater": "Later in the pilot, workers will have a skill passport. You will be able to check it on your phone before you hire them.",
         "afterPilot": "Booking a worker through HunarSetu opens after the pilot.",
         "action": "Log in as a customer"
       }
     },
     "trust": {
       "title": "What a passport tells you, and what it does not",
+      "titleLater": "What a passport will tell you, and what it will not",
+      "later": "Skill passports open later in the pilot. This is how they will work.",
       "signed": {
         "term": "Signed",
         "body": "HunarSetu signs every passport. If anyone changes a single word, the check on the phone fails."
@@ -56,8 +61,8 @@
         "body": "It shows how many pieces of work mentors assessed, and how many mentors did. It has no level and no score, and it is not a certificate."
       },
       "choice": {
-        "term": "The worker decides who sees it",
-        "body": "A passport shows a name and counts, never photos or a phone number. The worker can make their passports not current at any time."
+        "term": "The worker chooses who sees it",
+        "body": "A passport shows a name and counts, never photos or a phone number. The worker chooses whom to show it to, and anyone they show it to can pass it on, so a shown passport cannot be taken back. The worker can make it not current: anyone who then checks it with internet is told so."
       },
       "signal": {
         "term": "Made for weak signal",
@@ -108,7 +113,7 @@
     "staffMethod": "How do you log in?",
     "pinHint": "6 digits",
     "forgotPin": "Forgot your PIN? Ask your pilot coordinator.",
-    "notStaff": "Not staff? Choose worker, mentor or customer above."
+    "notStaff": "Not staff? Choose worker, mentor or customer instead."
   },
   "home": {
     "worker": "My work",

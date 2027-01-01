@@ -49,10 +49,22 @@ test("mentorLandsOnMentorQueue", async ({ page }) => {
   // Logging out forgets the user: the root is the public homepage again.
   await page.getByRole("button", { name: hi.common.logout }).click();
   await expect(page).toHaveURL("/login/");
+  await page.goto("/mentor/");
+  await expect(page).toHaveURL("/login/");
   await page.goto("/");
   await expect(page).toHaveURL("/");
   await expect(heading(page, hi.landing.title)).toBeVisible();
   await expect(heroLogin(page)).toBeVisible();
+});
+
+test("homepageMentorLinkOpensTheLoginInMentorMode", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("main").getByRole("link", { name: hi.landing.roles.mentor.action, exact: true }).click();
+
+  await expect(page).toHaveURL("/login/#mentor");
+  await expect(heading(page, hi.login.title)).toBeVisible();
+  await expect(mode(page, "mentor")).toHaveAttribute("aria-pressed", "true");
+  await expect(mode(page, "worker")).toHaveAttribute("aria-pressed", "false");
 });
 
 // Review focus 1: the server decides the role. Any mode lands on the account's own home.
