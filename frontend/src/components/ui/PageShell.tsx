@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
-import { BridgeMark } from "./icons";
+import { LogoMark } from "./LogoMark";
 import { ScreenWord, type ScreenWordKey } from "./ScreenWord";
 
 /** The name and mark, leading home. `small` in the signed-in screens' bar. */
@@ -17,7 +17,7 @@ export function Wordmark({ small = false }: { small?: boolean }) {
         (small ? "gap-2 text-lg" : "gap-2.5 text-xl")
       }
     >
-      <BridgeMark className={small ? "size-7 shrink-0" : "size-8 shrink-0"} />
+      <LogoMark size={small ? 28 : 32} className="shrink-0" />
       <span>{t("appName")}</span>
     </Link>
   );

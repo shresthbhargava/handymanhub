@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { Button } from "@/components/ui/Button";
 import { CloseIcon } from "@/components/ui/icons";
-import { HSetuMark } from "./HSetuMark";
+import { LogoMark } from "@/components/ui/LogoMark";
 import { MenuIcon } from "./SiteIcons";
 import { useSiteMessages } from "./useSiteMessages";
 
@@ -44,7 +44,7 @@ export function SiteHeader({ account, hideMobileLogin = false }: { account?: Sit
     <header className="site-header sticky top-0 z-40 w-full">
       <div className="mx-auto flex w-full max-w-[78rem] items-center gap-3 px-4 py-2 sm:px-8">
         <Link href="/" className="me-auto flex shrink-0 items-center gap-3 text-limewash no-underline">
-          <HSetuMark className="size-8 shrink-0" />
+          <LogoMark size={32} className="shrink-0" />
           <span className="leading-none">
             <span className="site-display block text-lg font-bold tracking-tight text-limewash">
               {tCommon("appName")}

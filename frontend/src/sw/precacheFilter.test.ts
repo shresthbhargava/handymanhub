@@ -34,7 +34,6 @@ describe("savedOffline", () => {
       "photos/hero-hands-wiring.avif",
       "photos/trade-plumbing.webp",
       "og-card.png",
-      "icon.svg",
       "about/index.html",
       "faq/index.txt",
       "how-it-works/__next._tree.txt",
@@ -60,6 +59,9 @@ describe("savedOffline", () => {
       "verify/index.html",
       "manifest.webmanifest",
       "icons/icon-192.png",
+      "icons/icon-maskable-512.png",
+      // The tab icon on every page, the app's included.
+      "icon.svg",
       "_next/static/media/mukta.woff2",
       "_next/static/chunks/site.css",
     ]) {

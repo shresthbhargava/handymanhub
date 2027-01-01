@@ -32,9 +32,19 @@ const stylesheets = await Promise.all(
 const marketingFonts = marketingFontFiles(stylesheets);
 const files = built.filter((file) => savedOffline(file, marketingFonts));
 
-// A check on the list itself: the app's pages are in it, the marketing photos are not.
+// A check on the list itself: the app's pages and icons are in it, the marketing photos are not.
 const listed = new Set(files);
-for (const page of ["index.html", "login/index.html", "start/index.html", "worker/index.html"]) {
+for (const page of [
+  "index.html",
+  "login/index.html",
+  "start/index.html",
+  "worker/index.html",
+  "manifest.webmanifest",
+  "icon.svg",
+  "icons/icon-192.png",
+  "icons/icon-512.png",
+  "icons/icon-maskable-512.png",
+]) {
   if (!listed.has(page)) throw new Error(`sw.js: ${page} is missing from the files saved offline`);
 }
 const photos = files.filter((file) => file.startsWith("photos/"));
