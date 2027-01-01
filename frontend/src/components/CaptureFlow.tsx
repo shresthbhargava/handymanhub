@@ -237,7 +237,7 @@ export function CaptureFlow({ ownerUserId, workerProfileId, trades, tasks, booki
         <CameraIcon className="size-6 shrink-0" />
         {t("addPhoto")}
         <input
-          className="sr-only min-h-0 min-w-0"
+          className="sr-only"
           type="file"
           accept="image/*"
           capture="environment"
