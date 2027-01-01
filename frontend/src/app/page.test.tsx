@@ -64,6 +64,22 @@ describe("homepage", () => {
     }
   });
 
+  // e2e/login.spec.ts clicks the one link in <main> with exactly this name.
+  it("mainHasExactlyOneLinkWithTheHeroLoginName", () => {
+    for (const [messages, locale] of [
+      [hi, "hi"],
+      [en, "en"],
+    ] as const) {
+      localStorage.setItem("hunarsetu.locale", locale);
+      renderHome();
+
+      const links = within(screen.getByRole("main")).getAllByRole("link", { name: messages.landing.login });
+      expect(links).toHaveLength(1);
+      expect(links[0].getAttribute("href")).toBe("/login/");
+      cleanup();
+    }
+  });
+
   // Anti-goal: the passport is never shown as a certificate, or with a score.
   it("theExamplePassportShowsCountsOnlyAndSaysItIsAnExample", () => {
     renderHome();

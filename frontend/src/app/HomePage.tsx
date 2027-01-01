@@ -317,7 +317,7 @@ function ClosingBand() {
             {s.nav.howItWorks}
           </Link>
           <Link href="/login/" className="ed-btn-outline-light px-7">
-            {s.nav.login}
+            {s.home.closingLogin}
           </Link>
         </div>
       </div>

@@ -84,7 +84,8 @@
     "readAbout": "Read about the research pilot",
     "readFaq": "Read common questions",
     "closingTitle": "Built for ordinary phones, weak signal, and honest proof",
-    "closingBody": "Log in if you are part of the pilot, or explore how the system works."
+    "closingBody": "Log in if you are part of the pilot, or explore how the system works.",
+    "closingLogin": "Log in with mobile number and PIN"
   },
   "howItWorks": {
     "title": "From one finished job to a signed passport",
