@@ -247,7 +247,7 @@ A skill passport is signed with an Ed25519 key pair; anyone checks it against th
 
 **Passports are off on the pilot server.** The `pilot` profile sets `app.passport.enabled: false`, and every passport endpoint answers 404 (the startup line says `passport enabled=false`). Turn it on there only once a consent version covers sharing a passport outside the pilot. That consent must say that the passport goes to anyone the worker shows it to, and that a shared passport cannot be recalled, only marked "not current" online. Consent v1 does not cover this: its "Who sees it" names only the pilot team, mentors and assessors. Writing that text is an owner/ethics item. The keys can be set before then; they do nothing while passports are off.
 
-**The consent version must be listed too.** Before turning passports on, list the approved consent version in `app.passport.consent-versions` (for example `[consent-v2]`, set where `enabled` is turned on, in a release). The list ships empty, and an empty list refuses everyone: issuing answers 409 `consentDoesNotCoverPassports`, as it does for a worker whose active consent is a version not listed. A worker who consented to an earlier version stays on it: the app has no way yet to record a newer consent for a worker who has an active one.
+**The consent version must be listed too.** Before turning passports on, list the approved consent version in `app.passport.consent-versions` (for example `[consent-v2]`, set where `enabled` is turned on, in a release). The list ships empty, and an empty list refuses everyone: issuing answers 409 `consentDoesNotCoverPassports`, as it does for a worker whose active consent is a version not listed. A worker who consented to an earlier version stays on it, and is refused, until they agree to the listed one: see [Moving workers to a new consent version](#moving-workers-to-a-new-consent-version).
 
 **Generating the pair.** On a trusted machine, not the server:
 
@@ -317,6 +317,17 @@ So for a lost phone: reset the PIN, tell the worker that anything not yet sent f
 **Passports on a lost phone** (only where passports are on). A passport kept on the lost phone can still be shown by whoever has it. Once the worker has logged in on the new phone, they open **My passport** and tap **Make my passports not current** (`POST /api/v1/me/passport/revoke`); anyone who then checks the old passport online is told it is not current. They can then issue a new one. If the worker cannot do it themselves, an admin can: `POST /api/v1/admin/workers/{workerProfileId}/passports/revoke` (ADMIN, 204, also 204 when nothing was current; 404 where passports are off). It ends every current passport of that worker, and the audit row (`PASSPORT_REVOKED`) records the admin and a count only. To find the `workerProfileId`: `SELECT wp.id FROM worker_profiles wp JOIN users u ON u.id = wp.user_id WHERE u.phone = '<phone>';`. If the phone is found, the worker can log in on it once to send what is waiting, or clear the browser's site data for the app (Chrome: Settings → Site settings → All sites → the app → Delete data) to remove everything, sent or not.
 
 The worker's phone keeps a queued item's `bookingId`: for a week after it is sent (`KEEP_DONE_MS`), and on a failed item until it is deleted there.
+
+## Moving workers to a new consent version
+
+For example, to a version whose text covers passports.
+
+1. **Release the text.** Add `src/main/resources/consent/<version>.hi.md` and `.en.md`, and set `consent.current-version` in `src/main/resources/application.yml` to the new version. Never edit a version anyone has agreed to. New workers agree to the new version at onboarding.
+2. **Change the version lists in the same release.** `app.passport.consent-versions` and `app.booking-evidence.consent-versions` are checked against the version each worker is on, not the current one. Change them in `application*.yml`, in the same release as `consent.current-version`: list the new version where its text covers the feature, and keep an old one only if its own text covers it. The compose files in `deploy/vm/` do not pass either list through from `.env`, so setting it there does nothing.
+3. **Workers agree themselves.** Each worker who is behind sees **New consent to read** (पढ़ने के लिए नई सहमति) on their home screen. They read the text and press **I agree** or **Not now**. This needs internet.
+4. **Or with a witness**, for a worker who can't read: on the admin screen, under Workers, press **Record new consent** (नई सहमति दर्ज करें) by their name. The button shows only for a worker who is behind. Choose the language and the witness (yourself or a mentor), read the text to the worker, and tick the box once they agree. The audit log records the witness, and the admin who recorded it (`CONSENT_RECORDED_FOR_WORKER`).
+
+Nothing is lost if a worker doesn't agree, or hasn't yet: they stay on their old version, and can go on capturing and sending photos. Only a feature that lists just the new version stays closed to them. The old consent row is kept, marked `superseded_at`; that is not a withdrawal, and the weekly report does not count it as one. A worker can only agree to the current version. Saying no to it is not a withdrawal: for that, see [Consent withdrawal](#consent-withdrawal).
 
 ## Consent withdrawal
 
@@ -445,7 +456,7 @@ These need the owner, not code:
 
 - Create the Vercel project ([Frontend on Vercel](#frontend-on-vercel)) and add the R2 CORS rule ([Photo storage](#photo-storage-cloudflare-r2)).
 - The ethics committee's answer, and the final approved consent text in Hindi and English, replacing the `DRAFT` line.
-- A native speaker's check of every Hindi string in the app (`frontend/src/i18n/messages/hi.json`), in particular the practical-test list strings (`admin.lists.*` and the assessor's list messages), `bookings.*`, `jobPhotos.*`, the two consent-version refusals (`passport.error.consent_not_covered` and `outbox.errors.BOOKING_CONSENT_NOT_COVERED`, draft translations), `verify.countsAsOf` (what a passport does not show after its issue day, rewritten 2026-12-30).
+- A native speaker's check of every Hindi string in the app (`frontend/src/i18n/messages/hi.json`), in particular the practical-test list strings (`admin.lists.*` and the assessor's list messages), `bookings.*`, `jobPhotos.*`, the two consent-version refusals (`passport.error.consent_not_covered` and `outbox.errors.BOOKING_CONSENT_NOT_COVERED`, draft translations), `verify.countsAsOf` (what a passport does not show after its issue day, rewritten 2026-12-30), and the re-consent strings (`consent.*`, `admin.recordConsent`, `admin.witness`, `admin.witnessMe`, `admin.consentSaved`, draft translations).
 - A trial on the pilot's real phones, including capture with no signal and the camera. The automated tests run desktop Chromium emulating a Pixel 7.
 - Recruit and onboard **at least two mentors per trade**.
 - Choose each trade's tasks and freeze its version-1 [practical-test list](#practical-test-lists).

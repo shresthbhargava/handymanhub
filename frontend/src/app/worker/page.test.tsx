@@ -135,4 +135,51 @@ describe("worker home", () => {
       cleanup();
     }
   });
+
+  const consentAnswers = (answer: () => unknown) =>
+    services.api.request.mockImplementation(async (_method: string, path: string) => {
+      if (path === "/api/v1/me/consent") return answer();
+      if (path === "/api/v1/me/skill-card") return { formulaVersion: "vci-2", experimental: true, trades: [] };
+      if (path === "/api/v1/me/evidence") return [];
+      if (path === "/api/v1/me/profile") return { preferredLanguage: "hi" };
+      throw new TypeError("Failed to fetch");
+    });
+  const consent = (activeVersion: string | null, upToDate: boolean) => () => ({
+    activeVersion,
+    currentVersion: "consent-v2",
+    upToDate,
+  });
+
+  it("offersTheNewConsentToAWorkerWhoIsBehindWithoutBlockingCapture", async () => {
+    services.outbox.list.mockResolvedValue([]);
+    consentAnswers(consent("consent-v1", false));
+
+    render(<WorkerPage />, { wrapper: I18nProvider });
+
+    const card = await screen.findByRole("link", { name: hi.consent.title });
+    expect(card.getAttribute("href")).toBe("/worker/consent/");
+    expect(screen.getByRole("link", { name: hi.capture.title }).getAttribute("href")).toBe("/worker/capture/");
+  });
+
+  // Up to date, no consent to replace, or no answer: nothing to offer.
+  it("hasNoConsentCardOtherwise", async () => {
+    const answers = [
+      consent("consent-v2", true),
+      consent(null, false),
+      () => {
+        throw new TypeError("Failed to fetch");
+      },
+    ];
+    for (const answer of answers) {
+      services.outbox.list.mockResolvedValue([]);
+      consentAnswers(answer);
+
+      render(<WorkerPage />, { wrapper: I18nProvider });
+
+      expect(await screen.findByText(hi.results.empty)).toBeDefined();
+      expect(services.api.request).toHaveBeenCalledWith("GET", "/api/v1/me/consent", undefined, expect.anything());
+      expect(screen.queryByRole("link", { name: hi.consent.title })).toBeNull();
+      cleanup();
+    }
+  });
 });

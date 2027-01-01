@@ -403,7 +403,11 @@
     "skills": "Skills and their trades",
     "skillsHelp": "A finished job can get photos only if its skill has a trade.",
     "noSkills": "No skills yet.",
-    "noTradeLinked": "No trade"
+    "noTradeLinked": "No trade",
+    "recordConsent": "Record new consent",
+    "witness": "Witness",
+    "witnessMe": "Me",
+    "consentSaved": "New consent recorded for {name}."
   },
   "assessor": {
     "intro": "Record the result of a practical test you ran. Choose the worker and the task first.",
@@ -604,5 +608,15 @@
     "changeJob": "Change job",
     "agreed": "The customer agreed to photos of this job",
     "agreeFirst": "Ask the customer first, then tick the box."
+  },
+  "consent": {
+    "title": "New consent to read",
+    "agree": "I agree",
+    "notNow": "Not now",
+    "loadFailed": "Could not load the consent text. Check your connection.",
+    "failed": "Your answer was not recorded. Check your connection and try again.",
+    "changed": "The text has changed. Read it again.",
+    "askCoordinator": "Your answer was not recorded. Ask the pilot coordinator.",
+    "tryAgain": "Your answer was not recorded. Try again."
   }
 }

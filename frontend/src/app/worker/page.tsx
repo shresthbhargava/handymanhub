@@ -10,12 +10,13 @@ import { OutboxStatus, useOutbox } from "@/components/OutboxStatus";
 import { RequireRole } from "@/components/RequireRole";
 import { SkillCard } from "@/components/SkillCard";
 import { applyPreferredLanguage, useLocale } from "@/i18n/I18nProvider";
-import type { MyEvidenceDto, MyProfile, SkillCardDto } from "@/lib/api/types";
+import type { MyConsent, MyEvidenceDto, MyProfile, SkillCardDto } from "@/lib/api/types";
 import { bookingsEnabled } from "@/lib/bookingsEnabled";
 import { passportsEnabled } from "@/lib/passport/enabled";
 import { useServices, useStoredSession } from "@/lib/services";
 import type { Session } from "@/lib/session/session";
 import { loadTaskCatalogue, type CatalogueTask } from "@/lib/tasks";
+import { useIsOnline } from "@/lib/useIsOnline";
 import { useSaved } from "@/lib/useSaved";
 
 export default function WorkerPage() {
@@ -40,6 +41,7 @@ function Home({ session: { userId, name } }: { session: Session }) {
   const tPassport = useTranslations("passport");
   const tBookings = useTranslations("bookings");
   const tJobPhotos = useTranslations("jobPhotos");
+  const tConsent = useTranslations("consent");
   const { locale } = useLocale();
   const { api } = useServices();
   const { items, activeId, unreadable } = useOutbox(userId);
@@ -49,6 +51,7 @@ function Home({ session: { userId, name } }: { session: Session }) {
   const card = useSaved<SkillCardDto>(userId, "/api/v1/me/skill-card", sent);
   const work = useSaved<MyEvidenceDto[]>(userId, "/api/v1/me/evidence", sent);
   const [tasks, setTasks] = useState<CatalogueTask[]>([]);
+  const consentBehind = useConsentBehind(userId);
 
   useEffect(() => {
     // Asks the browser not to evict the outbox when space runs low. It may refuse.
@@ -82,6 +85,14 @@ function Home({ session: { userId, name } }: { session: Session }) {
   return (
     <main>
       <h1>{t("greeting", { name })}</h1>
+      {/* An offer only: capture below works whatever the consent version. */}
+      {consentBehind && (
+        <p>
+          <Link href="/worker/consent/" className="button">
+            <span aria-hidden="true">📄</span> {tConsent("title")}
+          </Link>
+        </p>
+      )}
       <SkillCard card={card} />
       <Link href="/worker/capture/" className="button primary">
         <span aria-hidden="true">📷</span> {tCapture("title")}
@@ -110,4 +121,28 @@ function Home({ session: { userId, name } }: { session: Session }) {
       <MyWork work={work} taskName={taskName} />
     </main>
   );
+}
+
+/**
+ * Whether there is a newer consent for this worker to read. Asked afresh, never
+ * kept on the phone: the page it leads to is online only.
+ */
+function useConsentBehind(userId: number) {
+  const { api } = useServices();
+  const online = useIsOnline();
+  const [behind, setBehind] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    api.request<MyConsent>("GET", "/api/v1/me/consent", undefined, { asUser: userId, timeoutMs: 30_000 }).then(
+      // With no active consent there is nothing to replace: the server would refuse.
+      (consent) => current && setBehind(!consent.upToDate && consent.activeVersion !== null),
+      (e) => console.warn("Could not check the consent version", e),
+    );
+    return () => {
+      current = false;
+    };
+  }, [api, userId, online]);
+
+  return behind;
 }

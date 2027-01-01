@@ -1,5 +1,6 @@
 package com.handymanhub.identity.controller;
 
+import com.handymanhub.identity.ConsentRegistry;
 import com.handymanhub.identity.MentorRef;
 import com.handymanhub.identity.ProfileDirectory;
 import com.handymanhub.identity.User;
@@ -32,9 +33,11 @@ public class ProfileController {
     private final ProfileDirectory profiles;
     private final UserDirectory users;
     private final WorkerProfileRepository workerProfiles;
+    private final ConsentRegistry consents;
 
     public ProfileController(ProfileDirectory profiles, UserDirectory users,
-                             WorkerProfileRepository workerProfiles) {
+                             WorkerProfileRepository workerProfiles, ConsentRegistry consents) {
+        this.consents = consents;
         this.profiles = profiles;
         this.users = users;
         this.workerProfiles = workerProfiles;
@@ -57,8 +60,10 @@ public class ProfileController {
 
     @Operation(summary = "Workers in the pilot, by name", description = "Withdrawn workers are left out.")
     @GetMapping("/pilot/workers")
-    public List<PilotWorkerDto> workers() {
+    public List<PilotWorkerDto> workers(@AuthenticationPrincipal User caller) {
         List<WorkerRef> workers = profiles.activeWorkers();
+        Map<Long, String> versions = caller.getRole() == User.Role.ADMIN
+                ? consents.activeVersions(workers.stream().map(WorkerRef::userId).toList()) : Map.of();
         Map<Long, User> logins = users.byIds(workers.stream().map(WorkerRef::userId).toList());
         Map<Long, String> districts = workerProfiles
                 .findAllById(workers.stream().map(WorkerRef::workerProfileId).toList()).stream()
@@ -66,7 +71,7 @@ public class ProfileController {
         return workers.stream()
                 .map(w -> new PilotWorkerDto(w.workerProfileId(), w.userId(), w.workerListingId(),
                         logins.get(w.userId()).getName(), districts.get(w.workerProfileId()),
-                        w.supervisingMentorProfileId()))
+                        w.supervisingMentorProfileId(), versions.get(w.userId())))
                 .sorted(byName(PilotWorkerDto::name, PilotWorkerDto::workerProfileId))
                 .toList();
     }

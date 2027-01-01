@@ -174,6 +174,8 @@ export type PilotWorker = {
   name: string;
   district: string;
   supervisingMentorProfileId: number | null;
+  /** The consent version they are on. Only an admin's list carries it. */
+  activeVersion?: string;
 };
 
 export type MentorSummary = {
@@ -271,6 +273,13 @@ export type ConsentText = {
   version: string;
   language: "hi" | "en";
   text: string;
+};
+
+/** Where the signed-in worker's consent stands. activeVersion is null with no active consent. */
+export type MyConsent = {
+  activeVersion: string | null;
+  currentVersion: string;
+  upToDate: boolean;
 };
 
 /** One version of a trade's practical-test list. A draft has frozenAt and frozenBy null. */
