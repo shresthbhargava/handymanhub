@@ -178,6 +178,25 @@ describe("login", () => {
     expect(services.api.emailLogin).toHaveBeenCalledWith("a@b.in", "secret");
   });
 
+  it("aCustomerLandsOnTheCustomerScreensOnlyWhenTheMarketplaceIsOpen", async () => {
+    const logInAsCustomer = () => {
+      renderLogin();
+      fireEvent.click(mode("customer"));
+      fireEvent.change(email()!, { target: { value: "meena@b.in" } });
+      fireEvent.change(password()!, { target: { value: "secret" } });
+      submit();
+    };
+    services.api.emailLogin.mockResolvedValue({ role: "CUSTOMER" });
+    logInAsCustomer();
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
+    cleanup();
+
+    replace.mockClear();
+    vi.stubEnv("NEXT_PUBLIC_MARKETPLACE_ENABLED", "true");
+    logInAsCustomer();
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/customer/"));
+  });
+
   it("customerModeSaysBookingOpensAfterThePilot", () => {
     renderLogin();
     fireEvent.click(mode("customer"));

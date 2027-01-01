@@ -518,6 +518,26 @@ describe("login and logout", () => {
     expect(getAccessToken()).toBe("a1");
   });
 
+  // A booking names the customer profile it is for: the login hands it out, the
+  // customer screens read it back from the session, as the README describes.
+  it("keepsACustomersCustomerIdAndRenewsItWithTheTokens", async () => {
+    const customer = (n: number) => ({ ...authResponse(n, 9), role: "CUSTOMER", name: "Meena", customerId: 41 });
+    const { client, session } = setup((call) => json(200, call.path === REFRESH ? customer(2) : customer(1)));
+
+    await client.emailLogin("meena@example.org", "secret");
+    expect(await session.load()).toEqual({
+      userId: 9,
+      role: "CUSTOMER",
+      name: "Meena",
+      refreshToken: "r1",
+      customerId: 41,
+    });
+
+    setAccessToken(null);
+    await client.request("GET", "/api/v1/skills");
+    expect(await session.load()).toMatchObject({ refreshToken: "r2", customerId: 41 });
+  });
+
   it("emailLoginSavesTheSession", async () => {
     const { client, session, calls } = setup(() => json(200, authResponse(1)));
 

@@ -194,9 +194,9 @@ export class ApiClient {
   }
 
   /** Stores the tokens, unless a login or logout has happened since `era`. */
-  private async keep({ userId, role, name, refreshToken, token }: AuthResponse, era: number): Promise<void> {
+  private async keep({ userId, role, name, refreshToken, token, customerId }: AuthResponse, era: number): Promise<void> {
     if (era !== this.era) return;
-    await this.session.save({ userId, role, name, refreshToken });
+    await this.session.save({ userId, role, name, refreshToken, ...(customerId != null && { customerId }) });
     if (era === this.era) setAccessToken(token, userId);
   }
 

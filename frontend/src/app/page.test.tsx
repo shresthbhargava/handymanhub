@@ -162,6 +162,14 @@ describe("homepage for someone signed in", () => {
     expect(within(hero()).queryByRole("link", { name: hi.landing.login })).toBeNull();
   });
 
+  it("sendsACustomerOnToTheCustomerScreensWhenTheMarketplaceIsOpen", () => {
+    vi.stubEnv("NEXT_PUBLIC_MARKETPLACE_ENABLED", "true");
+    state.session = { userId: 2, role: "CUSTOMER", name: "Meena", refreshToken: "r" };
+    renderHome();
+    expect(replace).toHaveBeenCalledWith("/customer/");
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+  });
+
   // Offline, the service worker answers an address with no page of its own with
   // this start page (sw.template.js): it must send the visitor on, as it did.
   it("anAddressWithNoPageOfItsOwnSendsTheVisitorOnToLogIn", () => {
