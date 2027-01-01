@@ -197,11 +197,9 @@ function Workers({ userId }: { userId: number }) {
             <Card as="li" key={worker.workerProfileId} className="grid gap-4">
               <div className="grid gap-0.5">
                 <strong className="font-display text-lg leading-snug font-bold">{worker.name}</strong>
-                <p className="text-sm text-muted">
-                  {t("workerId", { id: String(worker.workerProfileId) })}
-                  <br />
-                  {worker.district}
-                </p>
+                {/* Separate elements: namesakes are told apart by the number alone. */}
+                <p className="text-sm text-muted">{t("workerId", { id: String(worker.workerProfileId) })}</p>
+                <p className="text-sm text-muted">{worker.district}</p>
                 <p>{t("currentSupervisor", { name: supervisor?.name ?? t("noSupervisor") })}</p>
               </div>
               <div className="flex flex-wrap gap-2">
