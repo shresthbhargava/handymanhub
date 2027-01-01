@@ -6,6 +6,10 @@ import { useEffect, useRef } from "react";
  * Silky 60fps organic contour ribbon canvas (zero grids).
  * Flowing brushed-brass and burnt-terracotta silk contour waves that gently
  * part around the mouse cursor and respect prefers-reduced-motion.
+ *
+ * It only animates while it can be seen: off-screen or in a hidden tab the
+ * frame loop stops, and it starts again when the canvas is back in view.
+ * With reduced motion it draws one still frame.
  */
 export function LivingCanvas({
   tone = "dark",
@@ -109,23 +113,56 @@ export function LivingCanvas({
         ctx.stroke();
       }
 
-      if (!reduced) {
+      raf = 0;
+      if (shouldRun()) {
         time += 0.011;
         raf = requestAnimationFrame(draw);
       }
     }
 
+    // Seen unless an observer says otherwise; without IntersectionObserver, always.
+    let onScreen = typeof IntersectionObserver === "undefined";
+    const shouldRun = () => !reduced && onScreen && document.visibilityState !== "hidden";
+
+    function update() {
+      if (shouldRun()) {
+        if (!raf) raf = requestAnimationFrame(draw);
+      } else if (raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+    }
+
+    function onResize() {
+      resize();
+      // A stopped canvas is redrawn at its new size rather than left blank.
+      if (!raf) draw();
+    }
+
     resize();
     draw();
 
+    const observer =
+      typeof IntersectionObserver === "undefined"
+        ? null
+        : new IntersectionObserver((entries) => {
+            onScreen = entries[entries.length - 1].isIntersecting;
+            update();
+          });
+    observer?.observe(canvas);
+
     const parent = canvas.parentElement;
-    window.addEventListener("resize", resize);
+    window.addEventListener("resize", onResize);
+    document.addEventListener("visibilitychange", update);
     parent?.addEventListener("pointermove", onMove);
     parent?.addEventListener("pointerleave", onLeave);
 
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener("resize", resize);
+      raf = 0;
+      observer?.disconnect();
+      window.removeEventListener("resize", onResize);
+      document.removeEventListener("visibilitychange", update);
       parent?.removeEventListener("pointermove", onMove);
       parent?.removeEventListener("pointerleave", onLeave);
     };
