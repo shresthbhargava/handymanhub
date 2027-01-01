@@ -8,6 +8,9 @@ import { useLocale } from "@/i18n/I18nProvider";
 import { ApiError } from "@/lib/api/errors";
 import type { AttachableBookingDto } from "@/lib/api/types";
 import { useServices } from "@/lib/services";
+import { Button } from "./ui/Button";
+import { ChevronLeftIcon, RetryIcon, ToolboxIcon } from "./ui/icons";
+import { Notice } from "./ui/Notice";
 
 const isNotCovered = (e: unknown) =>
   e instanceof ApiError &&
@@ -59,9 +62,10 @@ export function BookingPhotos({ ownerUserId, onDone }: { ownerUserId: number; on
   if (booking) {
     return (
       <>
-        <button type="button" onClick={() => setBooking(null)}>
-          <span aria-hidden="true">↩️</span> {t("changeJob")}
-        </button>
+        <Button variant="quiet" size="compact" onClick={() => setBooking(null)} className="-ms-3 mt-4">
+          <ChevronLeftIcon className="size-5 shrink-0" />
+          {t("changeJob")}
+        </Button>
         <CaptureFlow
           key={booking.id}
           ownerUserId={ownerUserId}
@@ -74,45 +78,55 @@ export function BookingPhotos({ ownerUserId, onDone }: { ownerUserId: number; on
     );
   }
 
-  if (bookings === undefined) return <Loading />;
+  if (bookings === undefined) return <Loading inline />;
   if (bookings === "notCovered") {
     return (
-      <p role="alert">
-        <span aria-hidden="true">⚠️</span> {tError("BOOKING_CONSENT_NOT_COVERED")}
-      </p>
+      <Notice tone="danger" role="alert" className="mt-5">
+        {tError("BOOKING_CONSENT_NOT_COVERED")}
+      </Notice>
     );
   }
   if (bookings === null) {
     return (
       <>
-        <p role="alert">
-          <span aria-hidden="true">📵</span> {t("loadFailed")}
-        </p>
-        <button
-          type="button"
+        <Notice tone="offline" role="alert" className="mt-5">
+          {t("loadFailed")}
+        </Notice>
+        <Button
+          variant="secondary"
+          className="mt-4"
           onClick={() => {
             setBookings(undefined);
             setAttempt((n) => n + 1);
           }}
         >
-          <span aria-hidden="true">🔁</span> {t("retry")}
-        </button>
+          <RetryIcon className="size-5 shrink-0" />
+          {t("retry")}
+        </Button>
       </>
     );
   }
-  if (bookings.length === 0) return <p>{t("empty")}</p>;
+  if (bookings.length === 0) return <p className="mt-5 text-muted">{t("empty")}</p>;
 
   return (
     <>
-      <h2>{t("pickJob")}</h2>
-      <div className="tiles">
+      <h2 className="mt-6 text-lg font-bold">{t("pickJob")}</h2>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
         {bookings.map((each) => (
-          <button key={each.id} type="button" onClick={() => setBooking(each)}>
-            <span aria-hidden="true">🧰</span> {each.skillName}
-            <br />
-            {locale === "hi" ? each.trade.nameHi : each.trade.nameEn}
-            <br />
-            {t("date", { date: format.format(new Date(each.scheduledDate)) })}
+          <button
+            key={each.id}
+            type="button"
+            onClick={() => setBooking(each)}
+            className="group flex min-h-24 items-start gap-3 rounded-lg border-2 border-line bg-surface p-4 text-start text-ink hover:border-ink"
+          >
+            <ToolboxIcon className="mt-1 size-6 shrink-0 text-muted group-hover:text-ink" />
+            <span className="grid gap-0.5">
+              <span className="font-display text-lg leading-tight font-bold">{each.skillName}</span>
+              <span className="text-muted">{locale === "hi" ? each.trade.nameHi : each.trade.nameEn}</span>
+              <span className="text-sm text-muted">
+                {t("date", { date: format.format(new Date(each.scheduledDate)) })}
+              </span>
+            </span>
           </button>
         ))}
       </div>

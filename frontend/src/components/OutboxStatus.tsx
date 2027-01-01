@@ -4,6 +4,10 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import { isUnsent, type OutboxItem } from "@/lib/outbox/outbox";
 import { useServices } from "@/lib/services";
+import { Button } from "./ui/Button";
+import { SendIcon, TrashIcon } from "./ui/icons";
+import { Notice } from "./ui/Notice";
+import { ROW, ROWS } from "./ui/Screen";
 
 const RETRY_MS = 30_000;
 
@@ -95,41 +99,39 @@ export function OutboxStatus({ items, activeId, taskName }: Props) {
   }
 
   return (
-    <section aria-labelledby="outbox-title">
-      <h2 id="outbox-title">{t("title")}</h2>
-      {waiting > 0 && (
-        <p>
-          <span aria-hidden="true">⏳</span> {t("pending", { count: waiting })}
-        </p>
-      )}
-      {sending > 0 && (
-        <p>
-          <span aria-hidden="true">📤</span> {t("sending", { count: sending })}
-        </p>
-      )}
-      {unsent.length === 0 && failed.length === 0 && (
-        <p>
-          <span aria-hidden="true">✅</span> {t("allSent")}
-        </p>
-      )}
+    // A status line under the capture button rather than a part of its own: a small heading.
+    <section aria-labelledby="outbox-title" className="mt-6">
+      <h2 id="outbox-title" className="font-body text-sm font-semibold text-muted">
+        {t("title")}
+      </h2>
+      <div className="mt-1.5 grid gap-2">
+        {waiting > 0 && <Notice tone="waiting">{t("pending", { count: waiting })}</Notice>}
+        {sending > 0 && (
+          <Notice tone="info" Icon={SendIcon}>
+            {t("sending", { count: sending })}
+          </Notice>
+        )}
+        {unsent.length === 0 && failed.length === 0 && <Notice tone="ok">{t("allSent")}</Notice>}
+        {failed.length > 0 && (
+          <Notice tone="danger" role="alert">
+            {t("failed", { count: failed.length })}
+          </Notice>
+        )}
+      </div>
       {failed.length > 0 && (
-        <>
-          <p role="alert">
-            <span aria-hidden="true">⚠️</span> {t("failed", { count: failed.length })}
-          </p>
-          <ul className="rows">
-            {failed.map((item) => (
-              <li key={item.id}>
-                <strong>{taskName(item.taskId)}</strong>
-                {/* Never lastError itself: it is English, and meant for us. */}
-                <p>{t(`errors.${item.lastErrorCode ?? "generic"}`)}</p>
-                <button type="button" onClick={() => discard(item.id)}>
-                  <span aria-hidden="true">🗑️</span> {t("discard")}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
+        <ul className={`mt-3 ${ROWS}`}>
+          {failed.map((item) => (
+            <li key={item.id} className={`${ROW} grid gap-2`}>
+              <strong className="font-semibold">{taskName(item.taskId)}</strong>
+              {/* Never lastError itself: it is English, and meant for us. */}
+              <p className="text-muted">{t(`errors.${item.lastErrorCode ?? "generic"}`)}</p>
+              <Button variant="secondary" onClick={() => discard(item.id)} className="justify-self-start">
+                <TrashIcon className="size-5 shrink-0" />
+                {t("discard")}
+              </Button>
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );

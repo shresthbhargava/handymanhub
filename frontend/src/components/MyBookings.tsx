@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { useLocale } from "@/i18n/I18nProvider";
@@ -10,15 +9,20 @@ import { useServices } from "@/lib/services";
 import { useIsOnline } from "@/lib/useIsOnline";
 import { useSaved } from "@/lib/useSaved";
 import { Loading } from "./Loading";
+import { Button } from "./ui/Button";
+import { Card } from "./ui/Card";
+import { CalendarIcon, HouseIcon, RetryIcon } from "./ui/icons";
+import { Badge, Notice, type BadgeTone } from "./ui/Notice";
+import { BackLink, Screen, Title } from "./ui/Screen";
 
 const PATH = "/api/v1/me/bookings";
 
-const ICONS: Record<BookingStatus, string> = {
-  PENDING: "🆕",
-  CONFIRMED: "👍",
-  IN_PROGRESS: "🔧",
-  COMPLETED: "✅",
-  CANCELLED: "🚫",
+const TONES: Record<BookingStatus, BadgeTone> = {
+  PENDING: "new",
+  CONFIRMED: "neutral",
+  IN_PROGRESS: "neutral",
+  COMPLETED: "ok",
+  CANCELLED: "danger",
 };
 
 /** What the server lets the worker do from each status. */
@@ -94,79 +98,108 @@ export function MyBookings({ userId }: { userId: number }) {
   const disabled = !online || offline || waiting;
 
   return (
-    <main>
-      <Link href="/worker/" className="button">
-        <span aria-hidden="true">🏠</span> {t("back")}
-      </Link>
-      <h1>{t("title")}</h1>
+    <Screen>
+      <BackLink href="/worker/">{t("back")}</BackLink>
+      <Title>{t("title")}</Title>
       {!online && (
-        <p role="status">
-          <span aria-hidden="true">📵</span> {data ? t("offline") : t("error.network")}
-        </p>
+        <Notice tone="offline" role="status" className="mt-5">
+          {data ? t("offline") : t("error.network")}
+        </Notice>
       )}
       {/* The phone has a network, so no "online" event will ask again: the worker does. */}
       {online && offline && (
         <>
-          <p role="status">
-            <span aria-hidden="true">📵</span> {t("unreachable")}
-          </p>
-          <button type="button" className="primary" disabled={waiting} onClick={() => setReload((n) => n + 1)}>
-            <span aria-hidden="true">🔁</span> {t("retry")}
-          </button>
+          <Notice tone="offline" role="status" className="mt-5">
+            {t("unreachable")}
+          </Notice>
+          <Button variant="primary" disabled={waiting} onClick={() => setReload((n) => n + 1)} className="mt-4 w-full">
+            <RetryIcon className="size-5 shrink-0" />
+            {t("retry")}
+          </Button>
         </>
       )}
-      <div aria-live="polite">{(sending || (reload > 0 && waiting)) && <p>{t("sending")}</p>}</div>
+      <div aria-live="polite">
+        {(sending || (reload > 0 && waiting)) && <p className="mt-4 text-muted">{t("sending")}</p>}
+      </div>
       {failure && (
-        <p role="alert">
-          <span aria-hidden="true">⚠️</span> {t(`error.${failure}`)}
-        </p>
+        <Notice tone="danger" role="alert" className="mt-4">
+          {t(`error.${failure}`)}
+        </Notice>
       )}
-      {data === undefined && <Loading />}
-      {data?.length === 0 && <p>{t("empty")}</p>}
-      <ul className="rows">
+      {data === undefined && <Loading inline />}
+      {data?.length === 0 && <p className="mt-5 text-muted">{t("empty")}</p>}
+      <ul className="mt-5 grid gap-4">
         {data?.map((booking) => {
           const early = booking.status === "CONFIRMED" && todayInIndia() < booking.scheduledDate;
           return (
-            <li key={booking.id} className="booking">
-              <strong>{booking.customerName}</strong>
-              <p>{booking.skillName}</p>
-              <p>{t("scheduled", { date: date(booking.scheduledDate) })}</p>
-              <p>{t("days", { count: booking.durationDays })}</p>
-              {booking.address && <p>{booking.address}</p>}
-              {booking.notes && <p className="notes">{booking.notes}</p>}
-              <p>
-                <span aria-hidden="true">{ICONS[booking.status]}</span> <span>{t(`status.${booking.status}`)}</span>
-              </p>
-              {early && <p>{t("notYet", { date: date(booking.scheduledDate) })}</p>}
+            <Card as="li" key={booking.id} className="grid gap-3">
+              <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
+                <div className="min-w-0">
+                  <strong className="block font-display text-lg leading-snug font-bold">{booking.customerName}</strong>
+                  <p className="text-muted">{booking.skillName}</p>
+                </div>
+                <Badge tone={TONES[booking.status]}>{t(`status.${booking.status}`)}</Badge>
+              </div>
+              <div className="grid gap-1.5">
+                <p className="flex items-start gap-2.5">
+                  <CalendarIcon className="mt-0.5 size-5 shrink-0 text-muted" />
+                  <span>
+                    {t("scheduled", { date: date(booking.scheduledDate) })}
+                    <br />
+                    {t("days", { count: booking.durationDays })}
+                  </span>
+                </p>
+                {booking.address && (
+                  <p className="flex items-start gap-2.5">
+                    <HouseIcon className="mt-0.5 size-5 shrink-0 text-muted" />
+                    <span className="whitespace-pre-wrap">{booking.address}</span>
+                  </p>
+                )}
+              </div>
+              {booking.notes && (
+                <p className="border-s-4 border-line ps-3 text-muted whitespace-pre-wrap">{booking.notes}</p>
+              )}
+              {early && <Notice tone="waiting">{t("notYet", { date: date(booking.scheduledDate) })}</Notice>}
               {asking?.id === booking.id ? (
-                <section role="group" aria-label={t(`confirm.${asking.next}`)}>
-                  <p>{t(`confirm.${asking.next}`)}</p>
-                  <button type="button" className="primary" disabled={disabled} onClick={() => void move(asking)}>
-                    {t("yes")}
-                  </button>
-                  <button type="button" onClick={() => setAsking(null)}>
-                    {t("no")}
-                  </button>
+                <section
+                  role="group"
+                  aria-label={t(`confirm.${asking.next}`)}
+                  className="grid gap-3 rounded-md border-2 border-ink p-4"
+                >
+                  <p className="font-semibold">{t(`confirm.${asking.next}`)}</p>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Button variant="primary" disabled={disabled} onClick={() => void move(asking)}>
+                      {t("yes")}
+                    </Button>
+                    <Button variant="secondary" onClick={() => setAsking(null)}>
+                      {t("no")}
+                    </Button>
+                  </div>
                 </section>
               ) : (
-                ACTIONS[booking.status].map(({ label, next }) => (
-                  <button
-                    key={next}
-                    type="button"
-                    disabled={disabled || (next === "IN_PROGRESS" && early)}
-                    onClick={() => {
-                      setFailure(null);
-                      setAsking({ id: booking.id, next });
-                    }}
-                  >
-                    {t(label)}
-                  </button>
-                ))
+                ACTIONS[booking.status].length > 0 && (
+                  <div className="flex flex-wrap gap-3">
+                    {ACTIONS[booking.status].map(({ label, next }, i) => (
+                      <Button
+                        key={next}
+                        variant={i === 0 && next !== "CANCELLED" ? "primary" : "secondary"}
+                        className="flex-1"
+                        disabled={disabled || (next === "IN_PROGRESS" && early)}
+                        onClick={() => {
+                          setFailure(null);
+                          setAsking({ id: booking.id, next });
+                        }}
+                      >
+                        {t(label)}
+                      </Button>
+                    ))}
+                  </div>
+                )
               )}
-            </li>
+            </Card>
           );
         })}
       </ul>
-    </main>
+    </Screen>
   );
 }

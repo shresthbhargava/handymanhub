@@ -11,16 +11,20 @@ const METHODS = [
 ] as const;
 
 /** The whole text. Its headings are marked "#" or "**"; every other line is shown as written. */
-export function Wording({ consent }: { consent: ConsentText }) {
+export function Wording({ consent, className }: { consent: ConsentText; className?: string }) {
   return (
-    <div className="consent" lang={consent.language}>
+    // A document to read: a surface of its own, and a measure short enough to follow.
+    <div
+      lang={consent.language}
+      className={`grid max-w-prose gap-3 rounded-lg border border-line bg-surface p-5 wrap-anywhere ${className ?? ""}`.trim()}
+    >
       {consent.text
         .split("\n")
         .filter((line) => line.trim())
         .map((line, i) => {
-          if (line.startsWith("# ")) return <h3 key={i}>{line.slice(2)}</h3>;
+          if (line.startsWith("# ")) return <h3 key={i} className="mt-2 text-lg first:mt-0">{line.slice(2)}</h3>;
           const bold = /^\*\*(.+)\*\*$/.exec(line.trim());
-          return <p key={i}>{bold ? <strong>{bold[1]}</strong> : line}</p>;
+          return <p key={i}>{bold ? <strong className="font-semibold">{bold[1]}</strong> : line}</p>;
         })}
     </div>
   );

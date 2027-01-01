@@ -5,15 +5,18 @@ import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { BridgeMark } from "./icons";
 
-/** The name and mark, leading home. */
-export function Wordmark() {
+/** The name and mark, leading home. `small` in the signed-in screens' bar. */
+export function Wordmark({ small = false }: { small?: boolean }) {
   const t = useTranslations("common");
   return (
     <Link
       href="/"
-      className="-mx-1 inline-flex min-h-12 items-center gap-2.5 rounded-md px-1 font-display text-xl font-extrabold text-ink no-underline"
+      className={
+        "-mx-1 inline-flex min-h-12 items-center rounded-md px-1 font-display font-extrabold text-ink no-underline " +
+        (small ? "gap-2 text-lg" : "gap-2.5 text-xl")
+      }
     >
-      <BridgeMark className="size-8 shrink-0" />
+      <BridgeMark className={small ? "size-7 shrink-0" : "size-8 shrink-0"} />
       <span>{t("appName")}</span>
     </Link>
   );
