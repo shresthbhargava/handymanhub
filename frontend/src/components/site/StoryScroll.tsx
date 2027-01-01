@@ -57,7 +57,7 @@ export function StoryScroll() {
               href={`#step-${ch.id}`}
               className="flex items-baseline gap-3 py-2 text-ink no-underline transition-colors hover:text-[#c84b2a]"
             >
-              <span className="ed-mono text-sm font-semibold text-[#c84b2a]">{ch.marker}</span>
+              <span className="ed-figures text-sm font-semibold text-[#c84b2a]">{ch.marker}</span>
               <span className="site-display text-base font-bold">{ch.title}</span>
             </a>
           ))}
@@ -93,7 +93,7 @@ export function StoryScroll() {
                 </div>
 
                 <div className={`lg:col-span-6 ${flipped ? "lg:order-1" : ""}`}>
-                  <p className="ed-mono text-sm font-semibold text-[#c84b2a]">
+                  <p className="ed-figures text-sm font-semibold text-[#c84b2a]">
                     {s.howItWorks.stepLabel} {ch.marker}
                   </p>
                   <h2 className="site-display site-h2 mt-3 text-ink">{ch.title}</h2>

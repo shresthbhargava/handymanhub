@@ -93,7 +93,7 @@ export function PassportCard3D({ className = "" }: { className?: string }) {
                 <p className="ed-serif text-[2rem] leading-none text-[#161513]">{t("name")}</p>
                 <table className="mt-4 w-full border-collapse text-start">
                   <thead>
-                    <tr className="ed-mono text-sm text-[#5c5850]">
+                    <tr className="ed-figures text-sm text-[#5c5850]">
                       <th scope="col" className="pb-1.5 text-start font-normal">
                         {t("trade")}
                       </th>
@@ -111,15 +111,15 @@ export function PassportCard3D({ className = "" }: { className?: string }) {
                         <th scope="row" className="py-2.5 text-start font-semibold text-[#161513]">
                           {name}
                         </th>
-                        <td className="ed-mono py-2.5 text-end text-xl font-semibold tabular-nums">{items}</td>
-                        <td className="ed-mono py-2.5 ps-4 text-end text-xl font-semibold tabular-nums text-[#5c5850]">
+                        <td className="ed-figures py-2.5 text-end text-xl font-semibold">{items}</td>
+                        <td className="ed-figures py-2.5 ps-4 text-end text-xl font-semibold text-[#5c5850]">
                           {mentors}
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-                <p className="ed-mono mt-3.5 text-sm text-[#5c5850]">{t("validUntil")}</p>
+                <p className="ed-figures mt-3.5 text-sm text-[#5c5850]">{t("validUntil")}</p>
                 <p className="mt-0.5 text-sm font-semibold text-[#161513]">{t("countsOnly")}</p>
               </div>
 
@@ -160,7 +160,7 @@ export function PassportCard3D({ className = "" }: { className?: string }) {
                 </p>
               </div>
 
-              <div className="ed-mono grid grid-cols-2 gap-2 border-t border-dashed border-[#2c2a26] px-4 py-3 text-sm leading-tight">
+              <div className="ed-figures grid grid-cols-2 gap-2 border-t border-dashed border-[#2c2a26] px-4 py-3 text-sm leading-tight">
                 <div className="min-w-0">
                   <p className="text-[#a69f93]">{s.passportCard.issuerLabel}</p>
                   <p className="mt-0.5 font-semibold text-[#f4f1ea]">{s.passportCard.issuerValue}</p>

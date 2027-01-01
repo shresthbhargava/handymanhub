@@ -21,7 +21,6 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, push: vi.fn(), 
 vi.mock("@/components/site/siteFonts", () => ({
   displayLatin: { variable: "" },
   instrumentSerif: { variable: "" },
-  jetbrainsMono: { variable: "" },
 }));
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => (

@@ -95,8 +95,10 @@
   font-style: normal;
 }
 
-.ed-mono {
-  font-family: var(--font-jetbrains), ui-monospace, monospace;
+/* Figures that line up in columns: IBM Plex Sans's own tabular digits. */
+.ed-figures {
+  font-family: var(--font-display-latin), var(--font-mukta), system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
 }
 
 .site-hero-title {

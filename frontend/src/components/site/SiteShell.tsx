@@ -16,7 +16,7 @@ type SiteShellProps = {
 
 /**
  * Shared public-site wrapper: scopes Obsidian & Terracotta marketing CSS,
- * loads IBM Plex Sans + Instrument Serif + JetBrains Mono strictly on public
+ * loads IBM Plex Sans + Instrument Serif strictly on public
  * pages, and installs LazyMotion with `reducedMotion="user"`.
  */
 export function SiteShell({ account, hideMobileLogin = false, children }: SiteShellProps) {
@@ -24,7 +24,6 @@ export function SiteShell({ account, hideMobileLogin = false, children }: SiteSh
   const fontVars = [
     siteFonts.displayLatin?.variable,
     siteFonts.instrumentSerif?.variable,
-    siteFonts.jetbrainsMono?.variable,
   ]
     .filter(Boolean)
     .join(" ");
