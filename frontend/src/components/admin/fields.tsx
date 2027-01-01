@@ -2,16 +2,24 @@
 
 import { useTranslations } from "next-intl";
 import { useId, type InputHTMLAttributes, type ReactNode } from "react";
+import { INPUT } from "@/components/ui/Field";
+import { Notice } from "@/components/ui/Notice";
 import type { Problem } from "@/lib/onboarding";
 
 export function Alerts({ problems }: { problems: Problem[] }) {
   const t = useTranslations("admin.problems");
   return problems.map((problem) => (
-    <p key={problem} role="alert">
-      <span aria-hidden="true">⚠️</span> {t(problem)}
-    </p>
+    <Notice key={problem} tone="danger" role="alert">
+      {t(problem)}
+    </Notice>
   ));
 }
+
+/** A labelled control with its problems under it. */
+export const FIELD = "grid gap-1.5";
+export const LABEL = "font-semibold";
+/** A fieldset that only groups, drawing nothing. */
+export const PLAIN_FIELDSET = "m-0 min-w-0 border-0 p-0";
 
 /** The problems that belong under this control. */
 export const only = (problems: Problem[], ...mine: Problem[]) => problems.filter((p) => mine.includes(p));
@@ -28,9 +36,17 @@ type SelectProps = {
 export function Select({ label, value, onChange, problems = [], children }: SelectProps) {
   const id = useId();
   return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <select id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={problems.length > 0}>
+    <div className={FIELD}>
+      <label htmlFor={id} className={LABEL}>
+        {label}
+      </label>
+      <select
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-invalid={problems.length > 0}
+        className={INPUT}
+      >
         {children}
       </select>
       <Alerts problems={problems} />
@@ -43,10 +59,12 @@ type InputProps = InputHTMLAttributes<HTMLInputElement> & { label: string; probl
 export function Input({ label, problems = [], ...input }: InputProps) {
   const id = useId();
   return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
+    <div className={FIELD}>
+      <label htmlFor={id} className={LABEL}>
+        {label}
+      </label>
       {/* autoComplete off: these are other people's details, and their PINs. */}
-      <input id={id} type="text" autoComplete="off" aria-invalid={problems.length > 0} {...input} />
+      <input id={id} type="text" autoComplete="off" aria-invalid={problems.length > 0} className={INPUT} {...input} />
       <Alerts problems={problems} />
     </div>
   );
