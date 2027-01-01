@@ -4,8 +4,70 @@
     "tagline": "Evidence of your skill",
     "loading": "Opening…",
     "logout": "Log out",
-    "switchLanguage": "हिन्दी",
-    "customerLater": "The customer app will be back soon."
+    "switchLanguage": "हिन्दी"
+  },
+  "landing": {
+    "title": "Proof of good work, in your pocket",
+    "lead": "HunarSetu keeps photos of the jobs you finish. Mentors check the work, and you get a signed skill passport that anyone can check on their phone.",
+    "login": "Log in",
+    "verify": "Verify a passport",
+    "signedInAs": "Logged in as {name}",
+    "card": {
+      "caption": "An example skill passport",
+      "example": "Example",
+      "band": "Skill passport",
+      "name": "Sunita Verma",
+      "trade": "Trade",
+      "trade1": "House wiring",
+      "trade2": "Plumbing",
+      "items": "Work assessed",
+      "mentors": "Mentors",
+      "validUntil": "Valid until 30 June 2027",
+      "signed": "Signed by HunarSetu",
+      "countsOnly": "Counts only. No level, no score."
+    },
+    "roles": {
+      "title": "How it works for you",
+      "worker": {
+        "title": "For workers",
+        "body": "Take photos of a job when it is done, even with no signal. They are sent when your phone is back online, and a mentor looks at each one.",
+        "action": "Log in as a worker"
+      },
+      "mentor": {
+        "title": "For mentors",
+        "body": "See a worker's photos, rate the work against the task's checklist, and say what to do better next time.",
+        "action": "Log in as a mentor"
+      },
+      "customer": {
+        "title": "For customers",
+        "body": "Before you hire someone, ask for their passport. Scan the QR code or open the link to see that it is genuine and current.",
+        "afterPilot": "Booking a worker through HunarSetu opens after the pilot.",
+        "action": "Log in as a customer"
+      }
+    },
+    "trust": {
+      "title": "What a passport tells you, and what it does not",
+      "signed": {
+        "term": "Signed",
+        "body": "HunarSetu signs every passport. If anyone changes a single word, the check on the phone fails."
+      },
+      "counts": {
+        "term": "Counts, not a grade",
+        "body": "It shows how many pieces of work mentors assessed, and how many mentors did. It has no level and no score, and it is not a certificate."
+      },
+      "choice": {
+        "term": "The worker decides who sees it",
+        "body": "A passport shows a name and counts, never photos or a phone number. The worker can make their passports not current at any time."
+      },
+      "signal": {
+        "term": "Made for weak signal",
+        "body": "Work added with no signal waits on the phone and is sent when the phone is online."
+      }
+    },
+    "footer": {
+      "about": "A pilot for skilled tradespeople.",
+      "links": "HunarSetu links"
+    }
   },
   "login": {
     "title": "Log in",
@@ -21,7 +83,32 @@
     "emailRequired": "Enter your email and password.",
     "invalid": "Wrong login details. Please try again.",
     "tooMany": "Too many attempts. Wait a while and try again.",
-    "failed": "Could not log in. Check your connection and try again."
+    "failed": "Could not log in. Check your connection and try again.",
+    "who": "Who is logging in?",
+    "mode": {
+      "worker": {
+        "label": "I'm a worker",
+        "how": "Mobile number and PIN",
+        "intro": "Use the mobile number and 6-digit PIN the pilot team gave you."
+      },
+      "mentor": {
+        "label": "I'm a mentor",
+        "how": "Mobile number and PIN",
+        "intro": "Use your mobile number and PIN. Your review queue opens next."
+      },
+      "customer": {
+        "label": "I'm a customer",
+        "how": "Email and password",
+        "intro": "Use the email and password you signed up with."
+      }
+    },
+    "staff": "Staff login",
+    "staffTitle": "Staff login",
+    "staffIntro": "For admins and assessors. Admins use email. Assessors use their mobile number and PIN.",
+    "staffMethod": "How do you log in?",
+    "pinHint": "6 digits",
+    "forgotPin": "Forgot your PIN? Ask your pilot coordinator.",
+    "notStaff": "Not staff? Choose worker, mentor or customer above."
   },
   "home": {
     "worker": "My work",

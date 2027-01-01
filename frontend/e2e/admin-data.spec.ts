@@ -24,7 +24,8 @@ const adminToken = async () => (await api<{ token: string }>("POST", "/api/v1/au
 
 async function logInAsAdmin(page: Page) {
   await page.goto("/login/");
-  await page.getByRole("tab", { name: hi.login.emailTab }).click();
+  // Admins log in from the staff login, with email.
+  await page.getByRole("link", { name: hi.login.staff }).click();
   await page.getByLabel(hi.login.email, { exact: true }).fill(ADMIN.email);
   await page.getByLabel(hi.login.password).fill(ADMIN.password);
   await page.getByRole("button", { name: hi.login.submit }).click();
