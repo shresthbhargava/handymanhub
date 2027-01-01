@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { createContext, useContext, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AdminScreen } from "@/components/admin/AdminScreen";
-import { Alerts, Input, only, Select } from "@/components/admin/fields";
+import { Alerts, Input, only, PLAIN_FIELDSET, Select } from "@/components/admin/fields";
 import { LoadFailed } from "@/components/admin/LoadFailed";
 import { TradeSelect } from "@/components/admin/SupervisorPicker";
 import { useOnline } from "@/components/admin/useOnline";
@@ -29,12 +29,31 @@ import {
 } from "@/lib/catalogue";
 import type { Problem } from "@/lib/onboarding";
 import { useServices } from "@/lib/services";
+import { Loading } from "@/components/Loading";
+import { Button } from "@/components/ui/Button";
+import { Choice } from "@/components/ui/Field";
+import {
+  AlertIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  CloseIcon,
+  PencilIcon,
+  PlusIcon,
+  SaveIcon,
+  TrashIcon,
+} from "@/components/ui/icons";
+import { Badge, Notice } from "@/components/ui/Notice";
+import { ROW, ROWS } from "@/components/ui/Screen";
 
 export default function CataloguePage() {
   return <AdminScreen title="catalogue">{(userId) => <Catalogue userId={userId} />}</AdminScreen>;
 }
 
 type Named = { nameEn: string; nameHi: string };
+
+/** Each part of the page under a rule. */
+const PART = "mt-10 border-t border-line pt-8";
+const H2 = "text-lg font-bold sm:text-xl";
 type Done = { key: "saved" | "added"; what: Named };
 
 function useName() {
@@ -89,24 +108,23 @@ function Catalogue({ userId }: { userId: number }) {
 
 function Trades({ userId }: { userId: number }) {
   const t = useTranslations("admin");
-  const tCommon = useTranslations("common");
   const trades = useOnline<TradeResponse[]>(userId, "/api/v1/trades");
   const [tradeId, setTradeId] = useState("");
   // Changing trade while a task is being saved would lose its answer.
   const { sending } = useSaving();
 
   if (trades.data === null) return <LoadFailed retry={trades.reload} />;
-  if (!trades.data) return <p role="status">{tCommon("loading")}</p>;
+  if (!trades.data) return <Loading inline />;
   const list = trades.data;
   const trade = list.find((each) => String(each.id) === tradeId);
 
   return (
     <>
-      <h2>{t("trades")}</h2>
+      <h2 className={`mt-6 ${H2}`}>{t("trades")}</h2>
       {list.length === 0 ? (
-        <p>{t("noTrades")}</p>
+        <p className="mt-3 text-muted">{t("noTrades")}</p>
       ) : (
-        <fieldset className="plain" disabled={sending}>
+        <fieldset className={`${PLAIN_FIELDSET} mt-3 max-w-xl`} disabled={sending}>
           <TradeSelect trades={list} value={tradeId} onChange={setTradeId} />
         </fieldset>
       )}
@@ -128,7 +146,6 @@ function Trades({ userId }: { userId: number }) {
 /** Which trade each marketplace skill's jobs belong to: saved as soon as it is chosen. */
 function SkillTrades({ userId, trades }: { userId: number; trades: TradeResponse[] }) {
   const t = useTranslations("admin");
-  const tCommon = useTranslations("common");
   const name = useName();
   const skills = useOnline<SkillResponse[]>(userId, "/api/v1/skills");
   const { locked, send } = useSend(userId);
@@ -147,13 +164,15 @@ function SkillTrades({ userId, trades }: { userId: number; trades: TradeResponse
   }
 
   return (
-    <section aria-labelledby="skill-trades">
-      <h2 id="skill-trades">{t("skills")}</h2>
-      <p>{t("skillsHelp")}</p>
+    <section aria-labelledby="skill-trades" className={PART}>
+      <h2 id="skill-trades" className={H2}>
+        {t("skills")}
+      </h2>
+      <p className="mt-2 max-w-prose text-muted">{t("skillsHelp")}</p>
       {skills.data === null && <LoadFailed retry={skills.reload} />}
-      {skills.data === undefined && <p role="status">{tCommon("loading")}</p>}
-      {skills.data?.length === 0 && <p>{t("noSkills")}</p>}
-      <fieldset className="plain" disabled={locked}>
+      {skills.data === undefined && <Loading inline />}
+      {skills.data?.length === 0 && <p className="mt-3 text-muted">{t("noSkills")}</p>}
+      <fieldset className={`${PLAIN_FIELDSET} mt-4 grid max-w-xl gap-4`} disabled={locked}>
         {skills.data?.map((skill) => (
           <Select
             key={skill.id}
@@ -170,19 +189,20 @@ function SkillTrades({ userId, trades }: { userId: number; trades: TradeResponse
           </Select>
         ))}
       </fieldset>
-      <Alerts problems={problems} />
-      {saved && (
-        <p role="status">
-          <span aria-hidden="true">✅</span> {t("saved", { name: saved })}
-        </p>
-      )}
+      <div className="mt-3 grid max-w-xl gap-2">
+        <Alerts problems={problems} />
+        {saved && (
+          <Notice tone="ok" role="status">
+            {t("saved", { name: saved })}
+          </Notice>
+        )}
+      </div>
     </section>
   );
 }
 
 function Tasks({ userId, trade }: { userId: number; trade: TradeResponse }) {
   const t = useTranslations("admin");
-  const tCommon = useTranslations("common");
   const name = useName();
   const tasks = useOnline<TaskResponse[]>(userId, `/api/v1/trades/${encodeURIComponent(trade.code)}/tasks`);
   const [editing, setEditing] = useState<number | null>(null);
@@ -192,32 +212,41 @@ function Tasks({ userId, trade }: { userId: number; trade: TradeResponse }) {
   const { sending } = useSaving();
 
   if (tasks.data === null) return <LoadFailed retry={tasks.reload} />;
-  if (!tasks.data) return <p role="status">{tCommon("loading")}</p>;
+  if (!tasks.data) return <Loading inline />;
   const list = tasks.data;
 
   return (
-    <section>
-      <h2>{t("tasksIn", { name: name(trade) })}</h2>
+    <section className={PART}>
+      <h2 className={H2}>{t("tasksIn", { name: name(trade) })}</h2>
       {done && (
-        <p role="status">
-          <span aria-hidden="true">✅</span> {t(done.key, { name: name(done.what) })}
-        </p>
+        <Notice tone="ok" role="status" className="mt-3">
+          {t(done.key, { name: name(done.what) })}
+        </Notice>
       )}
-      {list.length === 0 && <p>{t("noTasks")}</p>}
-      <ul className="rows">
+      {list.length === 0 && <p className="mt-3 text-muted">{t("noTasks")}</p>}
+      <ul className={`mt-4 ${list.length > 0 ? ROWS : ""}`}>
         {list.map((task) => (
-          <li key={task.id}>
-            <strong>{name(task)}</strong>
-            <p className="id">{t("codeValue", { code: task.code })}</p>
-            <p>{t("difficultyValue", { value: String(task.difficulty) })}</p>
-            {task.safetyCritical && (
-              <p>
-                <span className="badge overdue">
-                  <span aria-hidden="true">⚠️</span> {t("safetyCritical")}
-                </span>
-              </p>
-            )}
-            {task.nosCode && <p className="id">{t("nosCodeValue", { code: task.nosCode })}</p>}
+          <li key={task.id} className={`${ROW} grid gap-2`}>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <strong className="font-display text-lg font-bold">{name(task)}</strong>
+              {task.safetyCritical && (
+                <Badge tone="danger">
+                  <AlertIcon className="size-4 shrink-0" />
+                  {t("safetyCritical")}
+                </Badge>
+              )}
+            </div>
+            <p className="text-sm text-muted wrap-anywhere">
+              {t("codeValue", { code: task.code })}
+              <br />
+              {t("difficultyValue", { value: String(task.difficulty) })}
+              {task.nosCode && (
+                <>
+                  <br />
+                  {t("nosCodeValue", { code: task.nosCode })}
+                </>
+              )}
+            </p>
             {editing === task.id ? (
               <TaskForm
                 userId={userId}
@@ -231,21 +260,24 @@ function Tasks({ userId, trade }: { userId: number; trade: TradeResponse }) {
                 onCancel={() => setEditing(null)}
               />
             ) : (
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="compact"
                 disabled={sending}
+                className="justify-self-start"
                 onClick={() => {
                   setEditing(task.id);
                   setDone(null);
                 }}
               >
-                <span aria-hidden="true">✏️</span> {t("editTask")}
-              </button>
+                <PencilIcon className="size-5 shrink-0" />
+                {t("editTask")}
+              </Button>
             )}
           </li>
         ))}
       </ul>
-      <h3>{t("newTask", { name: name(trade) })}</h3>
+      <h3 className="mt-8 text-lg">{t("newTask", { name: name(trade) })}</h3>
       <TaskForm
         // A new form, empty, after each task added.
         key={created}
@@ -339,9 +371,9 @@ function TaskForm({ userId, tradeCode, task, onSaved, onCancel }: TaskFormProps)
   const FIELDS: Problem[] = ["code", "codeTaken", "nameEn", "nameHi", "difficulty", "nosCode", ...RUBRIC];
 
   return (
-    <form method="post" noValidate onSubmit={submit} className="task-form">
+    <form method="post" noValidate onSubmit={submit} className="mt-3 max-w-xl">
       {/* Nothing can change while a save is out: the form closes on its answer. */}
-      <fieldset className="plain" disabled={locked}>
+      <fieldset className={`${PLAIN_FIELDSET} grid gap-5`} disabled={locked}>
         {creating && (
           <Input
             label={t("taskCode")}
@@ -381,16 +413,13 @@ function TaskForm({ userId, tradeCode, task, onSaved, onCancel }: TaskFormProps)
             </option>
           ))}
         </Select>
-        <div className="checklist">
-          <label>
-            <input
-              type="checkbox"
-              checked={fields.safetyCritical}
-              onChange={(e) => set({ safetyCritical: e.target.checked })}
-            />
-            {t("safetyCritical")}
-          </label>
-        </div>
+        <Choice
+          type="checkbox"
+          checked={fields.safetyCritical}
+          onChange={(e) => set({ safetyCritical: e.target.checked })}
+        >
+          {t("safetyCritical")}
+        </Choice>
         <Input
           label={t("nosCode")}
           value={fields.nosCode}
@@ -400,14 +429,18 @@ function TaskForm({ userId, tradeCode, task, onSaved, onCancel }: TaskFormProps)
         />
         <RubricEditor draft={rubric} onChange={setRubric} problems={only(problems, ...RUBRIC)} />
         <Alerts problems={problems.filter((p) => !FIELDS.includes(p))} />
-        <button type="submit" className="primary">
-          <span aria-hidden="true">💾</span> {t(sending ? "saving" : creating ? "createTask" : "save")}
-        </button>
-        {onCancel && (
-          <button type="button" onClick={onCancel}>
-            <span aria-hidden="true">✖️</span> {t("cancel")}
-          </button>
-        )}
+        <div className="flex flex-wrap gap-3">
+          <Button variant="primary" type="submit">
+            <SaveIcon className="size-5 shrink-0" />
+            {t(sending ? "saving" : creating ? "createTask" : "save")}
+          </Button>
+          {onCancel && (
+            <Button variant="secondary" onClick={onCancel}>
+              <CloseIcon className="size-5 shrink-0" />
+              {t("cancel")}
+            </Button>
+          )}
+        </div>
       </fieldset>
     </form>
   );
@@ -425,13 +458,13 @@ function RubricEditor({
   const t = useTranslations("admin");
   const last = draft.rows.length - 1;
   return (
-    <fieldset className="rubric">
-      <legend>{t("rubric")}</legend>
-      {draft.rows.length === 0 && <p>{t("rubricNone")}</p>}
+    <fieldset className="m-0 grid min-w-0 gap-4 rounded-lg border border-line bg-surface p-4">
+      <legend className="px-1 font-display text-lg font-bold">{t("rubric")}</legend>
+      {draft.rows.length === 0 && <p className="text-muted">{t("rubricNone")}</p>}
       {draft.rows.map((row, index) => (
         // Ids are unique (the server checks), and stay with their row when it moves.
-        <fieldset key={String(row.id)} className="rubric-item">
-          <legend>{t("rubricItem", { id: String(row.id) })}</legend>
+        <fieldset key={String(row.id)} className="m-0 grid min-w-0 gap-3 border-0 border-t border-line p-0 pt-3">
+          <legend className="float-left mb-1 p-0 font-semibold">{t("rubricItem", { id: String(row.id) })}</legend>
           <Input
             label={t("textEn")}
             lang="en"
@@ -444,23 +477,37 @@ function RubricEditor({
             value={row.textHi}
             onChange={(e) => onChange(updateRow(draft, index, { textHi: e.target.value }))}
           />
-          <div className="actions">
-            <button type="button" disabled={index === 0} onClick={() => onChange(moveRow(draft, index, -1))}>
-              <span aria-hidden="true">⬆️</span> {t("moveUp")}
-            </button>
-            <button type="button" disabled={index === last} onClick={() => onChange(moveRow(draft, index, 1))}>
-              <span aria-hidden="true">⬇️</span> {t("moveDown")}
-            </button>
-            <button type="button" onClick={() => onChange(removeRow(draft, index))}>
-              <span aria-hidden="true">🗑️</span> {t("removeItem")}
-            </button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              size="compact"
+              disabled={index === 0}
+              onClick={() => onChange(moveRow(draft, index, -1))}
+            >
+              <ChevronUpIcon className="size-5 shrink-0" />
+              {t("moveUp")}
+            </Button>
+            <Button
+              variant="secondary"
+              size="compact"
+              disabled={index === last}
+              onClick={() => onChange(moveRow(draft, index, 1))}
+            >
+              <ChevronDownIcon className="size-5 shrink-0" />
+              {t("moveDown")}
+            </Button>
+            <Button variant="danger" size="compact" onClick={() => onChange(removeRow(draft, index))}>
+              <TrashIcon className="size-5 shrink-0" />
+              {t("removeItem")}
+            </Button>
           </div>
         </fieldset>
       ))}
       <Alerts problems={problems} />
-      <button type="button" onClick={() => onChange(addRow(draft))}>
-        <span aria-hidden="true">➕</span> {t("addItem")}
-      </button>
+      <Button variant="secondary" onClick={() => onChange(addRow(draft))} className="justify-self-start">
+        <PlusIcon className="size-5 shrink-0" />
+        {t("addItem")}
+      </Button>
     </fieldset>
   );
 }
@@ -493,15 +540,17 @@ function TradeForm({ userId, onCreated }: { userId: number; onCreated: (trade: T
 
   const FIELDS: Problem[] = ["code", "codeTaken", "nameEn", "nameHi"];
   return (
-    <section aria-labelledby="new-trade">
-      <h2 id="new-trade">{t("newTrade")}</h2>
+    <section aria-labelledby="new-trade" className={PART}>
+      <h2 id="new-trade" className={H2}>
+        {t("newTrade")}
+      </h2>
       {added && (
-        <p role="status">
-          <span aria-hidden="true">✅</span> {t("added", { name: name(added) })}
-        </p>
+        <Notice tone="ok" role="status" className="mt-3 max-w-xl">
+          {t("added", { name: name(added) })}
+        </Notice>
       )}
-      <form method="post" noValidate onSubmit={submit}>
-        <fieldset className="plain" disabled={locked}>
+      <form method="post" noValidate onSubmit={submit} className="mt-4 max-w-xl">
+        <fieldset className={`${PLAIN_FIELDSET} grid gap-5`} disabled={locked}>
           <Input
             label={t("tradeCode")}
             value={fields.code}
@@ -527,9 +576,10 @@ function TradeForm({ userId, onCreated }: { userId: number; onCreated: (trade: T
             problems={only(problems, "nameHi")}
           />
           <Alerts problems={problems.filter((p) => !FIELDS.includes(p))} />
-          <button type="submit" className="primary">
-            <span aria-hidden="true">➕</span> {t(sending ? "saving" : "createTrade")}
-          </button>
+          <Button variant="primary" type="submit">
+            <PlusIcon className="size-5 shrink-0" />
+            {t(sending ? "saving" : "createTrade")}
+          </Button>
         </fieldset>
       </form>
     </section>

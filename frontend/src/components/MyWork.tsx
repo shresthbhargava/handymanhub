@@ -22,7 +22,10 @@ const ICONS: Record<string, { Icon: Icon; colour: string }> = {
 };
 
 /** Where an item stands. Approved only if every rater approved, as scoring counts it. */
-function resultOf({ status, outcome }: MyEvidenceDto): "draft" | "waiting" | "withdrawn" | "approved" | "needsMore" | "rejected" {
+function resultOf({
+  status,
+  outcome,
+}: MyEvidenceDto): "draft" | "waiting" | "withdrawn" | "approved" | "needsMore" | "rejected" {
   if (status === "WITHDRAWN") return "withdrawn";
   if (status === "DRAFT") return "draft";
   // Settled by time, with nobody having looked at it, is still waiting.

@@ -81,7 +81,11 @@ export function MyBookings({ userId }: { userId: number }) {
       );
       // Kept first, so that a reload that fails can't show the old status.
       await session
-        .keepSaved(userId, PATH, data?.map((each) => (each.id === id ? moved : each)))
+        .keepSaved(
+          userId,
+          PATH,
+          data?.map((each) => (each.id === id ? moved : each)),
+        )
         .catch((e) => console.warn("Could not save for offline use", e));
     } catch (e) {
       console.warn(`Could not move booking ${id}`, e);
@@ -92,7 +96,7 @@ export function MyBookings({ userId }: { userId: number }) {
     }
   }
 
-    // Until the first load, and the reload after a move, have answered, a row may
+  // Until the first load, and the reload after a move, have answered, a row may
   // offer what is no longer possible.
   const waiting = sending || answeredKey !== reload;
   const disabled = !online || offline || waiting;

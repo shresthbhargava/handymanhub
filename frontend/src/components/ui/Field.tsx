@@ -6,11 +6,16 @@ export const INPUT =
   "aria-invalid:border-danger disabled:opacity-60";
 
 /** A checkbox or radio button with its label: the whole row is the tap target. */
-export const CHOICE = "flex min-h-12 cursor-pointer items-center gap-3 py-1.5 has-disabled:cursor-not-allowed has-disabled:opacity-60";
+export const CHOICE =
+  "flex min-h-12 cursor-pointer items-center gap-3 py-1.5 has-disabled:cursor-not-allowed has-disabled:opacity-60";
 export const CHOICE_INPUT = "size-6 min-h-0 min-w-0 shrink-0 accent-ink";
 
 /** A checkbox or radio button and its label. */
-export function Choice({ children, className, ...input }: InputHTMLAttributes<HTMLInputElement> & { children: ReactNode }) {
+export function Choice({
+  children,
+  className,
+  ...input
+}: InputHTMLAttributes<HTMLInputElement> & { children: ReactNode }) {
   return (
     <label className={className ? `${CHOICE} ${className}` : CHOICE}>
       <input className={CHOICE_INPUT} {...input} />

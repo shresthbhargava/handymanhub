@@ -77,7 +77,8 @@ let css: string;
 
 beforeAll(async () => {
   const from = join(SRC, "app/globals.css");
-  css = (await postcss([tailwind({ base: FRONTEND }) as AcceptedPlugin]).process(readFileSync(from, "utf8"), { from })).css;
+  css = (await postcss([tailwind({ base: FRONTEND }) as AcceptedPlugin]).process(readFileSync(from, "utf8"), { from }))
+    .css;
   browser = await chromium.launch({ executablePath: chromiumPath() });
 }, 60_000);
 

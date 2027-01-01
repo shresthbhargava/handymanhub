@@ -191,7 +191,11 @@ export function CaptureFlow({ ownerUserId, workerProfileId, trades, tasks, booki
           </Choice>
         </div>
       )}
-      {!mayPhotograph && <Notice tone="info" className="mt-2">{tJob("agreeFirst")}</Notice>}
+      {!mayPhotograph && (
+        <Notice tone="info" className="mt-2">
+          {tJob("agreeFirst")}
+        </Notice>
+      )}
 
       {photos.length > 0 && (
         <ul className="mt-5 grid grid-cols-2 gap-3">

@@ -21,6 +21,14 @@ import {
 } from "@/lib/practicalTestLists";
 import { useServices } from "@/lib/services";
 import { useDateTime } from "@/lib/useDateTime";
+import { FIELD, LABEL, PLAIN_FIELDSET } from "@/components/admin/fields";
+import { Loading } from "@/components/Loading";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Choice, INPUT } from "@/components/ui/Field";
+import { ChevronDownIcon, LockIcon, PlusIcon, SaveIcon } from "@/components/ui/icons";
+import { Badge, Notice } from "@/components/ui/Notice";
+import { ROWS } from "@/components/ui/Screen";
 
 // The tasks every worker in a trade is tested on (analysis/README.md,
 // amendment 19). Online only, like every admin screen.
@@ -38,20 +46,21 @@ function useName() {
 
 function TestLists({ userId }: { userId: number }) {
   const t = useTranslations("admin");
-  const tCommon = useTranslations("common");
   const trades = useOnline<TradeResponse[]>(userId, "/api/v1/trades");
   const [tradeId, setTradeId] = useState("");
 
   if (trades.data === null) return <LoadFailed retry={trades.reload} />;
-  if (!trades.data) return <p role="status">{tCommon("loading")}</p>;
+  if (!trades.data) return <Loading inline />;
   const trade = trades.data.find((each) => String(each.id) === tradeId);
   return (
     <>
-      <p>{t("lists.help")}</p>
+      <p className="mt-2 max-w-prose text-muted">{t("lists.help")}</p>
       {trades.data.length === 0 ? (
-        <p>{t("noTrades")}</p>
+        <p className="mt-4 text-muted">{t("noTrades")}</p>
       ) : (
-        <TradeSelect trades={trades.data} value={tradeId} onChange={setTradeId} />
+        <div className="mt-5 max-w-xl">
+          <TradeSelect trades={trades.data} value={tradeId} onChange={setTradeId} />
+        </div>
       )}
       {/* Keyed: nothing ticked for one trade is left for another. */}
       {trade && <TradeLists key={trade.id} userId={userId} trade={trade} />}
@@ -62,9 +71,9 @@ function TestLists({ userId }: { userId: number }) {
 function Problems({ problems }: { problems: ListProblem[] }) {
   const t = useTranslations("admin.lists.problems");
   return problems.map((problem) => (
-    <p key={problem} role="alert">
-      <span aria-hidden="true">⚠️</span> {t(problem)}
-    </p>
+    <Notice key={problem} tone="danger" role="alert">
+      {t(problem)}
+    </Notice>
   ));
 }
 
@@ -75,7 +84,11 @@ function useSend(userId: number) {
   // State lags a double tap; this doesn't.
   const busy = useRef(false);
 
-  async function send(method: string, path: string, body: unknown): Promise<PracticalTestListDto | ListProblem[] | null> {
+  async function send(
+    method: string,
+    path: string,
+    body: unknown,
+  ): Promise<PracticalTestListDto | ListProblem[] | null> {
     if (busy.current) return null;
     busy.current = true;
     setSending(true);
@@ -95,7 +108,6 @@ function useSend(userId: number) {
 
 function TradeLists({ userId, trade }: { userId: number; trade: TradeResponse }) {
   const t = useTranslations("admin");
-  const tCommon = useTranslations("common");
   const lists = useOnline<PracticalTestListDto[]>(userId, `/api/v1/pilot/practical-test-lists?tradeId=${trade.id}`);
   const tasks = useOnline<TaskResponse[]>(userId, `/api/v1/trades/${encodeURIComponent(trade.code)}/tasks`);
   const { sending, send } = useSend(userId);
@@ -104,7 +116,7 @@ function TradeLists({ userId, trade }: { userId: number; trade: TradeResponse })
 
   if (lists.data === null) return <LoadFailed retry={lists.reload} />;
   if (tasks.data === null) return <LoadFailed retry={tasks.reload} />;
-  if (!lists.data || !tasks.data) return <p role="status">{tCommon("loading")}</p>;
+  if (!lists.data || !tasks.data) return <Loading inline />;
   const all = lists.data;
   const current = currentOf(all);
   const draft = draftOf(all);
@@ -133,12 +145,16 @@ function TradeLists({ userId, trade }: { userId: number; trade: TradeResponse })
   }
 
   return (
-    <section>
-      {current ? <ListView list={current} heading={t("lists.current", { version: current.version })} /> : <p>{t("lists.noCurrent")}</p>}
+    <section className="mt-8 grid gap-8 border-t border-line pt-8">
+      {current ? (
+        <ListView list={current} heading={t("lists.current", { version: current.version })} />
+      ) : (
+        <p className="text-muted">{t("lists.noCurrent")}</p>
+      )}
       {frozen && (
-        <p role="status">
-          <span aria-hidden="true">✅</span> {t("lists.frozen", { version: frozen.version })}
-        </p>
+        <Notice tone="ok" role="status">
+          {t("lists.frozen", { version: frozen.version })}
+        </Notice>
       )}
       {draft ? (
         <DraftEditor
@@ -156,20 +172,31 @@ function TradeLists({ userId, trade }: { userId: number; trade: TradeResponse })
           onStale={lists.reload}
         />
       ) : (
-        <>
-          {current && <p>{t("lists.startHelp")}</p>}
+        <div className="grid max-w-xl justify-items-start gap-3">
+          {current && <p className="text-muted">{t("lists.startHelp")}</p>}
           <Problems problems={problems} />
-          <button type="button" className="primary" disabled={sending} onClick={start}>
-            <span aria-hidden="true">➕</span> {t(sending ? "saving" : "lists.start", { version: nextVersion(all) })}
-          </button>
-        </>
+          <Button variant="primary" disabled={sending} onClick={start}>
+            <PlusIcon className="size-5 shrink-0" />
+            {t(sending ? "saving" : "lists.start", { version: nextVersion(all) })}
+          </Button>
+        </div>
       )}
       {older.length > 0 && (
-        <details>
-          <summary>{t("lists.older")}</summary>
-          {older.map((list) => (
-            <ListView key={list.id} list={list} heading={t("lists.version", { version: list.version })} />
-          ))}
+        <details className="group rounded-lg border border-line">
+          <summary
+            className={
+              "flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 font-display text-lg font-bold " +
+              "[&::-webkit-details-marker]:hidden"
+            }
+          >
+            <ChevronDownIcon className="size-5 shrink-0 -rotate-90 group-open:rotate-0" />
+            {t("lists.older")}
+          </summary>
+          <div className="grid gap-8 border-t border-line p-4">
+            {older.map((list) => (
+              <ListView key={list.id} list={list} heading={t("lists.version", { version: list.version })} />
+            ))}
+          </div>
         </details>
       )}
     </section>
@@ -183,22 +210,34 @@ function ListView({ list, heading }: { list: PracticalTestListDto; heading: stri
   const dateTime = useDateTime();
   const id = useId();
   return (
-    <section aria-labelledby={id}>
-      <h3 id={id}>{heading}</h3>
-      <p className="id">{t("lists.listId", { id: String(list.id) })}</p>
-      {list.frozenAt && <p>{t("lists.frozenAt", { time: dateTime(list.frozenAt) })}</p>}
-      <p>{t("lists.testCount", { count: String(list.testCount) })}</p>
-      <p className="id">{t("lists.sha", { sha: list.taskCodesSha256 })}</p>
+    // A frozen list is a record: a card.
+    <Card as="section" aria-labelledby={id} className="grid gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h3 id={id} className="text-lg">
+          {heading}
+        </h3>
+        {list.frozenAt && (
+          <Badge tone="neutral">
+            <LockIcon className="size-4 shrink-0" />
+            {t("lists.frozenAt", { time: dateTime(list.frozenAt) })}
+          </Badge>
+        )}
+      </div>
+      <div className="grid gap-1 text-sm text-muted">
+        <p>{t("lists.listId", { id: String(list.id) })}</p>
+        <p>{t("lists.testCount", { count: String(list.testCount) })}</p>
+        <p className="wrap-anywhere">{t("lists.sha", { sha: list.taskCodesSha256 })}</p>
+      </div>
       <MissingSafety list={list} />
-      <ul className="rows">
+      <ul className={ROWS}>
         {list.tasks.map((task) => (
-          <li key={task.taskId}>
-            <strong>{name(task)}</strong>
-            <p className="id">{t("codeValue", { code: task.code })}</p>
+          <li key={task.taskId} className="flex flex-wrap items-baseline justify-between gap-x-4 py-2.5">
+            <strong className="font-semibold">{name(task)}</strong>
+            <span className="text-sm text-muted wrap-anywhere">{t("codeValue", { code: task.code })}</span>
           </li>
         ))}
       </ul>
-    </section>
+    </Card>
   );
 }
 
@@ -206,9 +245,9 @@ function MissingSafety({ list }: { list: PracticalTestListDto }) {
   const t = useTranslations("admin");
   if (list.missingSafetyCritical.length === 0) return null;
   return (
-    <p role="alert">
-      <span aria-hidden="true">⚠️</span> {t("lists.missingSafety", { codes: list.missingSafetyCritical.join(", ") })}
-    </p>
+    <Notice tone="danger" role="alert">
+      {t("lists.missingSafety", { codes: list.missingSafetyCritical.join(", ") })}
+    </Notice>
   );
 }
 
@@ -250,7 +289,8 @@ function DraftEditor({ userId, draft, tasks, lists, onSaved, onFrozen, onStale }
 
   function failed(found: ListProblem[]) {
     setProblems(found);
-    if (found.some((problem) => ["draftExists", "frozen", "needsConfirm", "conflict", "notFound"].includes(problem))) onStale();
+    if (found.some((problem) => ["draftExists", "frozen", "needsConfirm", "conflict", "notFound"].includes(problem)))
+      onStale();
   }
 
   async function save() {
@@ -277,51 +317,58 @@ function DraftEditor({ userId, draft, tasks, lists, onSaved, onFrozen, onStale }
   }
 
   return (
-    <section aria-labelledby={id}>
-      <h3 id={id}>{t("lists.draft", { version: draft.version })}</h3>
+    <section aria-labelledby={id} className="rounded-lg border-2 border-dashed border-field p-4 sm:p-5">
+      <h3 id={id} className="text-lg">
+        {t("lists.draft", { version: draft.version })}
+      </h3>
       {saved && (
-        <p role="status">
-          <span aria-hidden="true">✅</span> {t("lists.saved")}
-        </p>
+        <Notice tone="ok" role="status" className="mt-3">
+          {t("lists.saved")}
+        </Notice>
       )}
-      <form method="post" noValidate onSubmit={freeze}>
-        <fieldset className="plain" disabled={sending}>
-          <fieldset className="checklist">
-            <legend>{t("lists.chooseTasks")}</legend>
-            {tasks.length === 0 && <p>{t("lists.noTasks")}</p>}
+      <form method="post" noValidate onSubmit={freeze} className="mt-4">
+        <fieldset className={`${PLAIN_FIELDSET} grid max-w-xl gap-4`} disabled={sending}>
+          <fieldset className={PLAIN_FIELDSET}>
+            <legend className="mb-1 p-0 font-semibold">{t("lists.chooseTasks")}</legend>
+            {tasks.length === 0 && <p className="text-muted">{t("lists.noTasks")}</p>}
             {tasks.map((task) => (
-              <label key={task.id}>
-                <input
-                  type="checkbox"
-                  checked={chosen.has(task.id)}
-                  onChange={(e) => toggle(task.id, e.target.checked)}
-                />
-                {name(task)} ({task.code}){task.safetyCritical && ` · ⚠️ ${t("safetyCritical")}`}
-              </label>
+              <Choice
+                key={task.id}
+                type="checkbox"
+                checked={chosen.has(task.id)}
+                onChange={(e) => toggle(task.id, e.target.checked)}
+              >
+                {name(task)} <span className="text-muted">({task.code})</span>
+                {task.safetyCritical && (
+                  <Badge tone="danger" className="ms-2">
+                    {t("safetyCritical")}
+                  </Badge>
+                )}
+              </Choice>
             ))}
           </fieldset>
           {/* The server's view, of the saved tasks. */}
           {!dirty && <MissingSafety list={draft} />}
-          <button type="button" disabled={!dirty} onClick={save}>
-            <span aria-hidden="true">💾</span> {t(sending ? "saving" : "lists.saveTasks")}
-          </button>
-          {dirty && <p>{t("lists.unsaved")}</p>}
+          <Button variant="secondary" disabled={!dirty} onClick={save} className="justify-self-start">
+            <SaveIcon className="size-5 shrink-0" />
+            {t(sending ? "saving" : "lists.saveTasks")}
+          </Button>
+          {dirty && <Notice tone="waiting">{t("lists.unsaved")}</Notice>}
 
           {needsConfirm && current && (
-            <div className="danger">
-              <p role="alert">
-                <span aria-hidden="true">⚠️</span>{" "}
+            <div className="grid gap-3 rounded-md border-2 border-danger p-4">
+              <Notice tone="danger" role="alert">
                 {t("lists.cohortWarning", { count: String(current.testCount), version: current.version })}
-              </p>
-              <div className="checklist">
-                <label>
-                  <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
-                  {t("lists.confirm")}
+              </Notice>
+              <Choice type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)}>
+                {t("lists.confirm")}
+              </Choice>
+              <div className={FIELD}>
+                <label htmlFor={reasonId} className={LABEL}>
+                  {t("lists.reason")}
                 </label>
-              </div>
-              <div className="field">
-                <label htmlFor={reasonId}>{t("lists.reason")}</label>
                 <textarea
+                  className={`${INPUT} resize-y`}
                   id={reasonId}
                   rows={3}
                   maxLength={REASON_MAX}
@@ -334,14 +381,17 @@ function DraftEditor({ userId, draft, tasks, lists, onSaved, onFrozen, onStale }
           )}
           {/* Also with no test entered yet: one may have been held and not typed in. */}
           {current && (
-            <p>
-              <strong>{t("lists.enterFirst", { version: current.version, next: draft.version })}</strong>
-            </p>
+            <Notice tone="info">
+              <strong className="font-semibold">
+                {t("lists.enterFirst", { version: current.version, next: draft.version })}
+              </strong>
+            </Notice>
           )}
           <Problems problems={problems} />
-          <button type="submit" className="primary" disabled={dirty}>
-            <span aria-hidden="true">🔒</span> {t("lists.freeze", { version: draft.version })}
-          </button>
+          <Button variant="primary" type="submit" disabled={dirty} className="justify-self-start">
+            <LockIcon className="size-5 shrink-0" />
+            {t("lists.freeze", { version: draft.version })}
+          </Button>
         </fieldset>
       </form>
     </section>

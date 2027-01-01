@@ -134,7 +134,12 @@ function Queue({ userId }: { userId: number }) {
       </>
     );
   }
-  if (queue.length === 0) return <Notice tone="ok" className="mt-5">{t("queueEmpty")}</Notice>;
+  if (queue.length === 0)
+    return (
+      <Notice tone="ok" className="mt-5">
+        {t("queueEmpty")}
+      </Notice>
+    );
   return (
     <ul className={`mt-5 ${ROWS}`}>
       {queue.map((item) => (

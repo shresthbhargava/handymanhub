@@ -18,6 +18,8 @@ export function Alerts({ problems }: { problems: Problem[] }) {
 /** A labelled control with its problems under it. */
 export const FIELD = "grid gap-1.5";
 export const LABEL = "font-semibold";
+/** A form of labelled fields, one under another, at a readable width. */
+export const FORM = "grid max-w-xl gap-5";
 /** A fieldset that only groups, drawing nothing. */
 export const PLAIN_FIELDSET = "m-0 min-w-0 border-0 p-0";
 

@@ -219,7 +219,10 @@ function TestForm(props: TestFormProps) {
     setConductedAt(when);
     const list = lists.find((each) => each.tasks.some((task) => String(task.taskId) === taskId));
     const listId = list ? String(list.id) : "";
-    const checked = checkPracticalTest({ workerProfileId: workerId, taskId, listId, score, conductedAt: when, notes }, now);
+    const checked = checkPracticalTest(
+      { workerProfileId: workerId, taskId, listId, score, conductedAt: when, notes },
+      now,
+    );
     if ("problems" in checked) return setProblems(checked.problems);
     const worker = workers.find((each) => each.workerProfileId === checked.request.workerProfileId) ?? null;
     busy.current = true;
@@ -271,7 +274,9 @@ function TestForm(props: TestFormProps) {
       {/* Nothing can change while a save is out: its answer is about what was sent. */}
       <fieldset className={`${PLAIN_FIELDSET} grid gap-5`} disabled={sending}>
         <div className={FIELD}>
-          <label htmlFor={ids.worker} className={LABEL}>{t("worker")}</label>
+          <label htmlFor={ids.worker} className={LABEL}>
+            {t("worker")}
+          </label>
           <select
             id={ids.worker}
             value={workerId}
@@ -293,7 +298,9 @@ function TestForm(props: TestFormProps) {
         </div>
 
         <div className={FIELD}>
-          <label htmlFor={ids.task} className={LABEL}>{t("task")}</label>
+          <label htmlFor={ids.task} className={LABEL}>
+            {t("task")}
+          </label>
           <select
             id={ids.task}
             value={taskId}
@@ -319,7 +326,9 @@ function TestForm(props: TestFormProps) {
         </div>
 
         <div className={FIELD}>
-          <label htmlFor={ids.score} className={LABEL}>{t("score")}</label>
+          <label htmlFor={ids.score} className={LABEL}>
+            {t("score")}
+          </label>
           {/* Text, not type=number: that would let 1e2, 7.5 and -1 through as numbers. */}
           <input
             id={ids.score}
@@ -338,7 +347,9 @@ function TestForm(props: TestFormProps) {
         </div>
 
         <div className={FIELD}>
-          <label htmlFor={ids.when} className={LABEL}>{t("conductedAt")}</label>
+          <label htmlFor={ids.when} className={LABEL}>
+            {t("conductedAt")}
+          </label>
           <input
             id={ids.when}
             type="datetime-local"
@@ -355,7 +366,9 @@ function TestForm(props: TestFormProps) {
         </div>
 
         <div className={FIELD}>
-          <label htmlFor={ids.notes} className={LABEL}>{t("notes")}</label>
+          <label htmlFor={ids.notes} className={LABEL}>
+            {t("notes")}
+          </label>
           <textarea
             id={ids.notes}
             rows={4}

@@ -134,7 +134,9 @@ export function MyPassport({ session: { userId, name } }: { session: Session }) 
   }, [api, online, kept, expired]);
 
   function forget() {
-    return session.keepSaved(userId, KEPT_PASSPORT, null).catch((e) => console.warn("Could not forget the passport", e));
+    return session
+      .keepSaved(userId, KEPT_PASSPORT, null)
+      .catch((e) => console.warn("Could not forget the passport", e));
   }
 
   async function issue() {
@@ -321,12 +323,21 @@ export function MyPassport({ session: { userId, name } }: { session: Session }) 
 
       {/* The server ends every open passport, so this needs no copy kept here. */}
       {kept !== undefined && (online || showing) && !confirming && (
-        <Button variant="danger" disabled={disabled} onClick={() => setConfirming(true)} className="mt-6 w-full sm:w-auto">
+        <Button
+          variant="danger"
+          disabled={disabled}
+          onClick={() => setConfirming(true)}
+          className="mt-6 w-full sm:w-auto"
+        >
           {t("revoke")}
         </Button>
       )}
       {confirming && (
-        <section role="group" aria-label={t("revoke")} className="mt-6 grid gap-3 rounded-md border-2 border-danger p-4">
+        <section
+          role="group"
+          aria-label={t("revoke")}
+          className="mt-6 grid gap-3 rounded-md border-2 border-danger p-4"
+        >
           <p>{t("confirm.text")}</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <Button variant="danger" disabled={disabled} onClick={() => void revoke()}>

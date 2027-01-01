@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ComponentType, type FormEvent, type SVGProps } from "react";
 import { AdminScreen } from "@/components/admin/AdminScreen";
 import { Wording } from "@/components/admin/ConsentBlock";
 import { Alerts, Input, only, Select } from "@/components/admin/fields";
@@ -14,9 +14,28 @@ import type { ConsentText, MentorSummary, PilotWorker, TradeResponse } from "@/l
 import { problemsFrom, type Problem } from "@/lib/onboarding";
 import { PIN } from "@/lib/phone";
 import { useServices } from "@/lib/services";
+import { Loading } from "@/components/Loading";
+import { Button, compactButtonClass } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Choice } from "@/components/ui/Field";
+import {
+  ChartIcon,
+  CloseIcon,
+  DocumentIcon,
+  KeyIcon,
+  PersonIcon,
+  RetryIcon,
+  SaveIcon,
+  TrashIcon,
+} from "@/components/ui/icons";
+import { Notice } from "@/components/ui/Notice";
 
 export default function WorkersPage() {
-  return <AdminScreen title="workers">{(userId) => <Workers userId={userId} />}</AdminScreen>;
+  return (
+    <AdminScreen title="workers" wide>
+      {(userId) => <Workers userId={userId} />}
+    </AdminScreen>
+  );
 }
 
 type Action = "supervisor" | "pin" | "consent" | "withdraw";
@@ -25,7 +44,6 @@ type Done = { key: "supervisorSaved" | "pinSaved" | "consentSaved" | "withdrawn"
 
 function Workers({ userId }: { userId: number }) {
   const t = useTranslations("admin");
-  const tCommon = useTranslations("common");
   const { api } = useServices();
   const workers = useOnline<PilotWorker[]>(userId, "/api/v1/pilot/workers");
   const mentors = useOnline<MentorSummary[]>(userId, "/api/v1/admin/mentors");
@@ -42,7 +60,7 @@ function Workers({ userId }: { userId: number }) {
   if (workers.data === null) return <LoadFailed retry={workers.reload} />;
   if (mentors.data === null) return <LoadFailed retry={mentors.reload} />;
   if (trades.data === null) return <LoadFailed retry={trades.reload} />;
-  if (!workers.data || !mentors.data || !trades.data) return <p role="status">{tCommon("loading")}</p>;
+  if (!workers.data || !mentors.data || !trades.data) return <Loading inline />;
 
   function show(next: Open | null) {
     setOpen(next);
@@ -93,7 +111,13 @@ function Workers({ userId }: { userId: number }) {
   function savePin(worker: PilotWorker, pin: string) {
     if (!PIN.test(pin)) return setProblems(["pin"]);
     // On success the form, and the PIN in it, goes away.
-    void send("POST", `/api/v1/admin/users/${worker.userId}/pin`, { pin }, { key: "pinSaved", name: worker.name }, () => {});
+    void send(
+      "POST",
+      `/api/v1/admin/users/${worker.userId}/pin`,
+      { pin },
+      { key: "pinSaved", name: worker.name },
+      () => {},
+    );
   }
 
   const behind = (worker: PilotWorker) =>
@@ -127,50 +151,71 @@ function Workers({ userId }: { userId: number }) {
   const button = (
     worker: PilotWorker,
     action: Action,
-    icon: string,
+    Icon: ComponentType<SVGProps<SVGSVGElement>>,
     label: "changeSupervisor" | "resetPin" | "recordConsent" | "withdraw",
   ) => (
-    <button type="button" disabled={sending} onClick={() => show({ worker, action })}>
-      <span aria-hidden="true">{icon}</span> {t(label)}
-    </button>
+    <Button
+      variant={action === "withdraw" ? "danger" : "secondary"}
+      size="compact"
+      disabled={sending}
+      aria-expanded={
+        action === "withdraw"
+          ? undefined
+          : open?.worker.workerProfileId === worker.workerProfileId && open.action === action
+      }
+      onClick={() => show({ worker, action })}
+    >
+      <Icon className="size-5 shrink-0" />
+      {t(label)}
+    </Button>
   );
 
   return (
     <>
       {done && (
-        <p role="status">
-          <span aria-hidden="true">✅</span> {t(done.key, { name: done.name })}
-        </p>
+        <Notice tone="ok" role="status" className="mt-4">
+          {t(done.key, { name: done.name })}
+        </Notice>
       )}
       {currentConsent.data === null && (
         <>
-          <p role="alert">
-            <span aria-hidden="true">📵</span> {t("consentFailed")}
-          </p>
-          <button type="button" onClick={currentConsent.reload}>
-            <span aria-hidden="true">🔁</span> {t("retry")}
-          </button>
+          <Notice tone="offline" role="alert" className="mt-4">
+            {t("consentFailed")}
+          </Notice>
+          <Button variant="secondary" onClick={currentConsent.reload} className="mt-3">
+            <RetryIcon className="size-5 shrink-0" />
+            {t("retry")}
+          </Button>
         </>
       )}
-      {list.length === 0 && <p>{t("noWorkers")}</p>}
-      <ul className="rows">
+      {list.length === 0 && <p className="mt-5 text-muted">{t("noWorkers")}</p>}
+      <ul className="mt-6 grid items-start gap-4 lg:grid-cols-2">
         {list.map((worker) => {
           const supervisor = supervisorOf(worker);
           const mine = open?.worker.workerProfileId === worker.workerProfileId ? open.action : null;
           return (
-            <li key={worker.workerProfileId}>
-              <strong>{worker.name}</strong>
-              <p>{t("workerId", { id: String(worker.workerProfileId) })}</p>
-              <p>{worker.district}</p>
-              <p>{t("currentSupervisor", { name: supervisor?.name ?? t("noSupervisor") })}</p>
-              <div className="actions">
-                <Link href={`/admin/competency/?workerId=${worker.workerListingId}`} className="button">
-                  <span aria-hidden="true">📊</span> {t("competency")}
+            <Card as="li" key={worker.workerProfileId} className="grid gap-4">
+              <div className="grid gap-0.5">
+                <strong className="font-display text-lg leading-snug font-bold">{worker.name}</strong>
+                <p className="text-sm text-muted">
+                  {t("workerId", { id: String(worker.workerProfileId) })}
+                  <br />
+                  {worker.district}
+                </p>
+                <p>{t("currentSupervisor", { name: supervisor?.name ?? t("noSupervisor") })}</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Link
+                  href={`/admin/competency/?workerId=${worker.workerListingId}`}
+                  className={compactButtonClass("secondary")}
+                >
+                  <ChartIcon className="size-5 shrink-0" />
+                  {t("competency")}
                 </Link>
-                {button(worker, "supervisor", "🧑‍🏫", "changeSupervisor")}
-                {button(worker, "pin", "🔑", "resetPin")}
-                {behind(worker) && button(worker, "consent", "📄", "recordConsent")}
-                {button(worker, "withdraw", "🗑️", "withdraw")}
+                {button(worker, "supervisor", PersonIcon, "changeSupervisor")}
+                {button(worker, "pin", KeyIcon, "resetPin")}
+                {behind(worker) && button(worker, "consent", DocumentIcon, "recordConsent")}
+                {button(worker, "withdraw", TrashIcon, "withdraw")}
               </div>
               {mine === "supervisor" && (
                 <SupervisorForm
@@ -201,7 +246,7 @@ function Workers({ userId }: { userId: number }) {
                   onCancel={() => show(null)}
                 />
               )}
-            </li>
+            </Card>
           );
         })}
       </ul>
@@ -225,17 +270,22 @@ function Workers({ userId }: { userId: number }) {
 
 type FormProps = { sending: boolean; problems: Problem[]; onCancel: () => void };
 
+/** A form opened under a worker's buttons: set apart by a rule. */
+const PANEL = "grid gap-4 border-t border-line pt-4";
+
 function Buttons({ sending, disabled, onCancel }: { sending: boolean; disabled?: boolean; onCancel: () => void }) {
   const t = useTranslations("admin");
   return (
-    <>
-      <button type="submit" className="primary" disabled={sending || disabled}>
-        <span aria-hidden="true">💾</span> {t(sending ? "saving" : "save")}
-      </button>
-      <button type="button" onClick={onCancel} disabled={sending}>
-        <span aria-hidden="true">✖️</span> {t("cancel")}
-      </button>
-    </>
+    <div className="flex flex-wrap gap-3">
+      <Button variant="primary" type="submit" disabled={sending || disabled}>
+        <SaveIcon className="size-5 shrink-0" />
+        {t(sending ? "saving" : "save")}
+      </Button>
+      <Button variant="secondary" onClick={onCancel} disabled={sending}>
+        <CloseIcon className="size-5 shrink-0" />
+        {t("cancel")}
+      </Button>
+    </div>
   );
 }
 
@@ -263,7 +313,7 @@ function SupervisorForm({
   }
 
   return (
-    <form method="post" onSubmit={submit}>
+    <form method="post" onSubmit={submit} className={PANEL}>
       <SupervisorPicker
         trades={trades}
         mentors={mentors}
@@ -287,7 +337,7 @@ function PinForm({ onSave, sending, problems, onCancel }: FormProps & { onSave: 
   }
 
   return (
-    <form method="post" noValidate onSubmit={submit}>
+    <form method="post" noValidate onSubmit={submit} className={PANEL}>
       <Input label={t("newPin")} name="pin" inputMode="numeric" maxLength={6} problems={only(problems, "pin")} />
       <Alerts problems={problems.filter((p) => p !== "pin")} />
       <Buttons sending={sending} onCancel={onCancel} />
@@ -310,7 +360,6 @@ function ConsentForm({
   onSave: (consent: ConsentText, witnessUserId: number) => void;
 }) {
   const t = useTranslations("admin");
-  const tCommon = useTranslations("common");
   const [language, setLanguage] = useState<"hi" | "en">("hi");
   const [witness, setWitness] = useState(String(userId));
   const consent = useOnline<ConsentText>(userId, `/api/v1/consent/current?lang=${language}`);
@@ -332,7 +381,7 @@ function ConsentForm({
   }
 
   return (
-    <form method="post" onSubmit={submit}>
+    <form method="post" onSubmit={submit} className={PANEL}>
       <Select label={t("language")} value={language} onChange={(value) => setLanguage(value as "hi" | "en")}>
         <option value="hi">{t("languages.hi")}</option>
         <option value="en">{t("languages.en")}</option>
@@ -347,26 +396,29 @@ function ConsentForm({
       </Select>
       {wording ? (
         <>
-          <p>{t("consentVersion", { version: wording.version })}</p>
+          <p className="text-sm text-muted">{t("consentVersion", { version: wording.version })}</p>
           <Wording consent={wording} />
-          <div className="checklist">
-            <label>
-              <input type="checkbox" checked={agreed} onChange={(e) => setAgreedTo(e.target.checked ? textKey : null)} />
-              {t("agreed")}
-            </label>
-          </div>
+          <Choice
+            type="checkbox"
+            checked={agreed}
+            onChange={(e) => setAgreedTo(e.target.checked ? textKey : null)}
+            className="rounded-md border-2 border-field px-3"
+          >
+            {t("agreed")}
+          </Choice>
         </>
       ) : wording === null ? (
         <>
-          <p role="alert">
-            <span aria-hidden="true">📵</span> {t("consentFailed")}
-          </p>
-          <button type="button" onClick={reload}>
-            <span aria-hidden="true">🔁</span> {t("retry")}
-          </button>
+          <Notice tone="offline" role="alert">
+            {t("consentFailed")}
+          </Notice>
+          <Button variant="secondary" onClick={reload}>
+            <RetryIcon className="size-5 shrink-0" />
+            {t("retry")}
+          </Button>
         </>
       ) : (
-        <p role="status">{tCommon("loading")}</p>
+        <Loading inline />
       )}
       <Alerts problems={form.problems} />
       <Buttons sending={form.sending} disabled={!agreed} onCancel={form.onCancel} />

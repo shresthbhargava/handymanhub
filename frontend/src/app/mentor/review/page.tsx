@@ -136,7 +136,11 @@ function Item({ userId, evidenceId }: { userId: number; evidenceId: string }) {
   );
 }
 
-const DECISIONS: { value: Decision; Icon: ComponentType<SVGProps<SVGSVGElement>>; label: "approve" | "needsMore" | "reject" }[] = [
+const DECISIONS: {
+  value: Decision;
+  Icon: ComponentType<SVGProps<SVGSVGElement>>;
+  label: "approve" | "needsMore" | "reject";
+}[] = [
   { value: "APPROVED", Icon: CheckCircleIcon, label: "approve" },
   { value: "NEEDS_MORE", Icon: InfoIcon, label: "needsMore" },
   { value: "REJECTED", Icon: XCircleIcon, label: "reject" },

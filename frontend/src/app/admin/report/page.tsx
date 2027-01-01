@@ -10,9 +10,18 @@ import type { OpsReportDto } from "@/lib/api/types";
 import { problemsFrom, type Problem } from "@/lib/onboarding";
 import { useServices } from "@/lib/services";
 import { useDateTime } from "@/lib/useDateTime";
+import { Loading } from "@/components/Loading";
+import { Button, TOGGLE } from "@/components/ui/Button";
+import { DownloadIcon } from "@/components/ui/icons";
+import { Notice } from "@/components/ui/Notice";
+import { ROWS } from "@/components/ui/Screen";
 
 export default function ReportPage() {
-  return <AdminScreen title="report">{(userId) => <Report userId={userId} />}</AdminScreen>;
+  return (
+    <AdminScreen title="report" wide>
+      {(userId) => <Report userId={userId} />}
+    </AdminScreen>
+  );
 }
 
 /** The order the figures are shown in: the period's first, then those as of now. */
@@ -30,39 +39,42 @@ const FIGURES = [
 /** The model runs nightly; a little over a day gives the run time to finish. */
 const STALE_AFTER_MS = 25 * 60 * 60 * 1000;
 
-const missedANight = (computedAt: string, to: string) =>
-  Date.parse(to) - Date.parse(computedAt) > STALE_AFTER_MS;
+const missedANight = (computedAt: string, to: string) => Date.parse(to) - Date.parse(computedAt) > STALE_AFTER_MS;
 
 /** The coordinator's weekly report. Online only: it names mentors. */
 function Report({ userId }: { userId: number }) {
   const t = useTranslations("admin");
-  const tCommon = useTranslations("common");
   const [days, setDays] = useState<ReportDays>(7);
   const report = useOnline<OpsReportDto>(userId, `/api/v1/admin/ops-report?days=${days}`);
   const format = useDateTime();
 
   let body;
   if (report.data === null) body = <LoadFailed retry={report.reload} />;
-  else if (!report.data) body = <p role="status">{tCommon("loading")}</p>;
+  else if (!report.data) body = <Loading inline />;
   else {
     const r = report.data;
     body = (
       <>
-        <p>{t("reportWindow", { from: format(r.from), to: format(r.to) })}</p>
-        <ul className="rows" aria-label={t("reportFigures")}>
+        <p className="mt-6 text-sm text-muted">{t("reportWindow", { from: format(r.from), to: format(r.to) })}</p>
+        <ul className="mt-3 grid border-t border-line sm:grid-cols-2 sm:gap-x-10" aria-label={t("reportFigures")}>
           {FIGURES.map((figure) => (
-            <li key={figure}>
-              <span>{t(`figures.${figure}`)}</span> <strong>{r[figure]}</strong>
+            <li key={figure} className="flex items-baseline justify-between gap-4 border-b border-line py-3">
+              <span>{t(`figures.${figure}`)}</span>{" "}
+              <strong className="font-display text-xl font-bold tabular-nums">{r[figure]}</strong>
             </li>
           ))}
         </ul>
-        <p>{t("nowNote")}</p>
-        <p>{r.biasModel === "none" ? t("biasModelNone") : t("biasModel", { model: r.biasModel })}</p>
-        {r.biasModelComputedAt && <p>{t("biasModelComputedAt", { time: format(r.biasModelComputedAt) })}</p>}
+        <p className="mt-3 text-sm text-muted">{t("nowNote")}</p>
+        <div className="mt-6 grid gap-1">
+          <p>{r.biasModel === "none" ? t("biasModelNone") : t("biasModel", { model: r.biasModel })}</p>
+          {r.biasModelComputedAt && (
+            <p className="text-sm text-muted">{t("biasModelComputedAt", { time: format(r.biasModelComputedAt) })}</p>
+          )}
+        </div>
         {r.biasModelComputedAt && missedANight(r.biasModelComputedAt, r.to) && (
-          <p role="status">
-            <span aria-hidden="true">⚠️</span> {t("biasModelStale")}
-          </p>
+          <Notice tone="danger" role="status" className="mt-3">
+            {t("biasModelStale")}
+          </Notice>
         )}
         <Turnaround turnaround={r.turnaround} />
       </>
@@ -71,10 +83,16 @@ function Report({ userId }: { userId: number }) {
 
   return (
     <>
-      <p>{t("reportHelp")}</p>
-      <div className="menu" role="group" aria-label={t("reportPeriod")}>
+      <p className="mt-2 max-w-prose text-muted">{t("reportHelp")}</p>
+      <div className="mt-5 flex flex-wrap gap-2" role="group" aria-label={t("reportPeriod")}>
         {REPORT_DAYS.map((d) => (
-          <button key={d} type="button" aria-pressed={d === days} onClick={() => setDays(d)}>
+          <button
+            key={d}
+            type="button"
+            aria-pressed={d === days}
+            onClick={() => setDays(d)}
+            className={`${TOGGLE} px-4`}
+          >
             {t("reportDays", { days: d })}
           </button>
         ))}
@@ -90,21 +108,23 @@ function Turnaround({ turnaround }: { turnaround: OpsReportDto["turnaround"] }) 
   const id = useId();
   const overall = hoursText(turnaround.medianHours);
   return (
-    <section aria-labelledby={id}>
-      <h2 id={id}>{t("turnaround")}</h2>
-      <p>{t("turnaroundHelp")}</p>
-      <p>
+    <section aria-labelledby={id} className="mt-10 border-t border-line pt-8">
+      <h2 id={id} className="text-lg font-bold sm:text-xl">
+        {t("turnaround")}
+      </h2>
+      <p className="mt-2 max-w-prose text-muted">{t("turnaroundHelp")}</p>
+      <p className="mt-3 font-semibold">
         {overall === null
           ? t("turnaroundNone")
           : t("turnaroundOverall", { hours: overall, count: turnaround.assessments })}
       </p>
       {turnaround.perMentor.length > 0 && (
-        <ul className="rows" aria-label={t("turnaroundPerMentor")}>
+        <ul className={`mt-3 ${ROWS}`} aria-label={t("turnaroundPerMentor")}>
           {turnaround.perMentor.map((m) => {
             const name = m.mentorName ?? String(m.mentorProfileId);
             const hours = hoursText(m.medianHours);
             return (
-              <li key={m.mentorProfileId}>
+              <li key={m.mentorProfileId} className="py-2.5">
                 {hours === null
                   ? t("turnaroundMentorNone", { name })
                   : t("turnaroundMentor", { name, hours, count: m.assessments })}
@@ -151,20 +171,21 @@ function Download({ userId, days }: { userId: number; days: ReportDays }) {
 
   return (
     <>
-      <div className="menu">
-        <button type="button" disabled={busy} onClick={() => void download()}>
-          <span aria-hidden="true">📥</span> {t(busy ? "downloading" : "downloadReport")}
-        </button>
+      <div className="mt-10 border-t border-line pt-6">
+        <Button variant="secondary" disabled={busy} onClick={() => void download()}>
+          <DownloadIcon className="size-5 shrink-0" />
+          {t(busy ? "downloading" : "downloadReport")}
+        </Button>
       </div>
       {outcome && "saved" in outcome && (
-        <p role="status">
-          <span aria-hidden="true">✅</span> {t("downloaded", { file: outcome.saved })}
-        </p>
+        <Notice tone="ok" role="status" className="mt-3">
+          {t("downloaded", { file: outcome.saved })}
+        </Notice>
       )}
       {outcome && "problem" in outcome && (
-        <p role="alert">
-          <span aria-hidden="true">⚠️</span> {t(`problems.${outcome.problem}`)}
-        </p>
+        <Notice tone="danger" role="alert" className="mt-3">
+          {t(`problems.${outcome.problem}`)}
+        </Notice>
       )}
     </>
   );
