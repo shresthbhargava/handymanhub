@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
+import { BookingLinks } from "@/components/account/BookingLinks";
 import { CustomerGate, Stars, useCustomer, useLoad, type Customer } from "@/components/customer/CustomerScreen";
 import { Loading } from "@/components/Loading";
 import { BookingThread } from "@/components/BookingThread";
@@ -305,6 +306,7 @@ function BookingsFor({ customer: { client, session } }: { customer: Customer }) 
                   </Button>
                 ))}
 
+              <BookingLinks booking={booking} />
               {booking.workerId != null && (
                 <>
                   <Button

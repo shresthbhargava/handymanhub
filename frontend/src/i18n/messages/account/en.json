@@ -1,0 +1,164 @@
+{
+  "account": {
+    "title": "My account",
+    "back": "Back to services",
+    "failed": "Could not load your account. Try again.",
+    "retry": "Try again",
+    "name": "Your name",
+    "email": "Email",
+    "emailHint": "The email you log in with. It can't be changed here.",
+    "saveName": "Save name",
+    "nameInvalid": "Write a name of 2 to 100 letters.",
+    "nameSaved": "Your name is saved.",
+    "passwordTitle": "Change password",
+    "current": "Current password",
+    "next": "New password",
+    "nextHint": "At least 8 characters.",
+    "changePassword": "Change password",
+    "passwordShort": "The new password needs at least 8 characters.",
+    "passwordLong": "The new password can be at most 72 characters.",
+    "passwordWrong": "The current password is not right.",
+    "passwordDone": "Password changed. On any other phone, you will have to log in again.",
+    "tooMany": "Too many tries. Wait a little and try again.",
+    "error": "That didn't work. Try again.",
+    "offline": "No connection. Try again when you are online.",
+    "sending": "Saving…",
+    "more": "More",
+    "addresses": "Saved addresses",
+    "bookings": "My bookings",
+    "help": "Help and report a problem",
+    "home": "Find a worker",
+    "logout": "Log out"
+  },
+  "addresses": {
+    "title": "Saved addresses",
+    "back": "My account",
+    "lead": "Save up to 5 addresses and pick one when you book. Changing an address here never changes a booking already made.",
+    "count": "{count} of 5 saved",
+    "empty": "No saved addresses yet.",
+    "add": "Add an address",
+    "edit": "Change",
+    "delete": "Delete",
+    "confirmDelete": "Delete “{label}”?",
+    "yesDelete": "Yes, delete",
+    "keep": "Keep it",
+    "cancel": "Cancel",
+    "save": "Save address",
+    "label": "Name for this address",
+    "labelHome": "Home",
+    "labelShop": "Shop",
+    "labelOther": "Other",
+    "labelCustom": "Your own name for it",
+    "text": "Full address",
+    "textHint": "House, street, area, city.",
+    "pincode": "PIN code",
+    "labelInvalid": "Write a name of up to 40 letters.",
+    "textInvalid": "Write an address of 5 to 300 letters.",
+    "pincodeInvalid": "Write a 6-digit PIN code.",
+    "full": "You have 5 saved addresses. Delete one to add another.",
+    "saved": "Address saved.",
+    "deleted": "Address deleted.",
+    "failed": "Could not load your addresses. Try again."
+  },
+  "picker": {
+    "use": "Use a saved address",
+    "choose": "Choose…",
+    "manage": "Saved addresses",
+    "saveTitle": "Save this address for next time?",
+    "save": "Save this address",
+    "saved": "Address saved.",
+    "full": "You already have 5 saved addresses."
+  },
+  "links": {
+    "bookAgain": "Book again",
+    "report": "Report a problem"
+  },
+  "help": {
+    "title": "Help",
+    "back": "My account",
+    "faqTitle": "Common questions",
+    "faq": {
+      "book": {
+        "q": "How does booking work?",
+        "a": "Choose a trade and your PIN code, pick a worker, then choose the start date, how many days, and the address. The worker then accepts or declines. My bookings shows each step: waiting for worker, accepted, work started, done."
+      },
+      "pay": {
+        "q": "How do I pay?",
+        "a": "Pay the worker directly, in cash. HunarSetu takes no payment in the app. If the worker has a day rate, the price is fixed when you book: the day rate times the number of days."
+      },
+      "talk": {
+        "q": "How do I talk to the worker?",
+        "a": "Through the messages on the booking, in the app. Neither of you sees the other's phone number or email. You can send messages while the booking is waiting, accepted or under way; after that you can still read them."
+      },
+      "cancel": {
+        "q": "How do I cancel?",
+        "a": "In My bookings, tap Cancel booking. You can cancel while it is waiting for the worker, or after the worker has accepted. Once work has started it can't be cancelled in the app: report a problem instead."
+      },
+      "mentor": {
+        "q": "What does “mentor-verified” mean?",
+        "a": "Mentors are experienced tradespeople. They check a worker's job photos against each task's checklist for quality and safety. Mentor-verified means mentors have checked that worker's work in this way. It is not a government certificate."
+      },
+      "ratings": {
+        "q": "Are customer ratings the same as mentor checks?",
+        "a": "No. Customers rate a worker after a job is done, one rating for each booking. Mentors check the work separately, and customer ratings do not change what mentors found."
+      },
+      "wrong": {
+        "q": "What if something goes wrong?",
+        "a": "Report a problem below, or from the booking. Choose what happened and write what went wrong. A HunarSetu admin reads it, and you can see here whether it is open, being looked at, or resolved. If anyone is in danger, call 112 first."
+      }
+    }
+  },
+  "report": {
+    "title": "Report a problem",
+    "booking": "Which booking (you can leave this)",
+    "noBooking": "Not about one booking",
+    "bookingOption": "{name} · {trade} · {date}",
+    "category": "What happened",
+    "categoryRequired": "Choose what happened.",
+    "categories": {
+      "NO_SHOW": "The worker didn't come",
+      "QUALITY": "The work was not good",
+      "BEHAVIOUR": "Behaviour",
+      "PAYMENT": "Payment",
+      "APP": "A problem with the app",
+      "OTHER": "Something else"
+    },
+    "description": "What went wrong",
+    "descriptionHint": "10 to 1000 letters. Don't write phone numbers.",
+    "descriptionInvalid": "Write at least 10 letters, and no more than 1000.",
+    "submit": "Send",
+    "sending": "Sending…",
+    "sent": "We have your report. You can see its status below.",
+    "tooMany": "You have sent several reports. Wait an hour and try again.",
+    "error": "Could not send. What you wrote is kept: try again.",
+    "offline": "No connection. What you wrote is kept: try again when you are online.",
+    "mineTitle": "My reports",
+    "mineEmpty": "You haven't reported any problem.",
+    "mineFailed": "Could not load your reports.",
+    "about": "About booking {id}",
+    "sentOn": "Sent {date}",
+    "status": {
+      "OPEN": "Open",
+      "REVIEWING": "Being looked at",
+      "RESOLVED": "Resolved"
+    }
+  },
+  "admin": {
+    "link": "Customer problems",
+    "title": "Customer problems",
+    "back": "Admin",
+    "filter": "Show",
+    "all": "All",
+    "empty": "No reports here.",
+    "from": "From {name}",
+    "booking": "Booking {id}",
+    "bookingWith": "Booking {id} · {worker} · {trade}",
+    "noBooking": "Not about one booking",
+    "sentOn": "Sent {date}",
+    "move": "Status",
+    "moved": "Status changed.",
+    "moveFailed": "Could not change the status. Try again.",
+    "failed": "Could not load the reports. Try again.",
+    "retry": "Try again"
+  }
+}

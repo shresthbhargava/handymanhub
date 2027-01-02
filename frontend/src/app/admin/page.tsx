@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { useAccountMessages } from "@/components/account/useAccountMessages";
 import { useId, type ReactNode } from "react";
 import { LoadFailed } from "@/components/admin/LoadFailed";
 import { useOnline } from "@/components/admin/useOnline";
@@ -8,6 +9,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { Loading } from "@/components/Loading";
 import { buttonClass } from "@/components/ui/Button";
 import {
+  AlertIcon,
   BookIcon,
   ChartIcon,
   ChecklistIcon,
@@ -39,6 +41,7 @@ export default function AdminPage() {
   const t = useTranslations("admin");
   const tHome = useTranslations("home");
   const session = useStoredSession();
+  const { m } = useAccountMessages();
   return (
     <RequireRole role="ADMIN">
       <AppHeader />
@@ -54,6 +57,11 @@ export default function AdminPage() {
                 </NavRow>
               </li>
             ))}
+            <li className="border-b border-line">
+              <NavRow href="/admin/problems/" Icon={AlertIcon}>
+                {m.admin.link}
+              </NavRow>
+            </li>
           </ul>
         </nav>
         {session ? (

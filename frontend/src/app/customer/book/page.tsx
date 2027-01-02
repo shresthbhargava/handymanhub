@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useCallback, useState, type FormEvent } from "react";
+import { AddressPicker, SaveThisAddress } from "@/components/account/AddressPicker";
 import { CustomerGate, useCustomer, useLoad, type Customer } from "@/components/customer/CustomerScreen";
 import { Loading } from "@/components/Loading";
 import { Button, buttonClass } from "@/components/ui/Button";
@@ -134,6 +135,7 @@ function BookFor({ customer: { client, session } }: { customer: Customer }) {
           <ListIcon className="size-5 shrink-0" />
           {t("seeBookings")}
         </Link>
+        <SaveThisAddress userId={session.userId} text={address} />
       </Screen>
     );
 
@@ -192,6 +194,7 @@ function BookFor({ customer: { client, session } }: { customer: Customer }) {
             />
           </div>
           <Estimate rate={worker.dailyRate} days={days} locale={locale} />
+          <AddressPicker userId={session.userId} onPick={setAddress} />
           <Area id="book-address" label={t("address")} hint={t("addressHint")} value={address} onChange={setAddress} />
           <Area id="book-notes" label={t("notes")} hint={t("notesHint")} value={notes} onChange={setNotes} />
 
