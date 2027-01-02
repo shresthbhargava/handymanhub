@@ -32,4 +32,15 @@ public class CustomerAccountLinker implements CustomerLinker {
                     return customerRepository.save(c).getId();
                 });
     }
+
+    @Override
+    public void renameCustomer(User user) {
+        if (user.getEmail() == null) {
+            return;
+        }
+        customerRepository.findByEmail(user.getEmail()).ifPresent(customer -> {
+            customer.setName(user.getName());
+            customerRepository.save(customer);
+        });
+    }
 }

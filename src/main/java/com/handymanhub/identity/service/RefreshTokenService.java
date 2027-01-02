@@ -167,6 +167,17 @@ public class RefreshTokenService {
         log.info("All refresh tokens revoked for user id={}", userId);
     }
 
+    /**
+     * Ends every session the user has but the one holding {@code keptRawToken}
+     * (their own, still in use); with none, or one that isn't theirs, ends them all.
+     */
+    @Transactional
+    public void revokeAllExcept(Long userId, String keptRawToken) {
+        String kept = keptRawToken == null || keptRawToken.isBlank() ? "" : hashToken(keptRawToken);
+        int revoked = refreshTokenRepository.revokeAllByUserIdExcept(userId, kept);
+        log.info("Other refresh tokens revoked for user id={} count={}", userId, revoked);
+    }
+
     // ── HASHING ─────────────────────────────────────────────────
     // SHA-256 is NOT the same as BCrypt (which you use for passwords).
     // SHA-256 is a HASH function — one-way, fast, deterministic.

@@ -54,6 +54,11 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
     @Query("UPDATE RefreshToken rt SET rt.revoked = true WHERE rt.user.id = :userId")
     void revokeAllByUserId(Long userId);
 
+    // Every session but the one still in use, e.g. after a password change.
+    @Modifying
+    @Query("UPDATE RefreshToken rt SET rt.revoked = true WHERE rt.user.id = :userId AND rt.tokenHash <> :keptHash")
+    int revokeAllByUserIdExcept(@Param("userId") Long userId, @Param("keptHash") String keptHash);
+
     // Called by a scheduled cleanup job (keeps table small)
     void deleteAllByExpiresAtBefore(LocalDateTime now);
 }
