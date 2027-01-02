@@ -59,6 +59,9 @@ public class SecurityConfig {
     private static final String[] MARKETPLACE_READS = {
             "/api/v1/skills/**", "/api/v1/workers/**", "/api/v1/contractors/verified", "/api/v1/reviews/**"};
 
+    private static final String[] CUSTOMER_OWN = {"/api/v1/me/account", "/api/v1/me/account/**",
+            "/api/v1/me/addresses", "/api/v1/me/addresses/**", "/api/v1/me/problems", "/api/v1/me/problems/**"};
+
     private final JwtFilter jwtFilter;
     private final UserRepository userRepository;
     // False on the pilot server (the pilot profile, application-pilot.yml), which has no marketplace:
@@ -103,6 +106,8 @@ public class SecurityConfig {
                     // yet private, and a booking's response names its worker.
                     if (!marketplacePublic) {
                         auth.requestMatchers("/api/v1/bookings/**", "/api/v1/reviews/**").hasRole("ADMIN");
+                        // Nor a customer's account, saved addresses or problem reports.
+                        auth.requestMatchers(CUSTOMER_OWN).denyAll();
                     }
 
                     auth
@@ -129,6 +134,10 @@ public class SecurityConfig {
                         // the public rules below. Every method, so HEAD is covered
                         // too. /api/v1/admin/mentors is covered by the admin rule.
                         .requestMatchers("/api/v1/me/profile").authenticated()
+                        // A customer's own account, saved addresses and problem reports.
+                        // Every method (DELETE too, before the admin-only DELETE rule below).
+                        // Whose address or report is checked in the services.
+                        .requestMatchers(CUSTOMER_OWN).hasRole("CUSTOMER")
                         .requestMatchers("/api/v1/pilot/workers").hasAnyRole("ADMIN", "ASSESSOR", "MENTOR")
 
                         // A worker's scores: before the public worker listings below, which

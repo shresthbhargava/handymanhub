@@ -12,4 +12,7 @@ public interface CustomerLinker {
 
     /** Returns the customer id for this login, creating the customer record on first use. */
     Long linkCustomer(User user);
+
+    /** Gives this login's customer record the login's current name, if it has one. */
+    void renameCustomer(User user);
 }
