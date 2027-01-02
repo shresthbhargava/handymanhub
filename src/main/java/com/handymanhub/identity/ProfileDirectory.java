@@ -46,6 +46,19 @@ public class ProfileDirectory {
         return Set.copyOf(workerProfiles.findAllWorkerIds());
     }
 
+    /**
+     * The marketplace listings of onboarded workers whose district contains
+     * this text, in any letter case. Only for matching a search: the district
+     * itself is not handed out. Letters, marks, spaces, dots, apostrophes and
+     * hyphens only; anything else is refused.
+     */
+    public Set<Long> listingIdsInDistrict(String text) {
+        if (text == null || !text.matches("[\\p{L}\\p{M} .'-]+")) {
+            throw new IllegalArgumentException("A district is letters and spaces");
+        }
+        return Set.copyOf(workerProfiles.findWorkerIdsByDistrictContaining(text.trim().toLowerCase(java.util.Locale.ROOT)));
+    }
+
     /** Whether a worker profile links to this marketplace listing; see {@link #linkedListingIds()}. */
     public boolean isLinkedListing(Long workerListingId) {
         return workerProfiles.existsByWorkerId(workerListingId);

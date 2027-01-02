@@ -1,6 +1,7 @@
 import type { ApiClient } from "./client";
 import { classify } from "./errors";
 import { bookingMessagesApi } from "./messages";
+import type { WorkerPage } from "../workerSearch";
 import type { BookingStatus } from "./types";
 
 /** SkillResponseDto. */
@@ -99,6 +100,8 @@ export function customerApi(api: ApiClient, userId: number) {
     skills: () => get<SkillDto[]>("/api/v1/skills"),
     search: (skillId: number, pincode: string) =>
       get<WorkerMatch[]>(`/api/v1/workers/search?skillId=${q(String(skillId))}&pincode=${q(pincode)}`),
+    /** GET /api/v1/workers/find with a query from findQuery: filtered, sorted and paged by the server. */
+    find: (query: string) => get<WorkerPage>(`/api/v1/workers/find?${query}`),
     worker: (id: number) => get<WorkerDto>(`/api/v1/workers/${id}`),
     rating: (id: number) => get<Rating>(`/api/v1/workers/${id}/rating`),
     workerSkills: (id: number) => get<WorkerMatch[]>(`/api/v1/workers/${id}/skills`),

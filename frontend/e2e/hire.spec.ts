@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 // Hindi is the default, so these are the strings a first visit shows.
 import hi from "../src/i18n/messages/hi.json" with { type: "json" };
 import home from "../src/i18n/messages/customerHome/hi.json" with { type: "json" };
+import search from "../src/i18n/messages/search/hi.json" with { type: "json" };
 import { ADMIN, api, seedPilot } from "./fixtures";
 
 // The whole hire flow, as a customer and a worker each see it. The e2e stack
@@ -73,12 +74,13 @@ test("aCustomerSignsUpHiresAWorkerAndTheyTalkThroughTheBooking", async ({ browse
   await expect(customer).toHaveURL(`/customer/?pincode=${pincode}`);
 
   // ── Finds the worker, with their rate ───────────────────────────
-  await customer.getByLabel(t.find.trade).selectOption({ label: trade.name });
-  await customer.getByLabel(t.find.pincode).fill(pincode);
-  await customer.getByRole("button", { name: t.find.search }).click();
+  // The home's PIN code is already searched and in the box; the trade narrows it.
+  await expect(customer.getByLabel(search.form.where)).toHaveValue(pincode);
+  await customer.getByLabel(search.form.trade).selectOption({ label: trade.name });
+  await customer.getByRole("button", { name: search.form.search }).click();
   const card = customer.getByRole("listitem").filter({ has: customer.getByRole("heading", { name }) });
-  await expect(card.getByText(fill(t.worker.dailyRate, { rate: "₹650" }))).toBeVisible();
-  await card.getByRole("link", { name: fill(t.worker.see, { name }) }).click();
+  await expect(card.getByText(fill(search.card.dailyRate, { rate: "₹650" }))).toBeVisible();
+  await card.getByRole("link", { name: fill(search.card.see, { name }) }).click();
   await expect(customer.getByRole("heading", { level: 1, name })).toBeVisible();
   await expect(customer.getByText(fill(t.worker.dailyRate, { rate: "₹650" }))).toBeVisible();
 
