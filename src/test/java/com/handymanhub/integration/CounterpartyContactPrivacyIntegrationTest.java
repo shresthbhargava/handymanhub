@@ -131,6 +131,19 @@ class CounterpartyContactPrivacyIntegrationTest extends AbstractIntegrationTest 
                 worker.token(), Map.of("next", "CONFIRMED"));
         assertEquals(HttpStatus.OK, moved.getStatusCode(), moved.getBody());
         assertNoContact(moved.getBody(), "move", customerPhone, customerEmail);
+
+        // The booking's notes, the one way the two talk, name neither's contact.
+        String messages = "/api/v1/bookings/" + bookingId + "/messages";
+        assertEquals(HttpStatus.CREATED, send(HttpMethod.POST, messages, customer.token(),
+                Map.of("body", "Please bring a ladder")).getStatusCode());
+        assertEquals(HttpStatus.CREATED, send(HttpMethod.POST, messages, worker.token(),
+                Map.of("body", "Will do")).getStatusCode());
+        for (String token : List.of(customer.token(), worker.token())) {
+            ResponseEntity<String> thread = send(HttpMethod.GET, messages, token, null);
+            assertEquals(HttpStatus.OK, thread.getStatusCode(), thread.getBody());
+            assertNoContact(thread.getBody(), messages, customerPhone, customerEmail, worker.phone());
+            assertFalse(thread.getBody().contains("userId"), thread.getBody());
+        }
     }
 
     // ── helpers ──────────────────────────────────────────────────

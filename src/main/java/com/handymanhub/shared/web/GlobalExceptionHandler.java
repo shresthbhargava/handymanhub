@@ -5,6 +5,7 @@ import com.handymanhub.shared.InvalidCredentialsException;
 import com.handymanhub.shared.NotConfiguredException;
 import com.handymanhub.shared.ResourceNotFoundException;
 import com.handymanhub.shared.ServiceUnavailableException;
+import com.handymanhub.shared.TooManyRequestsException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -46,6 +47,14 @@ public class GlobalExceptionHandler {
         log.warn("Not found: {}", ex.getMessage());
         return buildError(HttpStatus.NOT_FOUND, ex.getMessage());
     }
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ResponseEntity<Map<String, Object>> handleTooManyRequests(TooManyRequestsException ex) {
+        ResponseEntity<Map<String, Object>> error = buildError(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header("Retry-After", String.valueOf(ex.getRetryAfterSeconds()))
+                .body(error.getBody());
+    }
+
     @ExceptionHandler(ConflictException.class)
     public ResponseEntity<Map<String, Object>> handleConflict(ConflictException ex) {
         log.warn("Conflict: {}", ex.getMessage());
@@ -82,7 +91,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
     public ResponseEntity<Map<String, Object>> handleUnreadable(
             org.springframework.http.converter.HttpMessageNotReadableException ex) {
-        log.warn("Bad request: {}", ex.getMessage());
+        // Not the parser's message: it can quote the body, such as a booking message's text.
+        log.warn("Bad request: unreadable body ({})", ex.getMostSpecificCause().getClass().getSimpleName());
         return buildError(HttpStatus.BAD_REQUEST, "Malformed request body");
     }
     @ExceptionHandler(MethodArgumentNotValidException.class)
