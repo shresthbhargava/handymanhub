@@ -3,6 +3,8 @@ import { expect, test, type Page } from "@playwright/test";
 // Hindi is the default, so these are the strings a first visit shows.
 import hi from "../src/i18n/messages/hi.json" with { type: "json" };
 import home from "../src/i18n/messages/customerHome/hi.json" with { type: "json" };
+import ratings from "../src/i18n/messages/ratings/hi.json" with { type: "json" };
+import ratingsLink from "../src/i18n/messages/ratings/link/hi.json" with { type: "json" };
 import { ADMIN, api, seedPilot } from "./fixtures";
 
 // The whole hire flow, as a customer and a worker each see it. The e2e stack
@@ -145,4 +147,41 @@ test("aCustomerSignsUpHiresAWorkerAndTheyTalkThroughTheBooking", async ({ browse
   await expect(booking.getByText(hi.messages.readOnly)).toBeVisible();
   // Nowhere is the worker's phone number shown.
   await expect(customer.getByText(worker.phone)).toHaveCount(0);
+
+  // ── The customer rates the completed job, and the rating shows on the profile ──
+  const star = (part: string, count: number) =>
+    booking.getByRole("button", { name: fill(ratings.form.star, { part, count }) });
+  await booking.getByRole("button", { name: fill(ratings.form.open, { name }) }).click();
+  await star(ratings.form.overallPart, 4).click();
+  await expect(star(ratings.form.overallPart, 4)).toHaveAttribute("aria-pressed", "true");
+  await star(ratings.parts.punctuality, 5).click();
+  await star(ratings.parts.workQuality, 4).click();
+  await star(ratings.parts.behaviour, 5).click();
+  await star(ratings.parts.cleanliness, 3).click();
+  await booking.getByLabel(ratings.form.comment).fill("साफ़ और समय पर काम");
+  await booking.getByRole("button", { name: ratings.form.send }).click();
+  await expect(booking.getByText(ratings.form.thanks)).toBeVisible();
+  // Read-only once given, after a reload too.
+  await customer.reload();
+  await expect(booking.getByText(`${ratings.form.yours}:`)).toBeVisible();
+  await expect(booking.getByRole("button", { name: fill(ratings.form.open, { name }) })).toHaveCount(0);
+
+  await customer.goto(`/customer/worker/?id=${worker.workerListingId}`);
+  const rated = customer.getByRole("region", { name: ratings.profile.customerTitle });
+  await expect(rated.getByText(fill(ratings.outOf, { rating: "4.0" }))).toBeVisible();
+  await expect(rated.getByText(fill(ratings.fromOne, { count: 1 }))).toBeVisible();
+  await expect(rated.getByText(fill(ratings.outOf, { rating: "3.0" }))).toBeVisible();
+  // Kept apart from what mentors verified.
+  await expect(customer.getByRole("region", { name: ratings.profile.mentorTitle })).toBeVisible();
+  const latest = customer.getByRole("region", { name: ratings.profile.latest });
+  await expect(latest.getByText("साफ़ और समय पर काम")).toBeVisible();
+  // The reviewer is a first name and an initial, never the full name.
+  await expect(customer.getByText(meena.name)).toHaveCount(0);
+
+  // The worker sees it on their own feedback screen.
+  await phone.goto("/worker/");
+  await phone.getByRole("link", { name: ratingsLink.workerHome }).click();
+  await expect(phone).toHaveURL("/worker/feedback/");
+  await expect(phone.getByText(ratings.feedback.note)).toBeVisible();
+  await expect(phone.getByText("साफ़ और समय पर काम")).toBeVisible();
 });
