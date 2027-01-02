@@ -7,6 +7,7 @@ import com.handymanhub.audit.model.AuditEvent;
 import com.handymanhub.audit.repository.AuditEventRepository;
 import com.handymanhub.catalogue.TaskInfo;
 import com.handymanhub.catalogue.TradeCatalogue;
+import com.handymanhub.catalogue.repository.TradeRepository;
 import com.handymanhub.support.PilotFixtures;
 import com.handymanhub.support.PilotFixtures.TaskRef;
 import com.handymanhub.support.PilotFixtures.TestStaff;
@@ -24,6 +25,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.web.client.NoOpResponseErrorHandler;
 import org.springframework.web.client.RestTemplate;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -57,6 +59,7 @@ class CatalogueAdminIntegrationTest extends AbstractIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired AuditEventRepository events;
     @Autowired TradeCatalogue catalogue;
+    @Autowired TradeRepository trades;
 
     private TestStaff admin;
 
@@ -70,7 +73,7 @@ class CatalogueAdminIntegrationTest extends AbstractIntegrationTest {
         String tradeCode = code();
         JsonNode trade = body(call(post(TRADES), admin.token(), trade(tradeCode)).andExpect(status().isCreated()));
         assertEquals(tradeCode, trade.get("code").asText());
-        assertEquals("नलसाज़", trade.get("nameHi").asText());
+        assertEquals(nfc("नलसाज़ " + tradeCode.substring(3)), trade.get("nameHi").asText());
 
         String taskCode = code();
         Map<String, Object> request = task(taskCode, 4, true);
@@ -168,6 +171,69 @@ class CatalogueAdminIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isConflict());
         call(post(tasksOf(otherCode)), admin.token(), task(taskCode, 2, false))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void tradeNamesAndCodesAreUniqueIgnoringCaseSpacesAndSpelling() throws Exception {
+        String tradeCode = code();
+        String suffix = tradeCode.substring(3);
+        // ज़ written as one character (U+095B); NFC spells it ज + nukta.
+        JsonNode first = body(call(post(TRADES), admin.token(),
+                trade(tradeCode, "Tile fitter " + suffix, "टाइल \u095B " + suffix))
+                .andExpect(status().isCreated()));
+        assertEquals("टाइल \u091C\u093C " + suffix, first.get("nameHi").asText());
+
+        List<Map<String, Object>> clashes = List.of(
+                trade("  " + tradeCode + " ", "Other " + suffix, "दूसरा " + suffix),
+                trade(code(), "  tile   FITTER " + suffix.toLowerCase() + " ", "दूसरा " + suffix),
+                trade(code(), "Other " + suffix, "  टाइल  \u091C\u093C " + suffix.toLowerCase()));
+        for (Map<String, Object> clash : clashes) {
+            call(post(TRADES), admin.token(), clash)
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.existing.id").value(first.get("id").asLong()))
+                    .andExpect(jsonPath("$.existing.code").value(tradeCode));
+        }
+        // A stored code of any case is still taken.
+        TradeRef lower = fixtures.trade();
+        call(post(TRADES), admin.token(), trade(lower.code().toUpperCase()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.existing.code").value(lower.code()));
+        // Only the first was written, and audited.
+        assertAudit("trade", first.get("id").asLong(), "TRADE_CREATED", Map.of("code", tradeCode));
+        for (Map<String, Object> clash : clashes) {
+            String clashCode = String.valueOf(clash.get("code")).strip();
+            if (!clashCode.equals(tradeCode)) assertTrue(trades.findByCode(clashCode).isEmpty());
+        }
+    }
+
+    @Test
+    void tradeNamesAreStoredTrimmedAndInNfc() throws Exception {
+        String tradeCode = code();
+        String suffix = tradeCode.substring(3);
+        call(post(TRADES), admin.token(), trade(" " + tradeCode, "  Well   digger " + suffix + " ", " कुआँ  \u095B " + suffix))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value(tradeCode))
+                .andExpect(jsonPath("$.nameEn").value("Well digger " + suffix))
+                .andExpect(jsonPath("$.nameHi").value(nfc("कुआँ \u095B " + suffix)));
+    }
+
+    @Test
+    void tradeNamesMustBeInTheirOwnScript() throws Exception {
+        String hi = "बढ़ई";
+        List<Map<String, Object>> bad = List.of(
+                trade(code(), "बढ़ई", hi),
+                trade(code(), "<b>Carpenter</b>", hi),
+                trade(code(), "C", hi),
+                trade(code(), "1 Carpenter", hi),
+                trade(code(), "Carpenter", "Carpenter"),
+                trade(code(), "Carpenter", "बढ़ई<script>"),
+                trade(code(), "Carpenter", "ब"));
+        for (Map<String, Object> request : bad) {
+            call(post(TRADES), admin.token(), request).andExpect(status().isBadRequest());
+        }
+        String suffix = code().substring(3);
+        call(post(TRADES), admin.token(), trade(code(), "AC & fridge repair " + suffix, "AC और फ्रिज मरम्मत " + suffix))
+                .andExpect(status().isCreated());
     }
 
     @Test
@@ -417,12 +483,22 @@ class CatalogueAdminIntegrationTest extends AbstractIntegrationTest {
         return TRADES + "/" + tradeCode + "/tasks";
     }
 
+    // Names are unique too, so each trade gets its own from the code.
     private static Map<String, Object> trade(String code) {
+        String suffix = code == null || code.length() < 4 ? "X" : code.substring(3);
+        return trade(code, "Plumber " + suffix, "नलसाज़ " + suffix);
+    }
+
+    private static Map<String, Object> trade(String code, String nameEn, String nameHi) {
         Map<String, Object> body = new HashMap<>();
         body.put("code", code);
-        body.put("nameEn", "Plumber");
-        body.put("nameHi", "नलसाज़");
+        body.put("nameEn", nameEn);
+        body.put("nameHi", nameHi);
         return body;
+    }
+
+    private static String nfc(String text) {
+        return Normalizer.normalize(text, Normalizer.Form.NFC);
     }
 
     private static Map<String, Object> update(Integer difficulty, boolean safetyCritical) {

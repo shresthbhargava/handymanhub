@@ -6,11 +6,16 @@ import com.handymanhub.catalogue.dto.TaskResponseDto;
 import com.handymanhub.catalogue.dto.TradeRequestDto;
 import com.handymanhub.catalogue.dto.TradeResponseDto;
 import com.handymanhub.catalogue.service.CatalogueAdminService;
+import com.handymanhub.catalogue.service.TradeExistsException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -19,6 +24,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 // ADMIN only, by SecurityConfig's /api/v1/admin/** rule.
 // The principal is read by expression: identity depends on catalogue, so importing
 // its User here would make a module cycle.
@@ -26,6 +35,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/admin")
 public class CatalogueAdminController {
+
+    private static final Logger log = LoggerFactory.getLogger(CatalogueAdminController.class);
 
     private final CatalogueAdminService catalogue;
 
@@ -61,5 +72,18 @@ public class CatalogueAdminController {
                                       @PathVariable Long taskId,
                                       @Valid @RequestBody TaskRequestDto request) {
         return catalogue.updateTask(new AuditActor(adminId, role), taskId, request);
+    }
+
+    /** The usual 409, with the trade that is already there, so that it can be chosen instead. */
+    @ExceptionHandler(TradeExistsException.class)
+    public ResponseEntity<Map<String, Object>> tradeExists(TradeExistsException ex) {
+        log.warn("Conflict: {} ({})", ex.getMessage(), ex.getExisting().code());
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("timestamp", LocalDateTime.now());
+        body.put("status", HttpStatus.CONFLICT.value());
+        body.put("error", HttpStatus.CONFLICT.getReasonPhrase());
+        body.put("message", ex.getMessage());
+        body.put("existing", ex.getExisting());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
     }
 }

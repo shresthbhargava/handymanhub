@@ -57,7 +57,7 @@ async function seedTrade(mentors: number) {
   const trade = await api<{ id: number; code: string }>(
     "POST",
     "/api/v1/admin/trades",
-    { code: `E2E_${suffix}`, nameEn: "Plumbing", nameHi: "प्लंबिंग" },
+    { code: `E2E_${suffix}`, nameEn: `Plumbing ${suffix}`, nameHi: `प्लंबिंग ${suffix}` },
     token,
   );
   const nameHi = `नल ठीक करना ${suffix}`;

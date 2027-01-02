@@ -21,7 +21,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -52,8 +54,14 @@ public class CatalogueAdminService {
     }
 
     public TradeResponseDto createTrade(AuditActor actor, TradeRequestDto request) {
-        if (tradeRepository.findByCode(request.code()).isPresent()) {
-            throw tradeCodeTaken();
+        // The code, or either name, may match one already there however it is spelled.
+        for (Trade existing : tradeRepository.findAllForUpdate()) {
+            if (existing.getCode().equalsIgnoreCase(request.code())) {
+                throw new TradeExistsException("Trade code already exists", toDto(existing));
+            }
+            if (sameName(existing.getNameEn(), request.nameEn()) || sameName(existing.getNameHi(), request.nameHi())) {
+                throw new TradeExistsException("Trade name already exists", toDto(existing));
+            }
         }
         Trade trade = new Trade();
         trade.setCode(request.code());
@@ -68,7 +76,20 @@ public class CatalogueAdminService {
         }
         auditService.record(actor, "TRADE_CREATED", "trade", String.valueOf(trade.getId()),
                 Map.of("code", trade.getCode()));
-        return new TradeResponseDto(trade.getId(), trade.getCode(), trade.getNameEn(), trade.getNameHi());
+        return toDto(trade);
+    }
+
+    /** Alike once tidied: NFC, no outer spaces, single inner ones, any case. */
+    static boolean sameName(String a, String b) {
+        return nameKey(a).equals(nameKey(b));
+    }
+
+    private static String nameKey(String name) {
+        return Normalizer.normalize(name, Normalizer.Form.NFC).strip().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+    }
+
+    private static TradeResponseDto toDto(Trade t) {
+        return new TradeResponseDto(t.getId(), t.getCode(), t.getNameEn(), t.getNameHi());
     }
 
     public TaskResponseDto createTask(AuditActor actor, String tradeCode, TaskRequestDto request) {

@@ -52,8 +52,9 @@ export async function seedPilot() {
   const suffix = randomBytes(4).toString("hex").toUpperCase();
   const trade = await admin<{ id: number; code: string; nameHi: string }>("/api/v1/admin/trades", {
     code: `E2E_${suffix}`,
-    nameEn: "House wiring",
-    nameHi: "घरेलू वायरिंग",
+    // Names are unique across trades, like the code.
+    nameEn: `House wiring ${suffix}`,
+    nameHi: `घरेलू वायरिंग ${suffix}`,
   });
   // Unique, so a test can tell this task's tile from other seeds'.
   const taskNameHi = `दीवार सॉकेट लगाना ${suffix}`;
