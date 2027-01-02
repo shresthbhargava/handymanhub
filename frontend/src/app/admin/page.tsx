@@ -16,11 +16,14 @@ import {
   DownloadIcon,
   HelmetIcon,
   PlusIcon,
+  StarIcon,
   ToolboxIcon,
 } from "@/components/ui/icons";
 import { Badge } from "@/components/ui/Notice";
 import { NavRow, ROW, ROWS, Screen, Title } from "@/components/ui/Screen";
 import { RequireRole } from "@/components/RequireRole";
+import { useRatingsLink } from "@/components/ratings/useRatingsLink";
+import { marketplaceEnabled } from "@/lib/marketplaceEnabled";
 import { mentorName, overdueFirst, RUNBOOK_COLLUSION, RUNBOOK_UNASSIGNED } from "@/lib/adminData";
 import type { AssessmentBacklogDto, CollusionReportRow, MentorSummary } from "@/lib/api/types";
 import { useStoredSession } from "@/lib/services";
@@ -39,6 +42,7 @@ export default function AdminPage() {
   const t = useTranslations("admin");
   const tHome = useTranslations("home");
   const session = useStoredSession();
+  const ratingsLink = useRatingsLink();
   return (
     <RequireRole role="ADMIN">
       <AppHeader />
@@ -54,6 +58,13 @@ export default function AdminPage() {
                 </NavRow>
               </li>
             ))}
+            {marketplaceEnabled() && (
+              <li className="border-b border-line">
+                <NavRow href="/admin/reviews/" Icon={StarIcon}>
+                  {ratingsLink.adminHome}
+                </NavRow>
+              </li>
+            )}
           </ul>
         </nav>
         {session ? (

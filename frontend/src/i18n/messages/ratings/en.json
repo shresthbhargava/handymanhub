@@ -1,0 +1,72 @@
+{
+  "parts": {
+    "punctuality": "Punctuality",
+    "workQuality": "Work quality",
+    "behaviour": "Behaviour",
+    "cleanliness": "Cleanliness"
+  },
+  "outOf": "{rating} out of 5",
+  "fromOne": "from {count} review",
+  "fromMany": "from {count} reviews",
+  "noRatings": "No ratings yet",
+  "partNotGiven": "Not rated yet",
+  "aCustomer": "A customer",
+  "more": "Show more reviews",
+  "moreFailed": "More reviews could not be loaded. Try again.",
+  "profile": {
+    "mentorTitle": "Skill verified by mentors",
+    "mentorNone": "Mentor checks of this worker's work are not shown on this page yet.",
+    "customerTitle": "Customer rating",
+    "separate": "Customer ratings are separate from mentor checks. The two are never combined.",
+    "latest": "Latest reviews",
+    "noReviews": "No reviews yet"
+  },
+  "form": {
+    "open": "Rate {name}",
+    "overall": "Overall, how was the work?",
+    "overallPart": "Overall",
+    "partsTitle": "Tell us more (optional)",
+    "star": "{part}: {count} out of 5 stars",
+    "comment": "Comment (optional)",
+    "commentHint": "Up to 500 characters. Other customers will see it, never your phone number.",
+    "send": "Send rating",
+    "notNow": "Not now",
+    "sending": "Sending…",
+    "needsOverall": "Choose 1 to 5 stars for the overall rating.",
+    "thanks": "Thank you! Your rating has been sent.",
+    "yours": "Your rating",
+    "error": {
+      "already": "This job has already been rated.",
+      "notAllowed": "You can't rate this booking.",
+      "invalid": "Ratings must be 1 to 5 stars, and the comment up to 500 characters.",
+      "offline": "No internet, so the rating was not sent. Try again when you are online.",
+      "failed": "The rating could not be sent. Try again."
+    }
+  },
+  "feedback": {
+    "title": "Customer ratings",
+    "back": "Back",
+    "note": "Customer ratings are separate from your mentor-verified skills.",
+    "empty": "No customer has rated your work yet.",
+    "failed": "Your ratings could not be loaded. Try again.",
+    "retry": "Try again",
+    "reviews": "What customers said",
+    "average": "Your average rating"
+  },
+  "admin": {
+    "title": "Customer reviews",
+    "back": "Admin",
+    "note": "Hide a review that is abusive. A hidden review counts in no average and shows in no list.",
+    "worker": "Worker: {name}",
+    "hide": "Hide review",
+    "confirmHide": "Hide this review? Then nobody will see it.",
+    "yesHide": "Yes, hide",
+    "keep": "No, keep it",
+    "hidden": "Hidden",
+    "hideFailed": "The review could not be hidden. Try again.",
+    "empty": "No reviews yet.",
+    "failed": "Reviews could not be loaded. Try again.",
+    "retry": "Try again",
+    "more": "Show more"
+  }
+}

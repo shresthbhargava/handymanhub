@@ -1,21 +1,23 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useState } from "react";
-import { CustomerGate, Stars, useCustomer, useLoad, type Customer } from "@/components/customer/CustomerScreen";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { CustomerGate, useCustomer, useLoad, type Customer } from "@/components/customer/CustomerScreen";
 import { Loading } from "@/components/Loading";
 import { BookingThread } from "@/components/BookingThread";
-import { Button, TOGGLE } from "@/components/ui/Button";
+import { RateBooking } from "@/components/ratings/RateBooking";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { INPUT } from "@/components/ui/Field";
-import { CalendarIcon, ChatIcon, HouseIcon, RetryIcon, StarIcon } from "@/components/ui/icons";
+import { CalendarIcon, ChatIcon, HouseIcon, RetryIcon } from "@/components/ui/icons";
 import { Badge, Notice, type BadgeTone } from "@/components/ui/Notice";
 import { BackLink, Screen, Title } from "@/components/ui/Screen";
 import { useLocale } from "@/i18n/I18nProvider";
-import { refusalOf, type CustomerApi, type CustomerBooking } from "@/lib/api/customer";
+import { refusalOf, type CustomerBooking } from "@/lib/api/customer";
 import { classify } from "@/lib/api/errors";
+import { ratingsApi, type OwnReview } from "@/lib/api/ratings";
 import type { BookingStatus } from "@/lib/api/types";
 import { rupees } from "@/lib/money";
+import { useServices } from "@/lib/services";
 import { useIsOnline } from "@/lib/useIsOnline";
 
 /** The customer's bookings: cancel one not yet under way, review one that is done. */
@@ -59,22 +61,6 @@ function failureOf(e: unknown): Failure {
   return classify(e) === "permanent" ? "changed" : "failed";
 }
 
-/** The rating each reviewed booking got, read from its worker's reviews. */
-async function reviewsOf(client: CustomerApi, bookings: CustomerBooking[]) {
-  const workers = new Set(bookings.filter((b) => b.status === "COMPLETED" && b.workerId).map((b) => b.workerId!));
-  const ratings: Record<number, number> = {};
-  await Promise.all(
-    [...workers].map((id) =>
-      client.reviews(id).then(
-        (reviews) => reviews.forEach((review) => (ratings[review.bookingId] = review.rating)),
-        // Without them, the review button shows; the server refuses a second review.
-        (e) => console.warn(`No reviews for worker ${id}`, e),
-      ),
-    ),
-  );
-  return ratings;
-}
-
 function BookingsFor({ customer: { client, session } }: { customer: Customer }) {
   const t = useTranslations("customer.bookings");
   const tResults = useTranslations("results");
@@ -82,17 +68,23 @@ function BookingsFor({ customer: { client, session } }: { customer: Customer }) 
   const { locale } = useLocale();
   const online = useIsOnline();
   const customerId = session.customerId;
+  const { api } = useServices();
+  const ratings = useMemo(() => ratingsApi(api, session.userId), [api, session.userId]);
 
   const load = useCallback(async () => {
-    const bookings = await client.bookings(customerId!);
-    return { bookings, ratings: await reviewsOf(client, bookings) };
-  }, [client, customerId]);
+    const [bookings, own] = await Promise.all([
+      client.bookings(customerId!),
+      // Without them, the rate button shows; the server refuses a second rating.
+      ratings.ownReviews().catch((e) => (console.warn("Could not read own ratings", e), [] as OwnReview[])),
+    ]);
+    const reviews: Record<number, OwnReview> = Object.fromEntries(own.map((review) => [review.bookingId, review]));
+    return { bookings, reviews };
+  }, [client, customerId, ratings]);
   const [loaded, retry] = useLoad(customerId === undefined ? null : load);
   // Changes made on this screen, over what was loaded.
   const [changed, setChanged] = useState<Record<number, CustomerBooking>>({});
-  const [rated, setRated] = useState<Record<number, number>>({});
+  const [rated, setRated] = useState<Record<number, OwnReview>>({});
   const [asking, setAsking] = useState<number | null>(null);
-  const [reviewing, setReviewing] = useState<number | null>(null);
   const [talking, setTalking] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -172,7 +164,7 @@ function BookingsFor({ customer: { client, session } }: { customer: Customer }) 
   }
 
   const bookings = loaded.data.bookings.map((b) => changed[b.id] ?? b);
-  const ratings = { ...loaded.data.ratings, ...rated };
+  const reviews = { ...loaded.data.reviews, ...rated };
 
   return (
     <Screen word="bookings">
@@ -194,7 +186,6 @@ function BookingsFor({ customer: { client, session } }: { customer: Customer }) 
       <ul className="mt-5 grid gap-4">
         {bookings.map((booking) => {
           const name = booking.workerName ?? booking.contractorName ?? "";
-          const rating = ratings[booking.id];
           return (
             <Card as="li" key={booking.id} className="grid gap-3">
               <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
@@ -265,45 +256,18 @@ function BookingsFor({ customer: { client, session } }: { customer: Customer }) 
                   </Button>
                 ))}
 
-              {booking.status === "COMPLETED" &&
-                booking.workerId != null &&
-                (rating !== undefined ? (
-                  <>
-                    <p className="flex flex-wrap items-center gap-2">
-                      <Stars rating={rating} />
-                      {t("reviewed", { rating })}
-                    </p>
-                    {rated[booking.id] !== undefined && (
-                      <Notice tone="ok" role="status">
-                        {t("thanks")}
-                      </Notice>
-                    )}
-                  </>
-                ) : reviewing === booking.id ? (
-                  <ReviewForm
-                    client={client}
-                    bookingId={booking.id}
-                    name={name}
-                    onSent={(stars) => {
-                      setRated((all) => ({ ...all, [booking.id]: stars }));
-                      setReviewing(null);
-                    }}
-                    onClose={() => setReviewing(null)}
-                  />
-                ) : (
-                  <Button
-                    variant="primary"
-                    className="sm:justify-self-start"
-                    disabled={!online}
-                    onClick={() => {
-                      setDone(null);
-                      setReviewing(booking.id);
-                    }}
-                  >
-                    <StarIcon className="size-5 shrink-0" />
-                    {t("review", { name })}
-                  </Button>
-                ))}
+              {booking.status === "COMPLETED" && booking.workerId != null && (
+                <RateBooking
+                  ratings={ratings}
+                  bookingId={booking.id}
+                  name={name}
+                  review={reviews[booking.id]}
+                  onRated={(review) => {
+                    setDone(null);
+                    setRated((all) => ({ ...all, [booking.id]: review }));
+                  }}
+                />
+              )}
 
               {booking.workerId != null && (
                 <>
@@ -326,95 +290,5 @@ function BookingsFor({ customer: { client, session } }: { customer: Customer }) 
         })}
       </ul>
     </Screen>
-  );
-}
-
-function ReviewForm({
-  client,
-  bookingId,
-  name,
-  onSent,
-  onClose,
-}: {
-  client: CustomerApi;
-  bookingId: number;
-  name: string;
-  onSent: (rating: number) => void;
-  onClose: () => void;
-}) {
-  const t = useTranslations("customer.bookings");
-  const online = useIsOnline();
-  const [rating, setRating] = useState<number | null>(null);
-  const [comment, setComment] = useState("");
-  const [problem, setProblem] = useState<"needsRating" | "invalid" | "offline" | "failed" | null>(null);
-  const [sending, setSending] = useState(false);
-  const id = `review-${bookingId}`;
-
-  async function send() {
-    if (rating === null) return setProblem("needsRating");
-    setProblem(null);
-    setSending(true);
-    try {
-      await client.review({ bookingId, rating, comment: comment.trim() });
-      onSent(rating);
-    } catch (e) {
-      console.warn(`Could not review booking ${bookingId}`, e);
-      const refusal = refusalOf(e);
-      setProblem(refusal === "offline" ? "offline" : refusal === "invalid" ? "invalid" : "failed");
-      setSending(false);
-    }
-  }
-
-  return (
-    <section role="group" aria-label={t("review", { name })} className="grid gap-4 rounded-md border-2 border-ink p-4">
-      <fieldset className="m-0 grid min-w-0 gap-2 border-0 p-0">
-        <legend className="mb-2 p-0 font-semibold">{t("rating")}</legend>
-        <div className="grid max-w-sm grid-cols-5 gap-2">
-          {[1, 2, 3, 4, 5].map((n) => (
-            <button
-              key={n}
-              type="button"
-              className={`${TOGGLE} gap-1 px-1`}
-              aria-pressed={rating === n}
-              aria-label={t("ratingValue", { count: n })}
-              onClick={() => setRating(n)}
-            >
-              <StarIcon className="size-5 shrink-0" />
-              {n}
-            </button>
-          ))}
-        </div>
-      </fieldset>
-      <div className="grid gap-1.5">
-        <label htmlFor={id} className="text-base font-semibold">
-          {t("comment")}
-        </label>
-        <textarea
-          id={id}
-          rows={3}
-          maxLength={1000}
-          aria-describedby={`${id}-hint`}
-          className={INPUT}
-          value={comment}
-          onChange={(event) => setComment(event.target.value)}
-        />
-        <p id={`${id}-hint`} className="text-sm text-muted">
-          {t("commentHint")}
-        </p>
-      </div>
-      {problem && (
-        <p role="alert" className="font-semibold text-danger">
-          {problem === "needsRating" ? t("reviewNeedsRating") : t(`reviewError.${problem}`)}
-        </p>
-      )}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Button variant="primary" disabled={sending || !online} onClick={() => void send()}>
-          {t("sendReview")}
-        </Button>
-        <Button variant="secondary" onClick={onClose}>
-          {t("notNow")}
-        </Button>
-      </div>
-    </section>
   );
 }

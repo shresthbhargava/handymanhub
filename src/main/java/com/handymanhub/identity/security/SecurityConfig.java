@@ -102,7 +102,8 @@ public class SecurityConfig {
                     // method, are admin-only too. A listing still pending its link is not
                     // yet private, and a booking's response names its worker.
                     if (!marketplacePublic) {
-                        auth.requestMatchers("/api/v1/bookings/**", "/api/v1/reviews/**").hasRole("ADMIN");
+                        auth.requestMatchers("/api/v1/bookings/**", "/api/v1/reviews/**",
+                                "/api/v1/me/reviews", "/api/v1/me/feedback").hasRole("ADMIN");
                     }
 
                     auth
@@ -143,6 +144,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/me/bookings/attachable").hasRole("WORKER")
                         // A worker's own bookings: list and move. Every method.
                         .requestMatchers("/api/v1/me/bookings/**").hasRole("WORKER")
+                        // Customer ratings: a customer's own reviews, a worker's own feedback.
+                        .requestMatchers("/api/v1/me/reviews").hasRole("CUSTOMER")
+                        .requestMatchers("/api/v1/me/feedback").hasRole("WORKER")
                         // A worker's own passport: issue and revoke. Every method.
                         .requestMatchers("/api/v1/me/passport", "/api/v1/me/passport/**").hasRole("WORKER")
 

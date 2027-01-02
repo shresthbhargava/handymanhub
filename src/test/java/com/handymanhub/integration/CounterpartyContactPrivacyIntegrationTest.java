@@ -96,6 +96,7 @@ class CounterpartyContactPrivacyIntegrationTest extends AbstractIntegrationTest 
                 "/api/v1/workers/find?area=" + pincode.substring(0, 3) + "&minRating=4&verifiedOnly=false",
                 "/api/v1/workers/" + workerId + "/skills",
                 "/api/v1/reviews/worker/" + workerId,
+                "/api/v1/workers/" + workerId + "/rating",
                 "/api/v1/contractors",
                 "/api/v1/contractors/verified",
                 "/api/v1/contractors/" + contractorId,
@@ -116,6 +117,45 @@ class CounterpartyContactPrivacyIntegrationTest extends AbstractIntegrationTest 
                 .contains(contractorPhone));
         assertTrue(send(HttpMethod.GET, "/api/v1/workers/" + workerId, admin.token(), null).getBody()
                 .contains(workerPhone));
+    }
+
+    // A review names its writer by first name and last initial only: never the
+    // full name, the customer's id, or the booking (which would lead to both).
+    @Test
+    void publicReviewsNameTheCustomerByFirstNameAndInitialOnly() throws Exception {
+        jdbc.update("UPDATE customers SET name = 'Meena Sharma' WHERE id = ?", customer.customerId());
+        String customerPhone = "9" + digits(9);
+        jdbc.update("UPDATE customers SET phone = ? WHERE id = ?", customerPhone, customer.customerId());
+        TestWorker worker = fixtures.worker(null);
+        long bookingId = book(worker.workerListingId());
+        for (String next : List.of("CONFIRMED", "IN_PROGRESS", "COMPLETED")) {
+            assertEquals(HttpStatus.OK, send(HttpMethod.PATCH,
+                    "/api/v1/bookings/" + bookingId + "/status?status=" + next, admin.token(), null).getStatusCode());
+        }
+        Map<String, Object> review = new LinkedHashMap<>(Map.of("bookingId", bookingId, "rating", 4,
+                "punctuality", 5, "workQuality", 4, "behaviour", 4, "cleanliness", 3, "comment", "Good work"));
+        assertEquals(HttpStatus.CREATED, send(HttpMethod.POST, "/api/v1/reviews", customer.token(), review)
+                .getStatusCode());
+
+        // The listing is a pilot participant's, so only an admin reads it by id; the
+        // worker reads their own. Both shapes are the public one.
+        Map<String, String> reads = Map.of(
+                "/api/v1/reviews/worker/" + worker.workerListingId(), admin.token(),
+                "/api/v1/me/feedback", worker.token());
+        for (Map.Entry<String, String> read : reads.entrySet()) {
+            ResponseEntity<String> response = send(HttpMethod.GET, read.getKey(), read.getValue(), null);
+            assertEquals(HttpStatus.OK, response.getStatusCode(), response.getBody());
+            String body = response.getBody();
+            assertNoContact(body, read.getKey(), customerPhone, customerEmail);
+            assertTrue(body.contains("\"Meena S.\""), body);
+            assertFalse(body.contains("Sharma"), read.getKey() + " has the full name: " + body);
+            Set<String> fields = new HashSet<>();
+            collectFields(json.readTree(body), fields);
+            for (String field : List.of("customerId", "customerName", "bookingId", "userId")) {
+                assertFalse(fields.contains(field), read.getKey() + " has " + field + ": " + body);
+            }
+            assertFalse(body.contains("\"" + customer.customerId() + "\""), body);
+        }
     }
 
     @Test
