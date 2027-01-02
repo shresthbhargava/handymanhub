@@ -97,6 +97,7 @@ public class WorkerSkillController {
                 .skillCategory(ws.getSkill().getCategory())
                 .experienceYears(ws.getExperienceYears())
                 .workerAvailable(ws.getWorker().getAvailable())
+                .workerDailyRate(ws.getWorker().getDailyRate())
                 .build();
     }
 }

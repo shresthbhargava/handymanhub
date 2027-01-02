@@ -121,7 +121,7 @@ class MyBookingsIntegrationTest extends AbstractIntegrationTest {
             Set<String> fields = new HashSet<>();
             booking.fieldNames().forEachRemaining(fields::add);
             assertEquals(Set.of("id", "customerName", "skillName", "scheduledDate", "durationDays",
-                    "address", "notes", "status"), fields, status);
+                    "address", "notes", "status", "quotedDailyRate", "quotedTotal"), fields, status);
             boolean over = status.equals("COMPLETED") || status.equals("CANCELLED");
             assertEquals(over, booking.get("address").isNull(), status);
             assertEquals(over, booking.get("notes").isNull(), status);

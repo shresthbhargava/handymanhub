@@ -7,6 +7,7 @@ import com.handymanhub.marketplace.model.Worker;
 
 import jakarta.persistence.*;
 import org.hibernate.annotations.CreationTimestamp;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -80,6 +81,13 @@ public class Booking {
     @Column(name = "cancelled_by", length = 20)
     private CancelledBy cancelledBy;
 
+    // The quote at creation (Quote): never updated, so a later rate change leaves it.
+    @Column(name = "quoted_daily_rate", precision = 10, scale = 2, updatable = false)
+    private BigDecimal quotedDailyRate;
+
+    @Column(name = "quoted_total", precision = 12, scale = 2, updatable = false)
+    private BigDecimal quotedTotal;
+
     public Booking() {}
 
     public Long getId()                        { return id; }
@@ -119,6 +127,13 @@ public class Booking {
 
     public Instant getCancelledAt()            { return cancelledAt; }
     public void setCancelledAt(Instant at)     { this.cancelledAt = at; }
+
+    public BigDecimal getQuotedDailyRate()     { return quotedDailyRate; }
+    public BigDecimal getQuotedTotal()         { return quotedTotal; }
+    public void setQuote(BigDecimal dailyRate, BigDecimal total) {
+        this.quotedDailyRate = dailyRate;
+        this.quotedTotal = total;
+    }
 
     public CancelledBy getCancelledBy()        { return cancelledBy; }
     public void setCancelledBy(CancelledBy by) { this.cancelledBy = by; }

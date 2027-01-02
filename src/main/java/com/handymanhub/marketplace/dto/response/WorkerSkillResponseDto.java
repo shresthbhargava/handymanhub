@@ -1,5 +1,7 @@
 package com.handymanhub.marketplace.dto.response;
 
+import java.math.BigDecimal;
+
 public class WorkerSkillResponseDto {
 
     private Long id;
@@ -11,6 +13,8 @@ public class WorkerSkillResponseDto {
     private String skillCategory;
     private Integer experienceYears;
     private Boolean workerAvailable;
+    // ₹ a day, set by an admin; null when not set.
+    private BigDecimal workerDailyRate;
 
     private WorkerSkillResponseDto() {}
 
@@ -23,6 +27,7 @@ public class WorkerSkillResponseDto {
     public String getSkillCategory()   { return skillCategory; }
     public Integer getExperienceYears(){ return experienceYears; }
     public Boolean getWorkerAvailable(){ return workerAvailable; }
+    public BigDecimal getWorkerDailyRate() { return workerDailyRate; }
 
     public static Builder builder()    { return new Builder(); }
 
@@ -38,6 +43,7 @@ public class WorkerSkillResponseDto {
         public Builder skillCategory(String v)     { dto.skillCategory = v; return this; }
         public Builder experienceYears(Integer v)  { dto.experienceYears = v; return this; }
         public Builder workerAvailable(Boolean v)  { dto.workerAvailable = v; return this; }
+        public Builder workerDailyRate(BigDecimal v) { dto.workerDailyRate = v; return this; }
 
         public WorkerSkillResponseDto build()      { return dto; }
     }

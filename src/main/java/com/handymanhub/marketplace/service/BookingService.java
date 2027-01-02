@@ -175,17 +175,21 @@ public class BookingService {
             });
         }
 
+        int days = durationDays != null ? durationDays : 1;
         Booking booking = Booking.builder()
                 .customer(customer)
                 .worker(worker)
                 .contractor(contractor)
                 .skill(skill)
                 .scheduledDate(scheduledDate)
-                .durationDays(durationDays != null ? durationDays : 1)
+                .durationDays(days)
                 .address(address)
                 .notes(notes)
                 .status(Status.PENDING)
                 .build();
+        // The worker's rate now, read under the row lock taken above.
+        Quote quote = worker != null ? Quote.of(worker.getDailyRate(), days) : Quote.NONE;
+        booking.setQuote(quote.dailyRate(), quote.total());
 
         Booking saved = bookingRepository.save(booking);
         log.info("Booking created id={} status=PENDING", saved.getId());
@@ -336,7 +340,7 @@ public class BookingService {
         boolean over = isOver(b.getStatus());
         return new MyBookingResponseDto(b.getId(), b.getCustomer().getName(), b.getSkill().getName(),
                 b.getScheduledDate(), b.getDurationDays(), over ? null : b.getAddress(),
-                over ? null : b.getNotes(), b.getStatus());
+                over ? null : b.getNotes(), b.getStatus(), b.getQuotedDailyRate(), b.getQuotedTotal());
     }
 
     private Optional<Long> listingOf(User actor) {
@@ -417,6 +421,8 @@ public class BookingService {
                 .notes(b.getNotes())
                 .status(b.getStatus())
                 .cancelledBy(b.getCancelledBy())
+                .quotedDailyRate(b.getQuotedDailyRate())
+                .quotedTotal(b.getQuotedTotal())
                 .createdAt(b.getCreatedAt())
                 .build();
     }

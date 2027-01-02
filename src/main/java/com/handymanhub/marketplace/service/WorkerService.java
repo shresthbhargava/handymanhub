@@ -99,6 +99,15 @@ public class WorkerService {
     }
 
     @Transactional
+    public Worker setDailyRate(Long id, BigDecimal dailyRate) {
+        Worker worker = workerRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Worker", id));
+        worker.setDailyRate(dailyRate);
+        log.info("Worker id={} daily rate set", id);
+        return workerRepository.save(worker);
+    }
+
+    @Transactional
     public Worker toggleAvailability(Long id) {
         log.info("Toggling availability for worker id={}", id);
         Worker worker = workerRepository.findById(id)

@@ -39,7 +39,7 @@ class FlywayOnH2IntegrationTest extends AbstractIntegrationTest {
     @Test
     void allMigrationsApplyOnH2AndMatchTheEntities() {
         // Starting the context ran migrate + Hibernate validate; reaching here means both passed.
-        assertEquals("33", flyway.info().current().getVersion().getVersion());
+        assertEquals("34", flyway.info().current().getVersion().getVersion());
     }
 
     // The other tests' schema comes from the entities, which carry no checks.

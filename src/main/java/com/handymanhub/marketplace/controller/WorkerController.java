@@ -2,6 +2,7 @@ package com.handymanhub.marketplace.controller;
 
 import com.handymanhub.marketplace.dto.response.PageResponseDto;
 
+import com.handymanhub.marketplace.dto.request.DailyRateRequestDto;
 import com.handymanhub.marketplace.dto.request.WorkerRequestDto;
 import com.handymanhub.marketplace.dto.response.WorkerResponseDto;
 import com.handymanhub.marketplace.model.Worker;
@@ -130,6 +131,17 @@ public class WorkerController {
                 dto.getDailyRate(), dto.getContractorId()
         );
         return ResponseEntity.ok(toDto(updated));
+    }
+
+    @Operation(
+            summary = "Set a worker's daily rate (admins only)",
+            description = "₹100 to ₹20,000; null clears it. Bookings already made keep the rate they were quoted."
+    )
+    @PutMapping("/{id}/daily-rate")
+    public ResponseEntity<WorkerResponseDto> setDailyRate(
+            @PathVariable Long id,
+            @Valid @RequestBody DailyRateRequestDto dto) {
+        return ResponseEntity.ok(toDto(workerService.setDailyRate(id, dto.dailyRate())));
     }
 
     @Operation(

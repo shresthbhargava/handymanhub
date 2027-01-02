@@ -16,7 +16,9 @@ public class WorkerRequestDto {
     @Pattern(regexp = "^\\d{6}$", message = "Pincode must be 6 digits")
     private String pincode;
 
-    @DecimalMin(value = "0.0", inclusive = false, message = "Daily rate must be greater than 0")
+    // Optional. Set by an admin only: workers never type their rate.
+    @DecimalMin(value = DailyRateRequestDto.MIN, message = "Daily rate must be at least 100")
+    @DecimalMax(value = DailyRateRequestDto.MAX, message = "Daily rate must be at most 20000")
     @Digits(integer = 8, fraction = 2, message = "Invalid daily rate format")
     private BigDecimal dailyRate;
 

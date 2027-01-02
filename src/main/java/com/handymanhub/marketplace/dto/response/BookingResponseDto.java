@@ -1,6 +1,7 @@
 package com.handymanhub.marketplace.dto.response;
 
 import com.handymanhub.marketplace.model.Booking;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -20,6 +21,9 @@ public class BookingResponseDto {
     private Booking.Status status;
     // Set only on a CANCELLED booking: WORKER means the worker declined it.
     private Booking.CancelledBy cancelledBy;
+    // Quoted by the server when the booking was made; null with no rate then.
+    private BigDecimal quotedDailyRate;
+    private BigDecimal quotedTotal;
     private String address;
     private String notes;
     private LocalDateTime createdAt;
@@ -39,6 +43,8 @@ public class BookingResponseDto {
     public Integer getDurationDays()     { return durationDays; }
     public Booking.Status getStatus()    { return status; }
     public Booking.CancelledBy getCancelledBy() { return cancelledBy; }
+    public BigDecimal getQuotedDailyRate() { return quotedDailyRate; }
+    public BigDecimal getQuotedTotal()   { return quotedTotal; }
     public String getAddress()           { return address; }
     public String getNotes()             { return notes; }
     public LocalDateTime getCreatedAt()  { return createdAt; }
@@ -61,6 +67,8 @@ public class BookingResponseDto {
         public Builder durationDays(Integer v)     { dto.durationDays = v; return this; }
         public Builder status(Booking.Status v)    { dto.status = v; return this; }
         public Builder cancelledBy(Booking.CancelledBy v) { dto.cancelledBy = v; return this; }
+        public Builder quotedDailyRate(BigDecimal v) { dto.quotedDailyRate = v; return this; }
+        public Builder quotedTotal(BigDecimal v)   { dto.quotedTotal = v; return this; }
         public Builder address(String v)           { dto.address = v; return this; }
         public Builder notes(String v)             { dto.notes = v; return this; }
         public Builder createdAt(LocalDateTime v)  { dto.createdAt = v; return this; }
