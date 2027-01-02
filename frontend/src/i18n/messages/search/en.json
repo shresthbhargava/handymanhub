@@ -11,7 +11,7 @@
     "pincodeDigits": "A full PIN code has 6 digits. To search nearby, enter its first 3 to 5 digits.",
     "areaShort": "Enter at least 2 letters of the area's name.",
     "areaLetters": "Use only letters in the area's name.",
-    "filters": "Filters and order",
+    "filters": "More filters: rate and mentor check",
     "minRate": "Lowest rate (₹ a day)",
     "maxRate": "Highest rate (₹ a day)",
     "rateHint": "Whole rupees, 0 to 20,000",

@@ -3,14 +3,36 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { CustomerGate, Stars, useCustomer, useLoad, type Customer } from "@/components/customer/CustomerScreen";
-import { useSearchMessages, type SearchMessages } from "@/components/customer/search/useSearchMessages";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import {
+  CustomerGate,
+  Stars,
+  useCustomer,
+  useLoad,
+  type Customer,
+} from "@/components/customer/CustomerScreen";
+import {
+  useSearchMessages,
+  type SearchMessages,
+} from "@/components/customer/search/useSearchMessages";
 import { Loading } from "@/components/Loading";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Choice, Field, INPUT } from "@/components/ui/Field";
-import { ListIcon, MapPinIcon, RetryIcon, SealIcon, SearchIcon } from "@/components/ui/icons";
+import {
+  ChevronDownIcon,
+  ListIcon,
+  MapPinIcon,
+  RetryIcon,
+  SealIcon,
+  SearchIcon,
+} from "@/components/ui/icons";
 import { Badge, Notice } from "@/components/ui/Notice";
 import { Screen, ScreenHead, Title } from "@/components/ui/Screen";
 import type { SkillDto } from "@/lib/api/customer";
@@ -50,7 +72,15 @@ export default function FindWorkersPage() {
 type More = "idle" | "loading" | "failed";
 type Results =
   | { state: "searching"; filters: Filters }
-  | { state: "done"; filters: Filters; cards: WorkerCardData[]; total: number; last: boolean; page: number; more: More }
+  | {
+      state: "done";
+      filters: Filters;
+      cards: WorkerCardData[];
+      total: number;
+      last: boolean;
+      page: number;
+      more: More;
+    }
   | { state: "failed"; filters: Filters; offline: boolean };
 
 /** What the form holds, as typed. */
@@ -64,14 +94,21 @@ type Form = {
   sort: SearchSort;
 };
 
-type Problems = { where?: WhereProblem; minRate?: "rateInvalid"; maxRate?: "rateInvalid" | "rateOrder" };
+type Problems = {
+  where?: WhereProblem;
+  minRate?: "rateInvalid";
+  maxRate?: "rateInvalid" | "rateOrder";
+};
 
 const toForm = (filters: Filters): Form => ({
   skill: filters.skillId === undefined ? "" : String(filters.skillId),
   where: whereText(filters.where),
   minRate: filters.minRate === undefined ? "" : String(filters.minRate),
   maxRate: filters.maxRate === undefined ? "" : String(filters.maxRate),
-  minRating: filters.minRating === undefined ? "" : (String(filters.minRating) as Form["minRating"]),
+  minRating:
+    filters.minRating === undefined
+      ? ""
+      : (String(filters.minRating) as Form["minRating"]),
   verifiedOnly: filters.verifiedOnly,
   sort: filters.sort,
 });
@@ -79,7 +116,9 @@ const toForm = (filters: Filters): Form => ({
 const rate = (text: string): number | undefined | null => {
   const value = text.trim();
   if (value === "") return undefined;
-  return /^\d{1,5}$/.test(value) && Number(value) <= MAX_RATE ? Number(value) : null;
+  return /^\d{1,5}$/.test(value) && Number(value) <= MAX_RATE
+    ? Number(value)
+    : null;
 };
 
 /** The form read and checked: the filters, or what is wrong with it. */
@@ -91,15 +130,20 @@ function readForm(form: Form): { filters: Filters } | { problems: Problems } {
   if (where.kind === "invalid") problems.where = where.problem;
   if (minRate === null) problems.minRate = "rateInvalid";
   if (maxRate === null) problems.maxRate = "rateInvalid";
-  else if (minRate != null && maxRate !== undefined && minRate > maxRate) problems.maxRate = "rateOrder";
-  if (Object.keys(problems).length > 0 || where.kind === "invalid") return { problems };
+  else if (minRate != null && maxRate !== undefined && minRate > maxRate)
+    problems.maxRate = "rateOrder";
+  if (Object.keys(problems).length > 0 || where.kind === "invalid")
+    return { problems };
   return {
     filters: {
       skillId: form.skill === "" ? undefined : Number(form.skill),
       where,
       minRate: minRate ?? undefined,
       maxRate: maxRate ?? undefined,
-      minRating: form.minRating === "" ? undefined : (Number(form.minRating) as MinRating),
+      minRating:
+        form.minRating === ""
+          ? undefined
+          : (Number(form.minRating) as MinRating),
       verifiedOnly: form.verifiedOnly,
       sort: form.sort,
     },
@@ -107,7 +151,17 @@ function readForm(form: Form): { filters: Filters } | { problems: Problems } {
 }
 
 // Only these open the screen with a search: the services home's and the screen's own.
-const SEARCH_PARAMS = ["skill", "trade", "pincode", "area", "minRate", "maxRate", "minRating", "verified", "sort"];
+const SEARCH_PARAMS = [
+  "skill",
+  "trade",
+  "pincode",
+  "area",
+  "minRate",
+  "maxRate",
+  "minRating",
+  "verified",
+  "sort",
+];
 
 function Find() {
   const customer = useCustomer();
@@ -147,14 +201,20 @@ function FindFor({ customer: { client } }: { customer: Customer }) {
           more: "idle",
         });
       } catch (e) {
-        if (run === searched.current) setResults({ state: "failed", filters, offline: classify(e) === "network" });
+        if (run === searched.current)
+          setResults({
+            state: "failed",
+            filters,
+            offline: classify(e) === "network",
+          });
       }
     },
     [client],
   );
 
   const showMore = useCallback(async () => {
-    if (results?.state !== "done" || results.last || results.more === "loading") return;
+    if (results?.state !== "done" || results.last || results.more === "loading")
+      return;
     const run = searched.current;
     const shown = results;
     setResults({ ...shown, more: "loading" });
@@ -197,7 +257,8 @@ function FindFor({ customer: { client } }: { customer: Customer }) {
     queueMicrotask(() => {
       setForm(toForm(filters));
       setFiltersOpen(hasNarrowingFilters(filters));
-      if (asked && filters.skillId === undefined) return setUnknownTrade(params.get("trade") ?? asked);
+      if (asked && filters.skillId === undefined)
+        return setUnknownTrade(params.get("trade") ?? asked);
       if (SEARCH_PARAMS.some((name) => params.has(name))) void search(filters);
     });
   }, [list, params, search]);
@@ -212,7 +273,8 @@ function FindFor({ customer: { client } }: { customer: Customer }) {
     run(read.filters);
   }
 
-  const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((all) => ({ ...all, [key]: value }));
+  const set = <K extends keyof Form>(key: K, value: Form[K]) =>
+    setForm((all) => ({ ...all, [key]: value }));
 
   return (
     <Screen word="customer">
@@ -292,7 +354,9 @@ function FindFor({ customer: { client } }: { customer: Customer }) {
             id="min-rating"
             className={INPUT}
             value={form.minRating}
-            onChange={(event) => set("minRating", event.target.value as Form["minRating"])}
+            onChange={(event) =>
+              set("minRating", event.target.value as Form["minRating"])
+            }
           >
             <option value="">{m.form.anyRating}</option>
             <option value="3">{m.form.rating3}</option>
@@ -301,11 +365,12 @@ function FindFor({ customer: { client } }: { customer: Customer }) {
         </div>
 
         <details
-          className="sm:col-span-2"
+          className="group sm:col-span-2"
           open={filtersOpen}
           onToggle={(event) => setFiltersOpen(event.currentTarget.open)}
         >
-          <summary className="flex min-h-12 cursor-pointer items-center text-base font-semibold">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 text-base font-semibold [&::-webkit-details-marker]:hidden">
+            <ChevronDownIcon className="size-5 shrink-0 group-open:rotate-180" />
             {m.form.filters}
           </summary>
           <div className="mt-3 grid gap-5 sm:grid-cols-2">
@@ -327,7 +392,9 @@ function FindFor({ customer: { client } }: { customer: Customer }) {
               onChange={(event) => set("maxRate", event.target.value.trim())}
               error={problems.maxRate ? m.form[problems.maxRate] : undefined}
             />
-            <p className="text-sm text-muted sm:col-span-2">{m.form.rateNote}</p>
+            <p className="text-sm text-muted sm:col-span-2">
+              {m.form.rateNote}
+            </p>
             <div className="sm:col-span-2">
               <Choice
                 type="checkbox"
@@ -358,10 +425,19 @@ function FindFor({ customer: { client } }: { customer: Customer }) {
       {skills.state === "loading" && <Loading inline />}
       {skills.state === "failed" && (
         <div className="mt-5 grid gap-4">
-          <Notice tone={classify(skills.error) === "network" ? "offline" : "danger"} role="alert">
-            {classify(skills.error) === "network" ? tResults("offline") : m.form.skillsFailed}
+          <Notice
+            tone={classify(skills.error) === "network" ? "offline" : "danger"}
+            role="alert"
+          >
+            {classify(skills.error) === "network"
+              ? tResults("offline")
+              : m.form.skillsFailed}
           </Notice>
-          <Button variant="secondary" onClick={retrySkills} className="justify-self-start">
+          <Button
+            variant="secondary"
+            onClick={retrySkills}
+            className="justify-self-start"
+          >
             <RetryIcon className="size-5 shrink-0" />
             {m.form.retry}
           </Button>
@@ -381,7 +457,12 @@ function FindFor({ customer: { client } }: { customer: Customer }) {
           onMore={() => void showMore()}
           onWiden={(where) => run({ ...results.filters, where })}
           onClear={() =>
-            run({ ...NO_FILTERS, skillId: results.filters.skillId, where: results.filters.where, sort: results.filters.sort })
+            run({
+              ...NO_FILTERS,
+              skillId: results.filters.skillId,
+              where: results.filters.where,
+              sort: results.filters.sort,
+            })
           }
         />
       )}
@@ -390,8 +471,10 @@ function FindFor({ customer: { client } }: { customer: Customer }) {
 }
 
 function whereLabel(m: SearchMessages, where: Where): string {
-  if (where.kind === "pincode") return fill(m.results.pincode, { pincode: where.pincode });
-  if (where.kind === "prefix") return fill(m.results.prefix, { prefix: where.prefix });
+  if (where.kind === "pincode")
+    return fill(m.results.pincode, { pincode: where.pincode });
+  if (where.kind === "prefix")
+    return fill(m.results.prefix, { prefix: where.prefix });
   if (where.kind === "area") return where.area;
   return m.results.anywhere;
 }
@@ -414,19 +497,32 @@ function Found({
   const { m } = useSearchMessages();
   const tResults = useTranslations("results");
   const { filters } = results;
-  const trade = skills.find((skill) => skill.id === filters.skillId)?.name ?? m.form.allTrades;
+  const trade =
+    skills.find((skill) => skill.id === filters.skillId)?.name ??
+    m.form.allTrades;
   const wider = widerWhere(filters.where);
   const none = results.state === "done" && results.cards.length === 0;
   return (
-    <section aria-labelledby="results" className="mt-8" aria-busy={results.state === "searching"}>
+    <section
+      aria-labelledby="results"
+      className="mt-8"
+      aria-busy={results.state === "searching"}
+    >
       <h2 id="results" className="text-lg font-bold">
-        {fill(m.results.heading, { trade, where: whereLabel(m, filters.where) })}
+        {fill(m.results.heading, {
+          trade,
+          where: whereLabel(m, filters.where),
+        })}
       </h2>
       <div aria-live="polite">
-        {results.state === "searching" && <p className="mt-1 text-muted">{m.results.searching}</p>}
+        {results.state === "searching" && (
+          <p className="mt-1 text-muted">{m.results.searching}</p>
+        )}
         {results.state === "done" && results.total > 0 && (
           <p className="mt-1 text-muted">
-            {fill(results.total === 1 ? m.results.countOne : m.results.count, { count: results.total })}
+            {fill(results.total === 1 ? m.results.countOne : m.results.count, {
+              count: results.total,
+            })}
           </p>
         )}
         {none && (
@@ -441,7 +537,9 @@ function Found({
           {wider && (
             <Button variant="secondary" onClick={() => onWiden(wider)}>
               <MapPinIcon className="size-5 shrink-0" />
-              {wider.kind === "anywhere" ? m.results.everywhere : m.results.wider}
+              {wider.kind === "anywhere"
+                ? m.results.everywhere
+                : m.results.wider}
             </Button>
           )}
           {hasNarrowingFilters(filters) && (
@@ -456,7 +554,11 @@ function Found({
           <Notice tone={results.offline ? "offline" : "danger"} role="alert">
             {results.offline ? tResults("offline") : m.results.failed}
           </Notice>
-          <Button variant="secondary" onClick={onRetry} className="justify-self-start">
+          <Button
+            variant="secondary"
+            onClick={onRetry}
+            className="justify-self-start"
+          >
             <RetryIcon className="size-5 shrink-0" />
             {m.results.retry}
           </Button>
@@ -467,7 +569,11 @@ function Found({
         <>
           <ul className="mt-4 grid gap-4">
             {results.cards.map((card) => (
-              <WorkerCard key={`${card.workerId}-${card.skillId}`} card={card} where={filters.where} />
+              <WorkerCard
+                key={`${card.workerId}-${card.skillId}`}
+                card={card}
+                where={filters.where}
+              />
             ))}
           </ul>
           {results.more === "failed" && (
@@ -494,7 +600,11 @@ function Found({
 /** Three cards' shapes while the search runs: nothing in them, and hidden from screen readers. */
 function Skeleton() {
   return (
-    <ul className="mt-4 grid gap-4" aria-hidden="true" data-testid="search-skeleton">
+    <ul
+      className="mt-4 grid gap-4"
+      aria-hidden="true"
+      data-testid="search-skeleton"
+    >
       {[0, 1, 2].map((n) => (
         <Card as="li" key={n} className="grid gap-3">
           <div className="flex items-center gap-3">
@@ -512,7 +622,10 @@ function Skeleton() {
 function WorkerCard({ card, where }: { card: WorkerCardData; where: Where }) {
   const { m, locale } = useSearchMessages();
   const name = card.workerName;
-  const profile = new URLSearchParams({ id: String(card.workerId), skill: String(card.skillId) });
+  const profile = new URLSearchParams({
+    id: String(card.workerId),
+    skill: String(card.skillId),
+  });
   if (where.kind === "pincode") profile.set("pincode", where.pincode);
   return (
     <Card as="li" className="grid gap-4">
@@ -524,7 +637,9 @@ function WorkerCard({ card, where }: { card: WorkerCardData; where: Where }) {
           {initials(name)}
         </span>
         <div className="grid min-w-0 gap-0.5">
-          <h3 className="font-display text-lg leading-snug font-bold wrap-break-word">{name}</h3>
+          <h3 className="font-display text-lg leading-snug font-bold wrap-break-word">
+            {name}
+          </h3>
           <p className="font-semibold">{card.skillName}</p>
           {card.pincode && (
             <p className="flex items-center gap-2 text-muted">
@@ -535,12 +650,18 @@ function WorkerCard({ card, where }: { card: WorkerCardData; where: Where }) {
         </div>
       </div>
 
-      <p className={card.dailyRate != null ? "text-lg font-bold" : "text-muted"}>
-        {card.dailyRate != null ? fill(m.card.dailyRate, { rate: rupees(card.dailyRate, locale) }) : m.card.noRate}
+      <p
+        className={card.dailyRate != null ? "text-lg font-bold" : "text-muted"}
+      >
+        {card.dailyRate != null
+          ? fill(m.card.dailyRate, { rate: rupees(card.dailyRate, locale) })
+          : m.card.noRate}
       </p>
       {card.experienceYears != null && card.experienceYears > 0 && (
         <p className="text-muted">
-          {fill(card.experienceYears === 1 ? m.card.yearsOne : m.card.years, { count: card.experienceYears })}
+          {fill(card.experienceYears === 1 ? m.card.yearsOne : m.card.years, {
+            count: card.experienceYears,
+          })}
         </p>
       )}
 
@@ -558,9 +679,14 @@ function WorkerCard({ card, where }: { card: WorkerCardData; where: Where }) {
               </span>
               {card.mentorCheckedJobs != null && (
                 <span className="text-sm">
-                  {fill(card.mentorCheckedJobs === 1 ? m.card.checkedJobsOne : m.card.checkedJobs, {
-                    count: card.mentorCheckedJobs,
-                  })}
+                  {fill(
+                    card.mentorCheckedJobs === 1
+                      ? m.card.checkedJobsOne
+                      : m.card.checkedJobs,
+                    {
+                      count: card.mentorCheckedJobs,
+                    },
+                  )}
                 </span>
               )}
             </dd>
@@ -573,10 +699,17 @@ function WorkerCard({ card, where }: { card: WorkerCardData; where: Where }) {
               <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <Stars rating={card.averageRating} />
                 <strong className="font-semibold">
-                  {fill(m.card.rating, { rating: card.averageRating.toFixed(1) })}
+                  {fill(m.card.rating, {
+                    rating: card.averageRating.toFixed(1),
+                  })}
                 </strong>
                 <span className="text-muted">
-                  {fill(card.totalReviews === 1 ? m.card.reviewsOne : m.card.reviews, { count: card.totalReviews })}
+                  {fill(
+                    card.totalReviews === 1
+                      ? m.card.reviewsOne
+                      : m.card.reviews,
+                    { count: card.totalReviews },
+                  )}
                 </span>
               </span>
             ) : (
@@ -593,7 +726,10 @@ function WorkerCard({ card, where }: { card: WorkerCardData; where: Where }) {
         >
           {fill(m.card.book, { name })}
         </Link>
-        <Link href={`/customer/worker/?${profile.toString()}`} className={`${buttonClass("secondary")} sm:flex-1`}>
+        <Link
+          href={`/customer/worker/?${profile.toString()}`}
+          className={`${buttonClass("secondary")} sm:flex-1`}
+        >
           {fill(m.card.see, { name })}
         </Link>
       </div>
