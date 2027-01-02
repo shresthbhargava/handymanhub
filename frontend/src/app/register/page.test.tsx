@@ -84,7 +84,7 @@ describe("sign-up", () => {
 
     signUp("  Meena Sharma ", " meena@example.org ", "Eight888");
 
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/customer/"));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/customer/home/"));
     expect(services.api.register).toHaveBeenCalledWith("Meena Sharma", "meena@example.org", "Eight888");
   });
 

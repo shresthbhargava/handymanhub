@@ -2,6 +2,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 // Hindi is the default, so these are the strings a first visit shows.
 import hi from "../src/i18n/messages/hi.json" with { type: "json" };
+import home from "../src/i18n/messages/customerHome/hi.json" with { type: "json" };
 import { ADMIN, api, seedPilot } from "./fixtures";
 
 // The whole hire flow, as a customer and a worker each see it. The e2e stack
@@ -64,7 +65,12 @@ test("aCustomerSignsUpHiresAWorkerAndTheyTalkThroughTheBooking", async ({ browse
   await expect(customer.getByText(hi.register.passwordShort)).toBeVisible();
   await customer.getByLabel(hi.register.password).fill(meena.password);
   await customer.getByRole("button", { name: hi.register.submit }).click();
-  await expect(customer).toHaveURL("/customer/");
+  await expect(customer).toHaveURL("/customer/home/");
+
+  // ── From the services home, searches their PIN code ─────────────
+  await customer.getByLabel(home.search.label).fill(pincode);
+  await customer.getByRole("button", { name: home.search.submit }).click();
+  await expect(customer).toHaveURL(`/customer/?pincode=${pincode}`);
 
   // ── Finds the worker, with their rate ───────────────────────────
   await customer.getByLabel(t.find.trade).selectOption({ label: trade.name });
