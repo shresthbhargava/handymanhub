@@ -61,6 +61,24 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
         assertNotNull(response.getBody().getToken());
     }
 
+    // The sign-up page asks for 8 or more; the server holds the line too.
+    @Test
+    void register_needsAPasswordOfAtLeastEightCharacters() {
+        String email = "short-" + UUID.randomUUID() + "@example.com";
+
+        ResponseEntity<String> refused = restTemplate.postForEntity(
+                "/api/v1/auth/register", registerBody(email, "Seven77"), String.class);
+
+        assertEquals(HttpStatus.BAD_REQUEST, refused.getStatusCode());
+        assertTrue(refused.getBody().contains("\"password\""), refused.getBody());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE email = ?", Integer.class, email));
+
+        ResponseEntity<AuthResponseDto> created = restTemplate.postForEntity(
+                "/api/v1/auth/register", registerBody(email, "Eight888"), AuthResponseDto.class);
+        assertEquals(HttpStatus.CREATED, created.getStatusCode());
+        assertNotNull(created.getBody().getCustomerId());
+    }
+
     @Test
     void register_duplicateEmail_returns400() {
         restTemplate.postForEntity("/api/v1/auth/register",
@@ -71,6 +89,8 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
                 String.class);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        // What the sign-up page tells apart from a password that is too short.
+        assertTrue(response.getBody().contains("Email already registered"), response.getBody());
     }
 
     @Test

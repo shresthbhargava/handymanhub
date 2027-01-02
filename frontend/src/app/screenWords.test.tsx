@@ -10,6 +10,7 @@ import AdminPage from "@/app/admin/page";
 import AdminWorkersPage from "@/app/admin/workers/page";
 import LoginPage from "@/app/login/page";
 import MentorPage from "@/app/mentor/page";
+import RegisterPage from "@/app/register/page";
 import WorkerPage from "@/app/worker/page";
 import { VerifyView } from "@/components/VerifyView";
 import type { ScreenWordKey } from "@/components/ui/ScreenWord";
@@ -58,6 +59,7 @@ const as = (role: string) => ({ userId: 5, role, name: "Asha", refreshToken: "r1
 
 const SCREENS: [string, ComponentType, ScreenWordKey, ReturnType<typeof as> | null][] = [
   ["/login/", LoginPage, "login", null],
+  ["/register/", RegisterPage, "register", null],
   ["/verify/", () => <VerifyView outcome={null} tradeNames={{}} onPaste={() => {}} />, "verify", null],
   ["/worker/", WorkerPage, "worker", as("WORKER")],
   ["/mentor/", MentorPage, "mentor", as("MENTOR")],

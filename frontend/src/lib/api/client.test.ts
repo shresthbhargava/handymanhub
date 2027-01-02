@@ -551,6 +551,32 @@ describe("login and logout", () => {
     expect(getAccessToken()).toBe("a1");
   });
 
+  it("registerSignsTheNewCustomerInAsALoginDoes", async () => {
+    const customer = { ...authResponse(1, 9), role: "CUSTOMER", name: "Meena", customerId: 41 };
+    const { client, session, calls } = setup(() => json(201, customer));
+
+    await client.register("Meena", "meena@example.org", "longenough");
+
+    expect(calls[0]).toMatchObject({
+      path: "/api/v1/auth/register",
+      method: "POST",
+      body: { name: "Meena", email: "meena@example.org", password: "longenough" },
+    });
+    expect(calls[0].headers.get("Authorization")).toBeNull();
+    expect(await session.load()).toEqual({ userId: 9, role: "CUSTOMER", name: "Meena", refreshToken: "r1", customerId: 41 });
+    expect(getAccessToken()).toBe("a1");
+  });
+
+  it("aRefusedRegisterStoresNothing", async () => {
+    const { client, session } = setup(() => json(400, { message: "Email already registered: meena@example.org" }));
+
+    const e = await failure(client.register("Meena", "meena@example.org", "longenough"));
+
+    expect(e.status).toBe(400);
+    expect(await session.load()).toBeNull();
+    expect(getAccessToken()).toBeNull();
+  });
+
   // /login/ can be opened while someone is signed in, e.g. on a shared phone.
   it.each<[string, string | null, string[]]>([
     ["with their access token held", "a1", [LOGOUT]],

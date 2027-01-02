@@ -136,6 +136,11 @@ export class ApiClient {
     return this.login("/api/v1/auth/login", { email, password });
   }
 
+  /** A customer signs themselves up, and is then signed in as after a login. */
+  register(name: string, email: string, password: string): Promise<AuthResponse> {
+    return this.login("/api/v1/auth/register", { name, email, password });
+  }
+
   /**
    * Resolves as soon as this phone has forgotten the user, whatever the network
    * does. Revoking the refresh token on the server carries on in the background.

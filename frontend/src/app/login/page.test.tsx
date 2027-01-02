@@ -208,6 +208,25 @@ describe("login", () => {
     fireEvent.click(mode("customer"));
     expect(screen.queryByText(hi.landing.roles.customer.afterPilot)).toBeNull();
   });
+
+  // Off by default, as on the pilot: no way to a sign-up the server would refuse.
+  it("customerModeLinksToSignUpOnlyWhereRegistrationIsOn", () => {
+    const signUp = () => screen.queryByRole("link", { name: hi.login.createAccount });
+    renderLogin();
+    fireEvent.click(mode("customer"));
+    expect(signUp()).toBeNull();
+    cleanup();
+
+    vi.stubEnv("NEXT_PUBLIC_REGISTRATION_ENABLED", "true");
+    window.history.replaceState(null, "", "/login/");
+    renderLogin();
+    expect(signUp()).toBeNull();
+    fireEvent.click(mode("customer"));
+    expect(signUp()?.getAttribute("href")).toBe("/register/");
+    expect(screen.getByText(hi.login.newHere)).toBeDefined();
+    fireEvent.click(mode("worker"));
+    expect(signUp()).toBeNull();
+  });
 });
 
 // What the login did before the modes, in every mode.

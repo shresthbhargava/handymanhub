@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
@@ -13,12 +14,13 @@ import {
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
-import { ChecklistIcon, HelmetIcon, HouseIcon, KeyIcon } from "@/components/ui/icons";
+import { ChecklistIcon, HelmetIcon, HouseIcon, KeyIcon, PlusIcon } from "@/components/ui/icons";
 import { PageShell } from "@/components/ui/PageShell";
 import { ApiError } from "@/lib/api/errors";
 import type { AuthResponse } from "@/lib/api/types";
 import { marketplaceEnabled } from "@/lib/marketplaceEnabled";
 import { normalizePhone, PHONE, PIN } from "@/lib/phone";
+import { registrationEnabled } from "@/lib/registrationEnabled";
 import { ROLE_HOME, useServices, useStoredSession } from "@/lib/services";
 
 /**
@@ -254,6 +256,19 @@ export default function LoginPage() {
           </form>
 
           {credential === "pin" && <p className="mt-5 max-w-md text-sm text-muted">{t("forgotPin")}</p>}
+          {/* A new customer signs up; the server's own switch still decides (the pilot's is off). */}
+          {mode === "customer" && registrationEnabled() && (
+            <p className="mt-5 flex max-w-md flex-wrap items-center gap-x-2 border-t border-line pt-4">
+              <span className="text-muted">{t("newHere")}</span>
+              <Link
+                href="/register/"
+                className="inline-flex min-h-12 items-center gap-2 rounded-md font-semibold text-link underline underline-offset-4"
+              >
+                <PlusIcon className="size-5 shrink-0" />
+                {t("createAccount")}
+              </Link>
+            </p>
+          )}
           {mode === "customer" && !marketplaceEnabled() && (
             <p className="mt-5 flex max-w-md gap-2.5 border-t border-line pt-4 text-muted">
               <HouseIcon className="mt-0.5 size-5 shrink-0" />
