@@ -94,8 +94,12 @@ app:
   marketplace:
     # Worker listings, reviews, skills and verified contractors are public reads.
     # Off on the pilot server (the pilot profile, application-pilot.yml). Either way, a listing linked
-    # to a pilot worker profile is shown to admins only.
+    # to a pilot worker profile is shown to admins only...
     public: true
+    # ...unless this is true: onboarded workers' listings are then public too, so
+    # a customer can hire a worker who logs in to accept (the hire flow). Only
+    # where the workers agreed to be listed; true in scripts/e2e-stack.sh only.
+    list-onboarded-workers: false
   registration:
     # Customer self-registration (POST /api/v1/auth/register). Off on the pilot
     # server (the pilot profile, application-pilot.yml).
