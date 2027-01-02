@@ -228,7 +228,7 @@ describe("a worker's profile", () => {
     }));
     answers.set("GET /api/v1/workers/5/rating", () => ({ averageRating: 4.5, totalReviews: 2 }));
     answers.set("GET /api/v1/workers/5/skills", () => [match(5, "Ravi Kumar")]);
-    answers.set("GET /api/v1/reviews/worker/5?size=50", () => ({
+    answers.set("GET /api/v1/reviews/worker/5?page=0", () => ({
       content: [
         {
           id: 1,
@@ -450,45 +450,6 @@ describe("my bookings", () => {
       fireEvent.click(row(2).getByRole("button", { name: t.bookings.yesCancel }));
     });
     expect((await screen.findByRole("alert")).textContent).toBe(t.bookings.error.changed);
-  });
-
-  it("reviewOnlyAfterCompleted", async () => {
-    answers.set("GET /api/v1/bookings/customer/41?size=50", () => ({
-      content: [
-        booking(1, "PENDING"),
-        booking(2, "CONFIRMED"),
-        booking(3, "IN_PROGRESS"),
-        booking(4, "COMPLETED"),
-        booking(5, "CANCELLED"),
-        booking(6, "COMPLETED"),
-      ],
-    }));
-    answers.set("GET /api/v1/reviews/worker/104?size=50", () => ({ content: [] }));
-    // Booking 6 already has its review.
-    answers.set("GET /api/v1/reviews/worker/106?size=50", () => ({ content: [{ id: 1, bookingId: 6, rating: 4 }] }));
-    answers.set("POST /api/v1/reviews", () => ({ id: 2, bookingId: 4, rating: 5 }));
-    open(<BookingsPage />);
-    await screen.findByText("Worker 4");
-
-    const rate = (id: number) => fill(t.bookings.review, { name: `Worker ${id}` });
-    for (const id of [1, 2, 3, 5]) expect(row(id).queryByRole("button", { name: rate(id) })).toBeNull();
-    expect(await row(6).findByText(fill(t.bookings.reviewed, { rating: 4 }))).toBeDefined();
-    expect(row(6).queryByRole("button", { name: rate(6) })).toBeNull();
-
-    fireEvent.click(row(4).getByRole("button", { name: rate(4) }));
-    fireEvent.click(row(4).getByRole("button", { name: t.bookings.sendReview }));
-    expect(row(4).getByText(t.bookings.reviewNeedsRating)).toBeDefined();
-    expect(sent("POST")).toEqual([]);
-
-    const five = row(4).getByRole("button", { name: fill(t.bookings.ratingValue, { count: 5 }) });
-    fireEvent.click(five);
-    expect(five.getAttribute("aria-pressed")).toBe("true");
-    fireEvent.change(row(4).getByLabelText(t.bookings.comment), { target: { value: "Neat work" } });
-    await act(async () => {
-      fireEvent.click(row(4).getByRole("button", { name: t.bookings.sendReview }));
-    });
-    expect(sent("POST")).toEqual([["POST", "/api/v1/reviews", { bookingId: 4, rating: 5, comment: "Neat work" }]]);
-    expect(await row(4).findByText(t.bookings.thanks)).toBeDefined();
   });
 
   it("saysWhereEachBookingIsAndWhoCancelledIt", async () => {

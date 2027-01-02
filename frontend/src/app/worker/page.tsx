@@ -8,9 +8,10 @@ import { Loading } from "@/components/Loading";
 import { MyWork } from "@/components/MyWork";
 import { OutboxStatus, useOutbox } from "@/components/OutboxStatus";
 import { RequireRole } from "@/components/RequireRole";
+import { useRatingsLink } from "@/components/ratings/useRatingsLink";
 import { SkillCard } from "@/components/SkillCard";
 import { buttonClass } from "@/components/ui/Button";
-import { CalendarIcon, CameraIcon, DocumentIcon, PassportIcon, ToolboxIcon } from "@/components/ui/icons";
+import { CalendarIcon, CameraIcon, DocumentIcon, PassportIcon, StarIcon, ToolboxIcon } from "@/components/ui/icons";
 import { Notice } from "@/components/ui/Notice";
 import { NavRow, ROWS, Screen, Title } from "@/components/ui/Screen";
 import { applyPreferredLanguage, useLocale } from "@/i18n/I18nProvider";
@@ -46,6 +47,7 @@ function Home({ session: { userId, name } }: { session: Session }) {
   const tBookings = useTranslations("bookings");
   const tJobPhotos = useTranslations("jobPhotos");
   const tConsent = useTranslations("consent");
+  const ratingsLink = useRatingsLink();
   const { locale } = useLocale();
   const { api } = useServices();
   const { items, activeId, unreadable } = useOutbox(userId);
@@ -125,6 +127,13 @@ function Home({ session: { userId, name } }: { session: Session }) {
               <li>
                 <NavRow href="/worker/photos/" Icon={ToolboxIcon}>
                   {tJobPhotos("title")}
+                </NavRow>
+              </li>
+            )}
+            {bookingsEnabled() && (
+              <li>
+                <NavRow href="/worker/feedback/" Icon={StarIcon}>
+                  {ratingsLink.workerHome}
                 </NavRow>
               </li>
             )}

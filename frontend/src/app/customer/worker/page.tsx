@@ -3,28 +3,29 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useCallback } from "react";
-import {
-  CustomerGate,
-  RatingLine,
-  Stars,
-  useCustomer,
-  useLoad,
-  type Customer,
-} from "@/components/customer/CustomerScreen";
+import { useCallback, useMemo } from "react";
+import { CustomerGate, useCustomer, useLoad, type Customer } from "@/components/customer/CustomerScreen";
+import { RatingSummaryView, ReviewList } from "@/components/ratings/RatingViews";
+import { useRatingsMessages } from "@/components/ratings/useRatingsMessages";
 import { Loading } from "@/components/Loading";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { MapPinIcon, RetryIcon } from "@/components/ui/icons";
 import { Badge, Notice } from "@/components/ui/Notice";
-import { BackLink, ROW, ROWS, Screen, Section, Title } from "@/components/ui/Screen";
+import { BackLink, Screen, Section, Title } from "@/components/ui/Screen";
 import { useLocale } from "@/i18n/I18nProvider";
 import { isPincode } from "@/lib/api/customer";
 import { classify } from "@/lib/api/errors";
+import { ratingsApi } from "@/lib/api/ratings";
 import { rupees } from "@/lib/money";
+import { useServices } from "@/lib/services";
 import { useIsOnline } from "@/lib/useIsOnline";
 
-/** One worker: their trades, rating and reviews, and the way to book them. ?id= is the listing. */
+/**
+ * One worker: their trades and rate, the way to book them, and two separate
+ * blocks: what mentors verified, and what customers said. The two are never
+ * combined. ?id= is the listing.
+ */
 export default function WorkerProfilePage() {
   return (
     <CustomerGate>
@@ -45,11 +46,14 @@ function searchAddress(params: URLSearchParams) {
   return skill && pincode && isPincode(pincode) ? `/customer/?skill=${skill}&pincode=${pincode}` : "/customer/";
 }
 
-function ProfileFor({ customer: { client } }: { customer: Customer }) {
+function ProfileFor({ customer: { client, session } }: { customer: Customer }) {
   const t = useTranslations("customer.worker");
   const tResults = useTranslations("results");
   const tFind = useTranslations("customer.find");
   const { locale } = useLocale();
+  const { r } = useRatingsMessages();
+  const { api } = useServices();
+  const ratings = useMemo(() => ratingsApi(api, session.userId), [api, session.userId]);
   const params = useSearchParams();
   const online = useIsOnline();
   const id = Number(params.get("id"));
@@ -59,20 +63,18 @@ function ProfileFor({ customer: { client } }: { customer: Customer }) {
     // The listing decides: an unknown or hidden one is a 404. The rest may fail on their own.
     const [worker, rest] = await Promise.all([
       client.worker(id),
-      Promise.allSettled([client.rating(id), client.workerSkills(id), client.reviews(id)]),
+      Promise.allSettled([ratings.summary(id), client.workerSkills(id), ratings.reviews(id)]),
     ]);
     const [rating, trades, reviews] = rest.map((each) => (each.status === "fulfilled" ? each.value : undefined));
     return {
       worker,
-      rating: rating as Awaited<ReturnType<typeof client.rating>> | undefined,
+      rating: rating as Awaited<ReturnType<typeof ratings.summary>> | undefined,
       trades: (trades ?? []) as Awaited<ReturnType<typeof client.workerSkills>>,
-      reviews: reviews as Awaited<ReturnType<typeof client.reviews>> | undefined,
+      reviews: reviews as Awaited<ReturnType<typeof ratings.reviews>> | undefined,
     };
-  }, [client, id]);
+  }, [client, ratings, id]);
   const [loaded, retry] = useLoad(Number.isInteger(id) && id > 0 ? load : null);
 
-  const date = (when: string) =>
-    new Intl.DateTimeFormat(`${locale}-IN`, { dateStyle: "medium" }).format(new Date(when));
   const back = <BackLink href={searchAddress(params)}>{t("back")}</BackLink>;
   const gone =
     !(Number.isInteger(id) && id > 0) || (loaded.state === "failed" && classify(loaded.error) === "permanent");
@@ -144,11 +146,6 @@ function ProfileFor({ customer: { client } }: { customer: Customer }) {
           )}
         </div>
 
-        <div className="grid gap-1 border-t border-line pt-4">
-          <h2 className="text-base font-semibold text-muted">{t("ratingLabel")}</h2>
-          {rating ? <RatingLine rating={rating} large /> : <p className="text-muted">{t("noReviews")}</p>}
-        </div>
-
         {trades.length > 0 && (
           <div className="grid gap-2 border-t border-line pt-4">
             <h2 className="text-base font-semibold text-muted">{t("trades")}</h2>
@@ -172,22 +169,24 @@ function ProfileFor({ customer: { client } }: { customer: Customer }) {
         )}
       </Card>
 
-      <Section id="reviews" title={t("reviewsTitle")}>
-        {!reviews || reviews.length === 0 ? (
-          <p className="mt-3 text-muted">{t("noReviews")}</p>
+      {/* Two separate grades, side by side on a wide screen: never averaged into one. */}
+      <div className="sm:grid sm:grid-cols-2 sm:gap-x-8">
+        <Section id="mentor-verified" title={r.profile.mentorTitle}>
+          {/* No mentor-verified data about a listing reaches the marketplace yet: say so, show nothing made up. */}
+          <p className="mt-3 text-muted">{r.profile.mentorNone}</p>
+        </Section>
+
+        <Section id="customer-rating" title={r.profile.customerTitle}>
+          {rating ? <RatingSummaryView summary={rating} /> : <p className="mt-3 text-muted">{r.noRatings}</p>}
+        </Section>
+      </div>
+      <p className="mt-4 text-sm text-muted">{r.profile.separate}</p>
+
+      <Section id="reviews" title={r.profile.latest}>
+        {reviews ? (
+          <ReviewList first={reviews} next={(page) => ratings.reviews(worker.id, page)} empty={r.profile.noReviews} />
         ) : (
-          <ul className={`mt-3 ${ROWS}`}>
-            {reviews.map((review) => (
-              <li key={review.id} className={`${ROW} grid gap-1.5`}>
-                <p className="flex flex-wrap items-center gap-x-2">
-                  <Stars rating={review.rating} />
-                  <strong className="font-semibold">{t("rating", { rating: review.rating })}</strong>
-                  <span className="text-sm text-muted">{date(review.createdAt)}</span>
-                </p>
-                {review.comment && <p className="whitespace-pre-wrap">{review.comment}</p>}
-              </li>
-            ))}
-          </ul>
+          <p className="mt-3 text-muted">{r.profile.noReviews}</p>
         )}
       </Section>
     </Screen>

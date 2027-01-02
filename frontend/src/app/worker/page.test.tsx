@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/i18n/I18nProvider";
 import hi from "@/i18n/messages/hi.json";
+import ratingsLink from "@/i18n/messages/ratings/link/hi.json";
 import WorkerPage from "./page";
 
 const services = vi.hoisted(() => ({
@@ -86,6 +87,20 @@ describe("worker home", () => {
     render(<WorkerPage />, { wrapper: I18nProvider });
     await screen.findByText(hi.results.empty);
     expect(screen.queryByRole("link", { name: hi.jobPhotos.title })).toBeNull();
+  });
+
+  it("linksToCustomerRatingsOnlyWhenBookingsAreOn", async () => {
+    services.outbox.list.mockResolvedValue([]);
+    vi.stubEnv("NEXT_PUBLIC_BOOKINGS_ENABLED", "true");
+    render(<WorkerPage />, { wrapper: I18nProvider });
+    const link = await screen.findByRole("link", { name: ratingsLink.workerHome });
+    expect(link.getAttribute("href")).toBe("/worker/feedback/");
+
+    cleanup();
+    vi.stubEnv("NEXT_PUBLIC_BOOKINGS_ENABLED", "false");
+    render(<WorkerPage />, { wrapper: I18nProvider });
+    await screen.findByText(hi.results.empty);
+    expect(screen.queryByRole("link", { name: ratingsLink.workerHome })).toBeNull();
   });
 
   it("linksToMyPassportWhenPassportsAreOn", async () => {
