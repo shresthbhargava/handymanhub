@@ -194,7 +194,7 @@ describe("login", () => {
     replace.mockClear();
     vi.stubEnv("NEXT_PUBLIC_MARKETPLACE_ENABLED", "true");
     logInAsCustomer();
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/customer/"));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/customer/home/"));
   });
 
   it("customerModeSaysBookingOpensAfterThePilot", () => {
