@@ -5,6 +5,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { API_BASE_URL, ApiClient } from "./api/client";
 import type { Role } from "./api/types";
 import { openDb } from "./db";
+import { CUSTOMER_HOME } from "./customerHome";
 import { marketplaceEnabled } from "./marketplaceEnabled";
 import { Outbox } from "./outbox/outbox";
 import { SessionStore, type Session } from "./session/session";
@@ -24,7 +25,7 @@ export const ROLE_HOME: Record<Role, string> = {
   ASSESSOR: "/assessor/",
   ADMIN: "/admin/",
   get CUSTOMER() {
-    return marketplaceEnabled() ? "/customer/" : "/";
+    return marketplaceEnabled() ? CUSTOMER_HOME : "/";
   },
 };
 

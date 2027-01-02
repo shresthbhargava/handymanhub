@@ -1,0 +1,43 @@
+{
+  "title": "Hire a skilled worker for your home",
+  "lead": "Pick the work, tell us the area, and see workers checked by mentors.",
+  "myBookings": "My bookings",
+  "search": {
+    "title": "Your area",
+    "label": "PIN code or area",
+    "hint": "A 6-digit PIN code, or the name of the area",
+    "submit": "Find workers",
+    "empty": "Enter a PIN code or the name of the area.",
+    "pincodeDigits": "A PIN code has 6 digits."
+  },
+  "trades": {
+    "title": "What work is it?",
+    "electrician": { "name": "Electrician", "other": "बिजली मिस्त्री", "line": "Wiring, switches, fans" },
+    "plumber": { "name": "Plumber", "other": "प्लंबर", "line": "Taps, pipes, water tanks" },
+    "mason": { "name": "Mason", "other": "राजमिस्त्री", "line": "Brickwork, plastering" },
+    "carpenter": { "name": "Carpenter", "other": "बढ़ई", "line": "Doors, wardrobes, furniture" },
+    "painter": { "name": "Painter", "other": "पेंटर", "line": "Painting inside and outside" }
+  },
+  "jobs": {
+    "title": "Common jobs",
+    "ceilingFan": "Fit a ceiling fan",
+    "mcb": "Replace a faulty MCB",
+    "tap": "Fix a leaking tap",
+    "plaster": "Plaster a wall",
+    "doorFrame": "Fit a door frame",
+    "paintRoom": "Paint a room"
+  },
+  "how": {
+    "title": "How booking works",
+    "choose": "Choose a trade and area.",
+    "see": "See mentor-verified workers, their customer rating and ₹/day.",
+    "book": "Book and message the worker in the app.",
+    "pay": "Pay the worker in cash and rate the job."
+  },
+  "trust": {
+    "title": "Why you can trust it",
+    "mentors": "Skills checked by experienced mentors",
+    "noPhones": "No phone numbers shared; talk in the app",
+    "cash": "Pay the worker directly in cash"
+  }
+}

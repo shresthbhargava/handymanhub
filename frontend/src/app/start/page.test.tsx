@@ -52,7 +52,7 @@ describe("start", () => {
     vi.stubEnv("NEXT_PUBLIC_MARKETPLACE_ENABLED", "true");
     state.session = { userId: 2, role: "CUSTOMER", name: "Meena", refreshToken: "r" };
     renderStart();
-    expect(replace).toHaveBeenCalledWith("/customer/");
+    expect(replace).toHaveBeenCalledWith("/customer/home/");
   });
 
   it("sendsASignedOutVisitorToLogIn", () => {

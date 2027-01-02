@@ -14,7 +14,7 @@ describe("ROLE_HOME", () => {
     vi.stubEnv("NEXT_PUBLIC_MARKETPLACE_ENABLED", "false");
     expect(ROLE_HOME.CUSTOMER).toBe("/");
     vi.stubEnv("NEXT_PUBLIC_MARKETPLACE_ENABLED", "true");
-    expect(ROLE_HOME.CUSTOMER).toBe("/customer/");
+    expect(ROLE_HOME.CUSTOMER).toBe("/customer/home/");
     expect(ROLE_HOME.WORKER).toBe("/worker/");
   });
 });
