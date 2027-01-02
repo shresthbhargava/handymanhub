@@ -2,6 +2,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 // Hindi is the default, so these are the strings a first visit shows.
 import hi from "../src/i18n/messages/hi.json" with { type: "json" };
+import search from "../src/i18n/messages/search/hi.json" with { type: "json" };
 import { ADMIN, api } from "./fixtures";
 
 // The e2e stack runs without the pilot profile, so the marketplace is open there,
@@ -51,19 +52,19 @@ test("customerBooksAWorker", async ({ page }) => {
   await page.getByLabel(hi.login.password).fill(customer.password);
   await page.getByRole("button", { name: hi.login.submit }).click();
   await expect(page).toHaveURL("/customer/");
-  await expect(page.getByRole("heading", { level: 1, name: t.find.title })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: search.title })).toBeVisible();
 
   // Search by trade and pincode.
-  await page.getByLabel(t.find.trade).selectOption({ label: trade.name });
-  await page.getByLabel(t.find.pincode).fill(pincode);
-  await page.getByRole("button", { name: t.find.search }).click();
+  await page.getByLabel(search.form.trade).selectOption({ label: trade.name });
+  await page.getByLabel(search.form.where).fill(pincode);
+  await page.getByRole("button", { name: search.form.search }).click();
   const card = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name }) });
   await expect(card).toBeVisible();
-  await expect(card.getByText(t.worker.noReviews)).toBeVisible();
-  await expect(card.getByText(fill(t.worker.area, { pincode }))).toBeVisible();
+  await expect(card.getByText(search.card.noRatings)).toBeVisible();
+  await expect(card.getByText(fill(search.card.area, { pincode }))).toBeVisible();
 
   // The profile, then book from it.
-  await card.getByRole("link", { name: fill(t.worker.see, { name }) }).click();
+  await card.getByRole("link", { name: fill(search.card.see, { name }) }).click();
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
   await page.getByRole("link", { name: fill(t.worker.book, { name }) }).click();
   await expect(page.getByRole("heading", { level: 1, name: fill(t.book.title, { name }) })).toBeVisible();
