@@ -1,6 +1,6 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { expect, test, type Page, type Request } from "@playwright/test";
-import type { MentorSummary, PilotWorker } from "../src/lib/api/types";
+import type { MentorSummary, PilotWorker, TradeResponse } from "../src/lib/api/types";
 // Hindi is the default, so these are the strings a first visit shows.
 import hi from "../src/i18n/messages/hi.json" with { type: "json" };
 import { ADMIN, api, pinToken, seedPilot } from "./fixtures";
@@ -160,6 +160,46 @@ test("adminOnboardsAWorkerWhoCanThenLogIn", async ({ page }) => {
   await page.getByRole("button", { name: hi.login.submit }).click();
   await expect(page).toHaveURL("/worker/");
   await expect(page.getByRole("heading", { level: 1, name: fill(hi.home.greeting, worker.name) })).toBeVisible();
+});
+
+test("aMentorsNewTradeIsMadeInTheFormAndAnAlikeOneIsChosen", async ({ page }) => {
+  const suffix = randomBytes(3).toString("hex").toUpperCase();
+  const trade = { nameHi: `पत्थर तराशी ${suffix}`, nameEn: `Stone carving ${suffix}` };
+  const mentor = { name: unique("Mentor"), phone: newPhone(), pin: digits(6) };
+  await openOnboard(page);
+  await page.getByRole("tab", { name: t.tabs.mentor }).click();
+
+  await field(page, t.trade).selectOption({ label: t.newTradeOption });
+  await field(page, t.nameHi).fill(trade.nameHi);
+  await field(page, t.nameEn).fill(trade.nameEn);
+  await expect(field(page, t.tradeCode)).toHaveValue(`STONE_CARVING_${suffix}`);
+  await button(page, t.createTrade).click();
+  await expect(page.getByText(fill(t.added, trade.nameHi))).toBeVisible();
+  await expect(field(page, t.trade).locator("option:checked")).toHaveText(trade.nameHi);
+
+  await field(page, t.name).fill(mentor.name);
+  await field(page, t.phone).fill(mentor.phone);
+  await field(page, t.pin).fill(mentor.pin);
+  await field(page, t.years).fill("20");
+  await button(page, t.createMentor).click();
+  await expect(page.getByText(fill(t.created, mentor.name))).toBeVisible();
+  await expect(page.getByText(t.newTradeAdded)).toBeVisible();
+  const made = (await adminGet<TradeResponse[]>("/api/v1/trades")).find((each) => each.nameEn === trade.nameEn)!;
+  const mentors = await adminGet<MentorSummary[]>("/api/v1/admin/mentors");
+  expect(mentors.find((m) => m.name === mentor.name)?.tradeId).toBe(made.id);
+
+  // The same trade, spelled differently, is chosen instead of made again.
+  await field(page, t.trade).selectOption({ label: t.newTradeOption });
+  await field(page, t.nameHi).fill(`  ${trade.nameHi.replace(" ", "  ")} `);
+  await field(page, t.nameEn).fill(trade.nameEn.toLowerCase());
+  await button(page, t.createTrade).click();
+  await expect(page.getByText(fill(t.tradeExists, trade.nameHi))).toBeVisible();
+  await expect(field(page, t.trade)).toHaveValue(String(made.id));
+
+  await page.getByRole("link", { name: fill(t.addTasksFor, trade.nameHi) }).click();
+  await expect(page).toHaveURL(`/admin/catalogue/?trade=${made.code}`);
+  await expect(field(page, t.trade)).toHaveValue(String(made.id));
+  await expect(page.getByText(t.noTasks)).toBeVisible();
 });
 
 test("onboardingRetryReusesTheListing", async ({ page }) => {

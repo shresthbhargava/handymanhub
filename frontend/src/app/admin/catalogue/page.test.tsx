@@ -24,7 +24,11 @@ vi.mock("@/lib/services", () => ({
   useStoredSession: () => admin,
   ROLE_HOME: { ADMIN: "/admin/" },
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }) }));
+const query = vi.hoisted(() => ({ search: "" }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(query.search),
+}));
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => (
     <a href={href} {...rest}>
@@ -34,7 +38,10 @@ vi.mock("next/link", () => ({
 }));
 vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  query.search = "";
+});
 
 describe("admin catalogue", () => {
   it("linksASkillToATrade", async () => {
@@ -47,5 +54,16 @@ describe("admin catalogue", () => {
     expect((await screen.findByText(new RegExp(hi.admin.saved.replace("{name}", "Wiring")))).textContent).toBeDefined();
     expect(picker.value).toBe("2");
     expect(services.api.request).toHaveBeenCalledWith("PATCH", "/api/v1/skills/9", { tradeId: 2 }, expect.anything());
+  });
+
+  it("opensTheTradeItIsLinkedTo", async () => {
+    query.search = "trade=ELEC";
+    render(<CataloguePage />, { wrapper: I18nProvider });
+
+    const picker = await screen.findByRole<HTMLSelectElement>("combobox", { name: hi.admin.trade });
+    expect(picker.value).toBe("2");
+    expect(await screen.findByText(hi.admin.noTasks)).toBeDefined();
+    fireEvent.change(picker, { target: { value: "" } });
+    expect(picker.value).toBe("");
   });
 });

@@ -98,6 +98,7 @@ const MESSAGES: [RegExp, Problem][] = [
   [/^Trade not found/, "tradeId"],
   [/^Mentor profile not found/, "supervisor"],
   [/^(Trade|Task) code already exists$/, "codeTaken"],
+  [/^Trade name already exists$/, "tradeExists"],
   [/^rubricJson/, "rubricInvalid"],
 ];
 

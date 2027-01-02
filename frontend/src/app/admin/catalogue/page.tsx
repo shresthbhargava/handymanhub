@@ -1,7 +1,17 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { createContext, useContext, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
+import {
+  createContext,
+  Suspense,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { AdminScreen } from "@/components/admin/AdminScreen";
 import { Alerts, Input, only, PLAIN_FIELDSET, Select } from "@/components/admin/fields";
 import { LoadFailed } from "@/components/admin/LoadFailed";
@@ -46,7 +56,16 @@ import { Badge, Notice } from "@/components/ui/Notice";
 import { ROW, ROWS } from "@/components/ui/Screen";
 
 export default function CataloguePage() {
-  return <AdminScreen title="catalogue">{(userId) => <Catalogue userId={userId} />}</AdminScreen>;
+  return (
+    <AdminScreen title="catalogue">
+      {(userId) => (
+        // A static export knows the query string only in the browser.
+        <Suspense fallback={<Loading />}>
+          <Catalogue userId={userId} />
+        </Suspense>
+      )}
+    </AdminScreen>
+  );
 }
 
 type Named = { nameEn: string; nameHi: string };
@@ -109,7 +128,10 @@ function Catalogue({ userId }: { userId: number }) {
 function Trades({ userId }: { userId: number }) {
   const t = useTranslations("admin");
   const trades = useOnline<TradeResponse[]>(userId, "/api/v1/trades");
-  const [tradeId, setTradeId] = useState("");
+  // ?trade=CODE opens that trade, as Add a person links to a trade it has just made.
+  const linked = useSearchParams().get("trade");
+  const [chosen, setTradeId] = useState<string | null>(null);
+  const tradeId = chosen ?? String(trades.data?.find((each) => each.code === linked)?.id ?? "");
   // Changing trade while a task is being saved would lose its answer.
   const { sending } = useSaving();
 

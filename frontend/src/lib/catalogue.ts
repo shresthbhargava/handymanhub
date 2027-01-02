@@ -1,3 +1,5 @@
+import { ApiError } from "./api/errors";
+import type { TradeResponse } from "./api/types";
 import { problemsFrom, type Problem } from "./onboarding";
 
 // ---- The rubric: the 1A array of {id, textEn, textHi} ----
@@ -86,12 +88,43 @@ const MAX_TRADE_CODE = 40;
 
 export type TradeFields = { code: string; nameEn: string; nameHi: string };
 
+// As TradeRequestDto: an English name in Latin letters, a Hindi one with Devanagari in it.
+const NAME_EN = /^[A-Za-z][A-Za-z0-9 &()/.,'-]*$/;
+const NAME_HI = /^(?=.*[\u0900-\u097F])[\u0900-\u097F\u200C\u200DA-Za-z0-9 &()/.,'-]+$/;
+const goodName = (name: string, pattern: RegExp) => {
+  const tidy = tidyName(name);
+  return tidy.length >= 2 && tidy.length <= 100 && pattern.test(tidy);
+};
+
+/** What the server stores: NFC, single spaces, none around. */
+export const tidyName = (name: string) => name.normalize("NFC").trim().replace(/\s+/g, " ");
+
 export function tradeProblems({ code, nameEn, nameHi }: TradeFields): Problem[] {
   const problems: Problem[] = [];
   if (!CODE.test(code) || code.length > MAX_TRADE_CODE) problems.push("code");
-  if (nameEn.trim() === "") problems.push("nameEn");
-  if (nameHi.trim() === "") problems.push("nameHi");
+  if (!goodName(nameEn, NAME_EN)) problems.push("nameEn");
+  if (!goodName(nameHi, NAME_HI)) problems.push("nameHi");
   return problems;
+}
+
+/** A trade code made from its English name: capitals, digits and _, starting with a letter. */
+export function codeFromName(nameEn: string): string {
+  const words = nameEn
+    .normalize("NFKD")
+    .replace(/[^ -~]/g, "")
+    .toUpperCase()
+    .split(/[^A-Z0-9]+/)
+    .filter(Boolean);
+  if (words.length === 0) return "";
+  const code = (/^[A-Z]/.test(words[0]) ? "" : "T_") + words.join("_");
+  return code.slice(0, MAX_TRADE_CODE).replace(/_+$/, "");
+}
+
+/** The trade a 409 says is already there, if it names one. */
+export function existingTrade(e: unknown): TradeResponse | null {
+  if (!(e instanceof ApiError) || e.status !== 409) return null;
+  const existing = (e.body as { existing?: TradeResponse } | null)?.existing;
+  return existing && typeof existing.id === "number" ? existing : null;
 }
 
 /** As the form holds them: difficulty is the chosen option's value. */

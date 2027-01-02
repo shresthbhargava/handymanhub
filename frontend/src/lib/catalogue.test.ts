@@ -3,6 +3,8 @@ import { ApiError } from "./api/errors";
 import {
   addRow,
   catalogueProblemsFrom,
+  codeFromName,
+  existingTrade,
   moveRow,
   readRubric,
   removeRow,
@@ -145,8 +147,47 @@ describe("trade and task forms", () => {
   it("checksTheTradeFieldsAsTheServerDoes", () => {
     expect(tradeProblems({ code: "WIRING_2", nameEn: "Wiring", nameHi: "वायरिंग" })).toEqual([]);
     expect(tradeProblems({ code: "wiring", nameEn: " ", nameHi: "" })).toEqual(["code", "nameEn", "nameHi"]);
-    expect(tradeProblems({ code: "A", nameEn: "x", nameHi: "x" })).toEqual(["code"]);
-    expect(tradeProblems({ code: "A".repeat(41), nameEn: "x", nameHi: "x" })).toEqual(["code"]);
+    expect(tradeProblems({ code: "A", nameEn: "Wiring", nameHi: "वायरिंग" })).toEqual(["code"]);
+    expect(tradeProblems({ code: "A".repeat(41), nameEn: "Wiring", nameHi: "वायरिंग" })).toEqual(["code"]);
+  });
+
+  it("checksEachNameIsInItsOwnScript", () => {
+    const ok = { code: "AC_REPAIR", nameEn: "AC & fridge repair", nameHi: "AC और फ्रिज मरम्मत" };
+    expect(tradeProblems(ok)).toEqual([]);
+    expect(tradeProblems({ ...ok, nameEn: "बढ़ई", nameHi: "Carpenter" })).toEqual(["nameEn", "nameHi"]);
+    expect(tradeProblems({ ...ok, nameEn: "C", nameHi: "ब" })).toEqual(["nameEn", "nameHi"]);
+    expect(tradeProblems({ ...ok, nameEn: "<b>Tiles</b>", nameHi: "टाइल<" })).toEqual(["nameEn", "nameHi"]);
+    expect(tradeProblems({ ...ok, nameEn: "x".repeat(101) })).toEqual(["nameEn"]);
+  });
+});
+
+describe("codeFromName", () => {
+  it("makesAnUpperSnakeAsciiCode", () => {
+    expect(codeFromName("Tile fitter")).toBe("TILE_FITTER");
+    expect(codeFromName("  AC & fridge   repair ")).toBe("AC_FRIDGE_REPAIR");
+    expect(codeFromName("Café-owner's helper")).toBe("CAFE_OWNER_S_HELPER");
+  });
+
+  it("startsWithALetterAndFitsTheColumn", () => {
+    expect(codeFromName("3D printing")).toBe("T_3D_PRINTING");
+    expect(codeFromName("x".repeat(60))).toBe("X".repeat(40));
+    expect(codeFromName("a ".repeat(30)).length).toBeLessThanOrEqual(40);
+    expect(codeFromName("a ".repeat(30)).endsWith("_")).toBe(false);
+    expect(codeFromName("बढ़ई")).toBe("");
+  });
+});
+
+describe("existingTrade", () => {
+  const trade = { id: 4, code: "TILES", nameEn: "Tiles", nameHi: "टाइल" };
+
+  it("readsTheTradeAConflictNames", () => {
+    expect(existingTrade(new ApiError(409, { message: "Trade name already exists", existing: trade }))).toEqual(trade);
+  });
+
+  it("isNullForAnythingElse", () => {
+    expect(existingTrade(new ApiError(409, { message: "Trade code already exists" }))).toBeNull();
+    expect(existingTrade(new ApiError(400, { existing: trade }))).toBeNull();
+    expect(existingTrade(new Error("offline"))).toBeNull();
   });
 
   it("checksTheTaskFields", () => {
@@ -181,6 +222,7 @@ describe("catalogueProblemsFrom", () => {
   it("namesTheFieldOrTheConflict", () => {
     expect(catalogueProblemsFrom(new ApiError(409, { message: "Trade code already exists" }))).toEqual(["codeTaken"]);
     expect(catalogueProblemsFrom(new ApiError(409, { message: "Task code already exists" }))).toEqual(["codeTaken"]);
+    expect(catalogueProblemsFrom(new ApiError(409, { message: "Trade name already exists" }))).toEqual(["tradeExists"]);
     expect(
       catalogueProblemsFrom(new ApiError(400, { message: "rubricJson must be an array of {id, textEn, textHi}" })),
     ).toEqual(["rubricInvalid"]);

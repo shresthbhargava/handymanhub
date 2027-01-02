@@ -6,15 +6,20 @@ import type { MentorSummary, TradeResponse } from "@/lib/api/types";
 import type { Problem } from "@/lib/onboarding";
 import { only, Select } from "./fields";
 
+/** The value of the option that opens a new trade's fields. */
+export const NEW_TRADE = "new";
+
 export function TradeSelect(props: {
   trades: TradeResponse[];
   value: string;
   onChange: (value: string) => void;
   problems?: Problem[];
+  /** Offers a new trade after the list. */
+  allowNew?: boolean;
 }) {
   const t = useTranslations("admin");
   const { locale } = useLocale();
-  const { trades, ...select } = props;
+  const { trades, allowNew, ...select } = props;
   return (
     <Select label={t("trade")} {...select}>
       <option value="">{t("chooseTrade")}</option>
@@ -23,6 +28,7 @@ export function TradeSelect(props: {
           {locale === "hi" ? trade.nameHi : trade.nameEn}
         </option>
       ))}
+      {allowNew && <option value={NEW_TRADE}>{t("newTradeOption")}</option>}
     </Select>
   );
 }
