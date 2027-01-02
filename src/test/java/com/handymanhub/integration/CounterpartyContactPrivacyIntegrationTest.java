@@ -92,6 +92,8 @@ class CounterpartyContactPrivacyIntegrationTest extends AbstractIntegrationTest 
                 "/api/v1/workers/available?pincode=" + pincode,
                 "/api/v1/workers/contractor/" + contractorId,
                 "/api/v1/workers/search?skillId=" + skillId + "&pincode=" + pincode,
+                "/api/v1/workers/find?skillId=" + skillId + "&pincode=" + pincode,
+                "/api/v1/workers/find?area=" + pincode.substring(0, 3) + "&minRating=4&verifiedOnly=false",
                 "/api/v1/workers/" + workerId + "/skills",
                 "/api/v1/reviews/worker/" + workerId,
                 "/api/v1/contractors",
