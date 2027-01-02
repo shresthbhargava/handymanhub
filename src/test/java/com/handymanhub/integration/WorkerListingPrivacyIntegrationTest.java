@@ -74,7 +74,7 @@ class WorkerListingPrivacyIntegrationTest extends AbstractIntegrationTest {
                 assertEquals(HttpStatus.OK, response.getStatusCode(), url);
                 JsonNode listing = listing(response);
                 assertEquals(id, listing.get("id").asLong(), url);
-                assertTrue(listing.get("phone").isNull(), url);
+                assertFalse(listing.has("phone"), url);
                 assertFalse(response.getBody().contains(phone), url);
             }
             assertEquals(phone, listing(read(url, admin)).get("phone").asText(), url);

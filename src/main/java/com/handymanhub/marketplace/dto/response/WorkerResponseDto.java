@@ -1,12 +1,15 @@
 package com.handymanhub.marketplace.dto.response;
 
 import java.math.BigDecimal;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.LocalDateTime;
 
 public class WorkerResponseDto {
 
     private Long id;
     private String name;
+    // Admins only: left out of the JSON for everyone else.
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private String phone;
     private String pincode;
     private BigDecimal dailyRate;

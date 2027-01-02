@@ -1,12 +1,17 @@
 package com.handymanhub.marketplace.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.LocalDateTime;
 
 public class ContractorResponseDto {
 
     private Long id;
     private String name;
+    // Admins only: left out of the JSON for everyone else.
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private String phone;
+    // Admins only: left out of the JSON for everyone else.
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private String email;
     private String pincode;
     private String companyName;
