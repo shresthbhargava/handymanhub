@@ -296,15 +296,19 @@ class MyBookingsIntegrationTest extends AbstractIntegrationTest {
         assertNull(completedAt(id));
     }
 
+    // Asking again for the status a booking already has is a repeat, not a move
+    // (see the double-tap tests below). A booking cancelled by no one known is not
+    // the worker's decline, so CANCELLED > CANCELLED stays refused here.
     @Test
     void everyOtherTransitionIsRefused() {
         Set<String> allowed = Set.of("PENDING>CONFIRMED", "PENDING>CANCELLED",
-                "CONFIRMED>IN_PROGRESS", "IN_PROGRESS>COMPLETED");
+                "CONFIRMED>IN_PROGRESS", "IN_PROGRESS>COMPLETED",
+                "CONFIRMED>CONFIRMED", "IN_PROGRESS>IN_PROGRESS", "COMPLETED>COMPLETED");
         long id = bookOn(worker, today);
 
         for (String from : STATUSES) {
             for (String next : STATUSES) {
-                jdbc.update("UPDATE bookings SET status = ? WHERE id = ?", from, id);
+                jdbc.update("UPDATE bookings SET status = ?, cancelled_by = NULL WHERE id = ?", from, id);
                 ResponseEntity<String> response = move(worker.token(), id, next);
                 String step = from + ">" + next;
                 if (allowed.contains(step)) {
@@ -345,7 +349,148 @@ class MyBookingsIntegrationTest extends AbstractIntegrationTest {
         assertEquals("PENDING", statusOf(id));
     }
 
+    // ── who cancelled ────────────────────────────────────────────
+
+    @Test
+    void aDeclineIsRecordedAsTheWorkersAndACancelAsTheCustomersOrAdmins() throws Exception {
+        long declined = book(worker);
+        long cancelled = book(worker);
+        long byAdmin = book(worker);
+
+        move(worker.token(), declined, "CANCELLED");
+        cancel(cancelled);
+        send(HttpMethod.PATCH, "/api/v1/bookings/" + byAdmin + "/cancel", admin.token(), null);
+
+        assertEquals("WORKER", cancelledBy(declined));
+        assertEquals("CUSTOMER", cancelledBy(cancelled));
+        assertEquals("ADMIN", cancelledBy(byAdmin));
+        // The customer sees who it was.
+        JsonNode mine = json.readTree(send(HttpMethod.GET, "/api/v1/bookings/" + declined, customer.token(), null)
+                .getBody());
+        assertEquals("CANCELLED", mine.get("status").asText());
+        assertEquals("WORKER", mine.get("cancelledBy").asText());
+        assertTrue(json.readTree(send(HttpMethod.GET, "/api/v1/bookings/" + book(worker), customer.token(), null)
+                .getBody()).get("cancelledBy").isNull());
+    }
+
+    // ── double taps ──────────────────────────────────────────────
+
+    @Test
+    void aSecondTapOfTheSameStepAnswersTheSameAndChangesNothing() throws Exception {
+        long id = bookOn(worker, today);
+
+        for (String next : List.of("CONFIRMED", "IN_PROGRESS", "COMPLETED")) {
+            ResponseEntity<String> first = move(worker.token(), id, next);
+            Instant firstCompleted = completedAt(id);
+            clock.set(clock.instant().plusSeconds(60));
+            ResponseEntity<String> again = move(worker.token(), id, next);
+
+            assertEquals(HttpStatus.OK, first.getStatusCode(), next);
+            assertEquals(HttpStatus.OK, again.getStatusCode(), next + " " + again.getBody());
+            assertEquals(json.readTree(first.getBody()), json.readTree(again.getBody()), next);
+            assertEquals(next, statusOf(id));
+            assertEquals(firstCompleted, completedAt(id), next);
+        }
+    }
+
+    @Test
+    void aSecondDeclineIsARepeatButDecliningACustomersCancelIsNot() {
+        long declined = book(worker);
+        assertEquals(HttpStatus.OK, move(worker.token(), declined, "CANCELLED").getStatusCode());
+        assertEquals(HttpStatus.OK, move(worker.token(), declined, "CANCELLED").getStatusCode());
+        assertEquals("WORKER", cancelledBy(declined));
+
+        long cancelled = book(worker);
+        cancel(cancelled);
+        assertEquals(HttpStatus.CONFLICT, move(worker.token(), cancelled, "CANCELLED").getStatusCode());
+        assertEquals("CUSTOMER", cancelledBy(cancelled));
+    }
+
+    @Test
+    void aCustomersSecondCancelIsARepeatButNotOverAWorkersDecline() {
+        long id = book(worker);
+        assertEquals(HttpStatus.OK, cancel(id).getStatusCode());
+        assertEquals(HttpStatus.OK, cancel(id).getStatusCode());
+        assertEquals("CUSTOMER", cancelledBy(id));
+
+        long declined = book(worker);
+        move(worker.token(), declined, "CANCELLED");
+        assertEquals(HttpStatus.CONFLICT, cancel(declined).getStatusCode());
+        assertEquals("WORKER", cancelledBy(declined));
+    }
+
     // ── races ────────────────────────────────────────────────────
+
+    @Test
+    void twoAcceptsAtOnceBothSucceedAndConfirmOnce() throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            for (int round = 0; round < 10; round++) {
+                long id = book(worker);
+                CyclicBarrier together = new CyclicBarrier(2);
+                List<Future<ResponseEntity<String>>> accepts = new ArrayList<>();
+                for (int i = 0; i < 2; i++) {
+                    accepts.add(pool.submit(() -> {
+                        together.await();
+                        return move(worker.token(), id, "CONFIRMED");
+                    }));
+                }
+                for (Future<ResponseEntity<String>> accept : accepts) {
+                    ResponseEntity<String> answer = accept.get(30, TimeUnit.SECONDS);
+                    assertEquals(HttpStatus.OK, answer.getStatusCode(), "round " + round + ": " + answer.getBody());
+                    assertEquals("CONFIRMED", json.readTree(answer.getBody()).get("status").asText());
+                }
+                assertEquals("CONFIRMED", statusOf(id));
+                assertNull(cancelledBy(id));
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    // The customer may cancel a CONFIRMED booking, so an accept that wins is then
+    // cancelled; one that loses finds it cancelled and is a 409. Either way the
+    // booking ends cancelled by the customer.
+    @Test
+    void anAcceptRacingACustomersCancelEndsCancelledByTheCustomer() throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            for (int round = 0; round < 10; round++) {
+                long id = book(worker);
+                CyclicBarrier together = new CyclicBarrier(2);
+                Future<Integer> accept = pool.submit(() -> {
+                    together.await();
+                    return move(worker.token(), id, "CONFIRMED").getStatusCode().value();
+                });
+                Future<Integer> cancel = pool.submit(() -> {
+                    together.await();
+                    return cancel(id).getStatusCode().value();
+                });
+
+                int accepted = accept.get(30, TimeUnit.SECONDS);
+                int cancelled = cancel.get(30, TimeUnit.SECONDS);
+
+                String outcome = "round " + round + ": accept " + accepted + ", cancel " + cancelled;
+                assertEquals(200, cancelled, outcome);
+                assertTrue(accepted == 200 || accepted == 409, outcome);
+                assertEquals("CANCELLED", statusOf(id), outcome);
+                assertEquals("CUSTOMER", cancelledBy(id), outcome);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void anAcceptWaitsForACustomersCancelAndThenIsRefused() throws Exception {
+        long id = book(worker);
+
+        int result = whileTheBookingIsLocked(id, "CANCELLED",
+                () -> move(worker.token(), id, "CONFIRMED").getStatusCode().value());
+
+        assertEquals(409, result);
+        assertEquals("CANCELLED", statusOf(id));
+    }
 
     @Test
     void aWorkersStartWaitsForACustomersCancelAndThenIsRefused() throws Exception {
@@ -498,6 +643,10 @@ class MyBookingsIntegrationTest extends AbstractIntegrationTest {
 
     private String statusOf(long id) {
         return jdbc.queryForObject("SELECT status FROM bookings WHERE id = ?", String.class, id);
+    }
+
+    private String cancelledBy(long id) {
+        return jdbc.queryForObject("SELECT cancelled_by FROM bookings WHERE id = ?", String.class, id);
     }
 
     private Instant completedAt(long id) {

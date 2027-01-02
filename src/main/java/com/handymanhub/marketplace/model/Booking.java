@@ -23,6 +23,13 @@ public class Booking {
         CANCELLED
     }
 
+    /** Who cancelled a CANCELLED booking: WORKER means the worker declined it. */
+    public enum CancelledBy {
+        CUSTOMER,
+        WORKER,
+        ADMIN
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -69,6 +76,10 @@ public class Booking {
     @Column(name = "cancelled_at")
     private Instant cancelledAt;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "cancelled_by", length = 20)
+    private CancelledBy cancelledBy;
+
     public Booking() {}
 
     public Long getId()                        { return id; }
@@ -108,6 +119,9 @@ public class Booking {
 
     public Instant getCancelledAt()            { return cancelledAt; }
     public void setCancelledAt(Instant at)     { this.cancelledAt = at; }
+
+    public CancelledBy getCancelledBy()        { return cancelledBy; }
+    public void setCancelledBy(CancelledBy by) { this.cancelledBy = by; }
 
     public static Builder builder()            { return new Builder(); }
 

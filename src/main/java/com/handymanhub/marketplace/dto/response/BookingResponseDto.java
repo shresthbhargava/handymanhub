@@ -18,6 +18,8 @@ public class BookingResponseDto {
     private LocalDate scheduledDate;
     private Integer durationDays;
     private Booking.Status status;
+    // Set only on a CANCELLED booking: WORKER means the worker declined it.
+    private Booking.CancelledBy cancelledBy;
     private String address;
     private String notes;
     private LocalDateTime createdAt;
@@ -36,6 +38,7 @@ public class BookingResponseDto {
     public LocalDate getScheduledDate()  { return scheduledDate; }
     public Integer getDurationDays()     { return durationDays; }
     public Booking.Status getStatus()    { return status; }
+    public Booking.CancelledBy getCancelledBy() { return cancelledBy; }
     public String getAddress()           { return address; }
     public String getNotes()             { return notes; }
     public LocalDateTime getCreatedAt()  { return createdAt; }
@@ -57,6 +60,7 @@ public class BookingResponseDto {
         public Builder scheduledDate(LocalDate v)  { dto.scheduledDate = v; return this; }
         public Builder durationDays(Integer v)     { dto.durationDays = v; return this; }
         public Builder status(Booking.Status v)    { dto.status = v; return this; }
+        public Builder cancelledBy(Booking.CancelledBy v) { dto.cancelledBy = v; return this; }
         public Builder address(String v)           { dto.address = v; return this; }
         public Builder notes(String v)             { dto.notes = v; return this; }
         public Builder createdAt(LocalDateTime v)  { dto.createdAt = v; return this; }

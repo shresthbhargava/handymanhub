@@ -185,6 +185,7 @@ public class BookingController {
                 .scheduledDate(b.getScheduledDate())
                 .durationDays(b.getDurationDays())
                 .status(b.getStatus())
+                .cancelledBy(b.getCancelledBy())
                 .address(b.getAddress())
                 .notes(b.getNotes())
                 .createdAt(b.getCreatedAt())

@@ -5,6 +5,7 @@ import com.handymanhub.marketplace.dto.response.BookingResponseDto;
 import com.handymanhub.marketplace.dto.response.MyBookingResponseDto;
 import com.handymanhub.shared.ResourceNotFoundException;
 import com.handymanhub.marketplace.model.Booking;
+import com.handymanhub.marketplace.model.Booking.CancelledBy;
 import com.handymanhub.marketplace.model.Booking.Status;
 import com.handymanhub.marketplace.model.Contractor;
 import com.handymanhub.marketplace.model.Customer;
@@ -223,17 +224,28 @@ public class BookingService {
             }
         }
 
+        CancelledBy by = isAdmin(actor) ? CancelledBy.ADMIN : CancelledBy.CUSTOMER;
+        // A second tap of the same cancel: already done, by the same side.
+        if (newStatus == Status.CANCELLED && alreadyCancelledBy(booking, by)) {
+            return booking;
+        }
         if (newStatus == Status.CANCELLED && !isValidTransition(booking.getStatus(), newStatus)) {
             throw new ConflictException("Cannot cancel a booking that is " + booking.getStatus());
         }
         validateStatusTransition(booking.getStatus(), newStatus);
-        return changeStatus(booking, newStatus);
+        return changeStatus(booking, newStatus, by);
     }
 
     @Transactional
     public Booking cancel(Long id, User actor) {
         Booking booking = lockedBooking(id);
         requireOwnerOrAdmin(booking, actor);
+        CancelledBy by = isAdmin(actor) ? CancelledBy.ADMIN : CancelledBy.CUSTOMER;
+
+        // A second tap (or a retry whose first answer was lost): already done.
+        if (alreadyCancelledBy(booking, by)) {
+            return booking;
+        }
 
         if (booking.getStatus() == Status.IN_PROGRESS ||
                 booking.getStatus() == Status.COMPLETED) {
@@ -245,7 +257,11 @@ public class BookingService {
             throw new ConflictException("Booking is already cancelled");
         }
 
-        return changeStatus(booking, Status.CANCELLED);
+        return changeStatus(booking, Status.CANCELLED, by);
+    }
+
+    private static boolean alreadyCancelledBy(Booking booking, CancelledBy by) {
+        return booking.getStatus() == Status.CANCELLED && booking.getCancelledBy() == by;
     }
 
     // ─── The worker's own bookings ─────────────────────────────
@@ -264,6 +280,12 @@ public class BookingService {
      * Accept (CONFIRMED) or decline (CANCELLED) a PENDING job, start a CONFIRMED
      * one from its scheduled date, or complete one in progress. Only the job's own
      * worker.
+     *
+     * <p>Idempotent: asking for the status the booking already has (a double tap,
+     * or a retry whose answer was lost) answers it unchanged, so two accepts at
+     * once both succeed and confirm it once. A decline repeats only over the
+     * worker's own decline: a booking the customer cancelled is a 409. The row
+     * lock makes every other race end in one winner and a 409.
      */
     @Transactional
     public MyBookingResponseDto moveAsWorker(Long id, Status next, User actor) {
@@ -280,6 +302,11 @@ public class BookingService {
         Booking booking = lockedBooking(id);
 
         Status current = booking.getStatus();
+        boolean repeated = current == next && current != Status.PENDING
+                && (next != Status.CANCELLED || booking.getCancelledBy() == CancelledBy.WORKER);
+        if (repeated) {
+            return toOwnDto(booking);
+        }
         // A worker declines a request; a job already accepted is not theirs to cancel.
         boolean cancellingAccepted = next == Status.CANCELLED && current != Status.PENDING;
         if (cancellingAccepted || !isValidTransition(current, next)) {
@@ -289,7 +316,7 @@ public class BookingService {
                 && LocalDate.now(clock.withZone(INDIA)).isBefore(booking.getScheduledDate())) {
             throw new ConflictException("This job can't start before " + booking.getScheduledDate());
         }
-        return toOwnDto(changeStatus(booking, next));
+        return toOwnDto(changeStatus(booking, next, CancelledBy.WORKER));
     }
 
     private static boolean isOver(Status status) {
@@ -321,7 +348,8 @@ public class BookingService {
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", id));
     }
 
-    private Booking changeStatus(Booking booking, Status next) {
+    /** byIfCancelled is recorded only when next is CANCELLED. */
+    private Booking changeStatus(Booking booking, Status next, CancelledBy byIfCancelled) {
         Status current = booking.getStatus();
         booking.setStatus(next);
         // Microseconds, the precision of the DATETIME(6) columns.
@@ -330,6 +358,7 @@ public class BookingService {
         }
         if (next == Status.CANCELLED) {
             booking.setCancelledAt(clock.instant().truncatedTo(ChronoUnit.MICROS));
+            booking.setCancelledBy(byIfCancelled);
         }
         Booking saved = bookingRepository.save(booking);
         log.info("Booking id={} status changed: {} -> {}", booking.getId(), current, next);
@@ -387,6 +416,8 @@ public class BookingService {
                 .address(b.getAddress())
                 .notes(b.getNotes())
                 .status(b.getStatus())
+                .cancelledBy(b.getCancelledBy())
+                .createdAt(b.getCreatedAt())
                 .build();
     }
 
