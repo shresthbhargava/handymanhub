@@ -146,6 +146,35 @@ class CounterpartyContactPrivacyIntegrationTest extends AbstractIntegrationTest 
         }
     }
 
+    @Test
+    void problemReportsAndSavedAddressesNameNoPhoneOrEmail() throws Exception {
+        TestWorker worker = fixtures.worker(null);
+        String customerPhone = "9" + digits(9);
+        jdbc.update("UPDATE customers SET phone = ? WHERE id = ?", customerPhone, customer.customerId());
+        long bookingId = book(worker.workerListingId());
+        ResponseEntity<String> reported = send(HttpMethod.POST, "/api/v1/me/problems", customer.token(),
+                Map.of("bookingId", bookingId, "category", "NO_SHOW", "description", "The worker did not come."));
+        assertEquals(HttpStatus.CREATED, reported.getStatusCode(), reported.getBody());
+        assertNoContact(reported.getBody(), "report", worker.phone(), customerPhone, customerEmail);
+        ResponseEntity<String> saved = send(HttpMethod.POST, "/api/v1/me/addresses", customer.token(),
+                Map.of("label", "Home", "addressText", "7 Arera Colony, Bhopal", "pincode", "462016"));
+        assertEquals(HttpStatus.CREATED, saved.getStatusCode(), saved.getBody());
+
+        for (String url : List.of("/api/v1/me/problems", "/api/v1/me/addresses")) {
+            ResponseEntity<String> read = send(HttpMethod.GET, url, customer.token(), null);
+            assertEquals(HttpStatus.OK, read.getStatusCode(), read.getBody());
+            assertNoContact(read.getBody(), url, worker.phone(), customerPhone, customerEmail);
+        }
+        // The admin's list names who sent it and the worker, by name only.
+        ResponseEntity<String> all = send(HttpMethod.GET, "/api/v1/admin/problems", admin.token(), null);
+        assertEquals(HttpStatus.OK, all.getStatusCode(), all.getBody());
+        assertNoContact(all.getBody(), "/api/v1/admin/problems", worker.phone(), customerPhone, customerEmail);
+        // And the worker reads none of it.
+        for (String url : List.of("/api/v1/me/problems", "/api/v1/me/addresses", "/api/v1/admin/problems")) {
+            assertEquals(HttpStatus.FORBIDDEN, send(HttpMethod.GET, url, worker.token(), null).getStatusCode(), url);
+        }
+    }
+
     // ── helpers ──────────────────────────────────────────────────
 
     private void assertNoContact(String body, String where, String... values) throws Exception {
