@@ -1,5 +1,6 @@
 import type { ApiClient } from "./client";
 import { classify } from "./errors";
+import { bookingMessagesApi } from "./messages";
 import type { BookingStatus } from "./types";
 
 /** SkillResponseDto. */
@@ -22,6 +23,8 @@ export type WorkerMatch = {
   skillCategory: string;
   experienceYears: number | null;
   workerAvailable: boolean;
+  /** ₹ a day, set by an admin; null when not set. */
+  workerDailyRate?: number | null;
 };
 
 /** WorkerResponseDto. */
@@ -53,6 +56,11 @@ export type CustomerBooking = {
   scheduledDate: string;
   durationDays: number;
   status: BookingStatus;
+  /** Set only on a cancelled booking: WORKER when the worker declined it. */
+  cancelledBy?: "CUSTOMER" | "WORKER" | "ADMIN" | null;
+  /** Fixed by the server when the booking was made; null when the worker had no rate. */
+  quotedDailyRate?: number | null;
+  quotedTotal?: number | null;
   address: string | null;
   notes: string | null;
   createdAt: string;
@@ -100,6 +108,7 @@ export function customerApi(api: ApiClient, userId: number) {
     book: (booking: NewBooking) => api.request<CustomerBooking>("POST", "/api/v1/bookings", booking, opts),
     cancel: (id: number) => api.request<CustomerBooking>("PATCH", `/api/v1/bookings/${id}/cancel`, undefined, opts),
     review: (review: NewReview) => api.request<ReviewDto>("POST", "/api/v1/reviews", review, opts),
+    ...bookingMessagesApi(api, userId),
   };
 }
 

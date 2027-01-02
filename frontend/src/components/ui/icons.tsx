@@ -424,3 +424,13 @@ export function MapPinIcon(props: IconProps) {
     </Icon>
   );
 }
+
+/** A speech bubble: a booking's notes between customer and worker. */
+export function ChatIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M5.5 5h13A1.5 1.5 0 0 1 20 6.5v8a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V16h0A1.5 1.5 0 0 1 4 14.5v-8A1.5 1.5 0 0 1 5.5 5Z" />
+      <path d="M8 9.5h8M8 12.5h5" />
+    </Icon>
+  );
+}

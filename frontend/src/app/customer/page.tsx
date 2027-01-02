@@ -14,6 +14,8 @@ import { Notice } from "@/components/ui/Notice";
 import { Screen, ScreenHead, Title } from "@/components/ui/Screen";
 import { classify } from "@/lib/api/errors";
 import { isPincode, type Rating, type WorkerMatch } from "@/lib/api/customer";
+import { useLocale } from "@/i18n/I18nProvider";
+import { rupees } from "@/lib/money";
 import { useIsOnline } from "@/lib/useIsOnline";
 
 /** Find workers by trade and pincode. */
@@ -230,12 +232,17 @@ function Found({
 
 function WorkerCard({ match, rating, pincode }: { match: WorkerMatch; rating?: Rating; pincode: string }) {
   const t = useTranslations("customer.worker");
+  const { locale } = useLocale();
   const name = match.workerName;
+  const rate = match.workerDailyRate;
   return (
     <Card as="li" className="grid gap-4">
       <div className="grid gap-1.5">
         <h3 className="font-display text-lg leading-snug font-bold wrap-break-word">{name}</h3>
         <p className="font-semibold">{match.skillName}</p>
+        <p className={rate != null ? "text-lg font-bold" : "text-muted"}>
+          {rate != null ? t("dailyRate", { rate: rupees(rate, locale) }) : t("noRate")}
+        </p>
         {match.experienceYears != null && match.experienceYears > 0 && (
           <p className="text-muted">{t("years", { count: match.experienceYears })}</p>
         )}

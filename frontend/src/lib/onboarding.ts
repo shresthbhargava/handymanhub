@@ -35,7 +35,13 @@ export function clearPendingListing(): void {
   }
 }
 
-export type ListingFields = { name: string; phone: string; dailyRate: number };
+/** null: no rate set, and the worker is listed with "Rate not set". */
+export type ListingFields = { name: string; phone: string; dailyRate: number | null };
+
+/** What the server takes for a daily rate (DailyRateRequestDto): ₹100 to ₹20,000, paise at most. */
+export function isDailyRate(value: string): boolean {
+  return /^\d{1,5}(\.\d{1,2})?$/.test(value) && Number(value) >= 100 && Number(value) <= 20000;
+}
 
 /**
  * What to do about the listing before creating the account. "done": it already

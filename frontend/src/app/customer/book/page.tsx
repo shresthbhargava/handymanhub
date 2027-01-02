@@ -13,6 +13,8 @@ import { Notice } from "@/components/ui/Notice";
 import { BackLink, Screen, Title } from "@/components/ui/Screen";
 import { refusalOf, todayInIndia, type CustomerBooking, type Refusal } from "@/lib/api/customer";
 import { classify } from "@/lib/api/errors";
+import { useLocale } from "@/i18n/I18nProvider";
+import { estimate, rupees } from "@/lib/money";
 import { useIsOnline } from "@/lib/useIsOnline";
 
 /** Book a worker: the trade, the start date, how many days, where, and notes. ?worker= is the listing. */
@@ -36,6 +38,7 @@ function BookFor({ customer: { client, session } }: { customer: Customer }) {
   const tWorker = useTranslations("customer.worker");
   const tFind = useTranslations("customer.find");
   const tResults = useTranslations("results");
+  const { locale } = useLocale();
   const params = useSearchParams();
   const online = useIsOnline();
   const workerId = Number(params.get("worker"));
@@ -188,6 +191,7 @@ function BookFor({ customer: { client, session } }: { customer: Customer }) {
               error={problem === "daysInvalid" ? t("daysInvalid") : undefined}
             />
           </div>
+          <Estimate rate={worker.dailyRate} days={days} locale={locale} />
           <Area id="book-address" label={t("address")} hint={t("addressHint")} value={address} onChange={setAddress} />
           <Area id="book-notes" label={t("notes")} hint={t("notesHint")} value={notes} onChange={setNotes} />
 
@@ -209,6 +213,30 @@ function BookFor({ customer: { client, session } }: { customer: Customer }) {
         </form>
       )}
     </Screen>
+  );
+}
+
+/**
+ * What the booking will cost, as the server will quote it: the worker's rate ×
+ * the days, paid in cash to the worker. Only a guide here; the server fixes the
+ * price when the booking is made.
+ */
+function Estimate({ rate, days, locale }: { rate: number | null | undefined; days: string; locale: string }) {
+  const t = useTranslations("customer.book");
+  const count = Number(days);
+  const total = estimate(rate, count);
+  return (
+    <section aria-live="polite" className="grid gap-1.5 rounded-md border-2 border-line p-4">
+      {rate == null ? (
+        <p className="text-muted">{t("noEstimate")}</p>
+      ) : total !== null ? (
+        <>
+          <p className="text-xl font-bold">{t("estimate", { total: rupees(total, locale) })}</p>
+          <p className="text-muted">{t("estimateHow", { rate: rupees(rate, locale), count })}</p>
+        </>
+      ) : null}
+      <p className="font-semibold">{t("cash")}</p>
+    </section>
   );
 }
 

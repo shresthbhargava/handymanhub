@@ -35,6 +35,19 @@ describe("customerApi", () => {
     ]);
   });
 
+  // Never a price: the server quotes one from the worker's rate.
+  it("readsAndSendsABookingsMessagesOnline", async () => {
+    const { api, request } = setup([]);
+
+    await api.messages(12);
+    await api.sendMessage(12, "Please bring a ladder");
+
+    expect(request.mock.calls).toEqual([
+      ["GET", "/api/v1/bookings/12/messages", undefined, asCustomer],
+      ["POST", "/api/v1/bookings/12/messages", { body: "Please bring a ladder" }, asCustomer],
+    ]);
+  });
+
   it("booksCancelsAndReviewsWithTheBodiesTheServerReads", async () => {
     const { api, request } = setup({});
     const booking = {

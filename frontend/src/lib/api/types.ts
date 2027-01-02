@@ -328,4 +328,7 @@ export type MyBookingDto = {
   address: string | null;
   notes: string | null;
   status: BookingStatus;
+  /** The rate and rate × days fixed when the booking was made, paid in cash; null with no rate then. */
+  quotedDailyRate?: number | null;
+  quotedTotal?: number | null;
 };

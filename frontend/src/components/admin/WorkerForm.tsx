@@ -10,6 +10,7 @@ import {
   problemsFrom,
   readPendingListing,
   savePendingListing,
+  isDailyRate,
   type ListingFields,
   type Problem,
 } from "@/lib/onboarding";
@@ -160,7 +161,8 @@ export function WorkerForm({ userId, onSending }: { userId: number; onSending: (
     if (!name) found.push("name");
     if (!PHONE.test(phone)) found.push("phone");
     if (!PIN.test(pin)) found.push("pin");
-    if (!/^\d{1,8}(\.\d{1,2})?$/.test(rate) || Number(rate) <= 0) found.push("dailyRate");
+    // Optional: a worker with none is listed with "Rate not set".
+    if (rate !== "" && !isDailyRate(rate)) found.push("dailyRate");
     if (!district) found.push("district");
     if (!method) found.push("method");
     setProblems(found);
@@ -173,7 +175,7 @@ export function WorkerForm({ userId, onSending }: { userId: number; onSending: (
     onSending(true);
     try {
       const result = await onboard(
-        { name, phone, dailyRate: Number(rate) },
+        { name, phone, dailyRate: rate === "" ? null : Number(rate) },
         {
           name,
           phone,
@@ -242,7 +244,13 @@ export function WorkerForm({ userId, onSending }: { userId: number; onSending: (
           problems={only(problems, "phone", "phoneTaken", "listingPhoneTaken")}
         />
         <Input label={t("pin")} name="pin" inputMode="numeric" maxLength={6} problems={only(problems, "pin")} />
-        <Input label={t("dailyRate")} name="dailyRate" inputMode="decimal" problems={only(problems, "dailyRate")} />
+        <Input
+          label={t("dailyRate")}
+          hint={t("dailyRateHint")}
+          name="dailyRate"
+          inputMode="decimal"
+          problems={only(problems, "dailyRate")}
+        />
         <Input label={t("district")} name="district" maxLength={80} problems={only(problems, "district")} />
         <SupervisorPicker
           trades={trades.data ?? []}

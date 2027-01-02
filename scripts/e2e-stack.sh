@@ -144,7 +144,8 @@ PY
   # from that origin too.
   # Test-only values. The keys are new on every run. Scheduling is off, as in
   # the backend's own tests: a run that crosses 01:00 IST must not get a new
-  # bias model mid-test.
+  # bias model mid-test. Onboarded workers are listed, so that a customer can
+  # hire one who then logs in to take the job (e2e/hire.spec.ts).
   local key_jwt key_audit key_export
   key_jwt=$(openssl rand -hex 32)
   key_audit=$(openssl rand -hex 32)
@@ -183,6 +184,7 @@ PY
     ADMIN_EMAIL=admin@e2e.local \
     ADMIN_PASSWORD='E2eAdmin123!' \
     APP_SCHEDULING_ENABLED=false \
+    APP_MARKETPLACE_LISTONBOARDEDWORKERS=true \
     nohup java -jar "$JAR" >"$BACKEND_LOG" 2>&1 &
   local backend=$!
   echo "backend $backend" >>"$PIDS"

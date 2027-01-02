@@ -34,6 +34,9 @@ export default defineConfig({
       // The customer screens; off unless exactly "true". The e2e stack runs
       // without the pilot profile, so its marketplace is open.
       NEXT_PUBLIC_MARKETPLACE_ENABLED: "true",
+      // Customer sign-up (/register/); off unless exactly "true". The e2e
+      // stack's backend has registration on, as every non-pilot server does.
+      NEXT_PUBLIC_REGISTRATION_ENABLED: "true",
       // The e2e stack signs with the public RFC 8032 TEST 1 key, which a
       // production build otherwise drops (src/lib/passport/check.ts).
       NEXT_PUBLIC_PASSPORT_ALLOW_TEST_KEY: "true",

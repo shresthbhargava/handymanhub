@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ApiError } from "./api/errors";
 import {
   clearPendingListing,
+  isDailyRate,
   listingStep,
   nameMatches,
   PENDING_LISTING_KEY,
@@ -95,5 +96,14 @@ describe("problemsFrom", () => {
     expect(error(404, {})).toEqual(["notFound"]);
     expect(error(500, {})).toEqual(["network"]);
     expect(problemsFrom(new TypeError("Failed to fetch"))).toEqual(["network"]);
+  });
+});
+
+describe("isDailyRate", () => {
+  it("takesOneHundredToTwentyThousandRupeesInPaiseAtMost", () => {
+    for (const ok of ["100", "650", "750.5", "750.50", "20000"]) expect(isDailyRate(ok), ok).toBe(true);
+    for (const refused of ["", "0", "99.99", "20000.01", "25000", "-500", "500.123", "5e3", " 500", "abc"]) {
+      expect(isDailyRate(refused), refused).toBe(false);
+    }
   });
 });

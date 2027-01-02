@@ -11,7 +11,9 @@ import { SupervisorPicker } from "@/components/admin/SupervisorPicker";
 import { useOnline } from "@/components/admin/useOnline";
 import { WithdrawDialog } from "@/components/admin/WithdrawDialog";
 import type { ConsentText, MentorSummary, PilotWorker, TradeResponse } from "@/lib/api/types";
-import { problemsFrom, type Problem } from "@/lib/onboarding";
+import { isDailyRate, problemsFrom, type Problem } from "@/lib/onboarding";
+import { useLocale } from "@/i18n/I18nProvider";
+import { rupees } from "@/lib/money";
 import { PIN } from "@/lib/phone";
 import { useServices } from "@/lib/services";
 import { Loading } from "@/components/Loading";
@@ -23,6 +25,7 @@ import {
   CloseIcon,
   DocumentIcon,
   KeyIcon,
+  PencilIcon,
   PersonIcon,
   RetryIcon,
   SaveIcon,
@@ -38,9 +41,9 @@ export default function WorkersPage() {
   );
 }
 
-type Action = "supervisor" | "pin" | "consent" | "withdraw";
+type Action = "supervisor" | "pin" | "rate" | "consent" | "withdraw";
 type Open = { worker: PilotWorker; action: Action };
-type Done = { key: "supervisorSaved" | "pinSaved" | "consentSaved" | "withdrawn"; name: string };
+type Done = { key: "supervisorSaved" | "pinSaved" | "rateSaved" | "consentSaved" | "withdrawn"; name: string };
 
 function Workers({ userId }: { userId: number }) {
   const t = useTranslations("admin");
@@ -120,6 +123,18 @@ function Workers({ userId }: { userId: number }) {
     );
   }
 
+  // The admin sets it; a worker never types their own rate.
+  function saveRate(worker: PilotWorker, rate: string) {
+    if (rate !== "" && !isDailyRate(rate)) return setProblems(["dailyRate"]);
+    void send(
+      "PUT",
+      `/api/v1/workers/${worker.workerListingId}/daily-rate`,
+      { dailyRate: rate === "" ? null : Number(rate) },
+      { key: "rateSaved", name: worker.name },
+      () => {},
+    );
+  }
+
   const behind = (worker: PilotWorker) =>
     !!worker.activeVersion && !!currentConsent.data && worker.activeVersion !== currentConsent.data.version;
 
@@ -152,7 +167,7 @@ function Workers({ userId }: { userId: number }) {
     worker: PilotWorker,
     action: Action,
     Icon: ComponentType<SVGProps<SVGSVGElement>>,
-    label: "changeSupervisor" | "resetPin" | "recordConsent" | "withdraw",
+    label: "changeSupervisor" | "resetPin" | "setRate" | "recordConsent" | "withdraw",
   ) => (
     <Button
       variant={action === "withdraw" ? "danger" : "secondary"}
@@ -212,6 +227,7 @@ function Workers({ userId }: { userId: number }) {
                 </Link>
                 {button(worker, "supervisor", PersonIcon, "changeSupervisor")}
                 {button(worker, "pin", KeyIcon, "resetPin")}
+                {button(worker, "rate", PencilIcon, "setRate")}
                 {behind(worker) && button(worker, "consent", DocumentIcon, "recordConsent")}
                 {button(worker, "withdraw", TrashIcon, "withdraw")}
               </div>
@@ -233,6 +249,16 @@ function Workers({ userId }: { userId: number }) {
                   sending={sending}
                   problems={problems}
                   onSave={(consent, witnessUserId) => saveConsent(worker, consent, witnessUserId)}
+                  onCancel={() => show(null)}
+                />
+              )}
+              {mine === "rate" && (
+                <RateForm
+                  userId={userId}
+                  listingId={worker.workerListingId}
+                  sending={sending}
+                  problems={problems}
+                  onSave={(rate) => saveRate(worker, rate)}
                   onCancel={() => show(null)}
                 />
               )}
@@ -338,6 +364,45 @@ function PinForm({ onSave, sending, problems, onCancel }: FormProps & { onSave: 
     <form method="post" noValidate onSubmit={submit} className={PANEL}>
       <Input label={t("newPin")} name="pin" inputMode="numeric" maxLength={6} problems={only(problems, "pin")} />
       <Alerts problems={problems.filter((p) => p !== "pin")} />
+      <Buttons sending={sending} onCancel={onCancel} />
+    </form>
+  );
+}
+
+/** The worker's daily rate: ₹100 to ₹20,000, or empty for none. Bookings already made keep theirs. */
+function RateForm({
+  userId,
+  listingId,
+  onSave,
+  sending,
+  problems,
+  onCancel,
+}: FormProps & { userId: number; listingId: number; onSave: (rate: string) => void }) {
+  const t = useTranslations("admin");
+  const { locale } = useLocale();
+  const listing = useOnline<{ dailyRate: number | null }>(userId, `/api/v1/workers/${listingId}`);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    onSave(String(new FormData(event.currentTarget).get("dailyRate") ?? "").trim());
+  }
+
+  if (listing.data === undefined) return <Loading inline />;
+  const now = listing.data?.dailyRate;
+  return (
+    <form method="post" noValidate onSubmit={submit} className={PANEL}>
+      {listing.data !== null && (
+        <p className="text-muted">{t("rateNow", { rate: now != null ? rupees(now, locale) : t("noRate") })}</p>
+      )}
+      <Input
+        label={t("dailyRate")}
+        hint={t("dailyRateHint")}
+        name="dailyRate"
+        inputMode="decimal"
+        defaultValue={now != null ? String(now) : ""}
+        problems={only(problems, "dailyRate")}
+      />
+      <Alerts problems={problems.filter((p) => p !== "dailyRate")} />
       <Buttons sending={sending} onCancel={onCancel} />
     </form>
   );

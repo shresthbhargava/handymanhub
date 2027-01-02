@@ -21,6 +21,7 @@ import { BackLink, ROW, ROWS, Screen, Section, Title } from "@/components/ui/Scr
 import { useLocale } from "@/i18n/I18nProvider";
 import { isPincode } from "@/lib/api/customer";
 import { classify } from "@/lib/api/errors";
+import { rupees } from "@/lib/money";
 import { useIsOnline } from "@/lib/useIsOnline";
 
 /** One worker: their trades, rating and reviews, and the way to book them. ?id= is the listing. */
@@ -133,6 +134,17 @@ function ProfileFor({ customer: { client } }: { customer: Customer }) {
         </div>
 
         <div className="grid gap-1 border-t border-line pt-4">
+          <h2 className="text-base font-semibold text-muted">{t("rateLabel")}</h2>
+          {worker.dailyRate != null ? (
+            <p className="text-lg font-bold">
+              {t("dailyRate", { rate: rupees(worker.dailyRate, locale) })}
+            </p>
+          ) : (
+            <p className="text-muted">{t("noRate")}</p>
+          )}
+        </div>
+
+        <div className="grid gap-1 border-t border-line pt-4">
           <h2 className="text-base font-semibold text-muted">{t("ratingLabel")}</h2>
           {rating ? <RatingLine rating={rating} large /> : <p className="text-muted">{t("noReviews")}</p>}
         </div>
@@ -150,11 +162,6 @@ function ProfileFor({ customer: { client } }: { customer: Customer }) {
                 </li>
               ))}
             </ul>
-            {worker.dailyRate != null && (
-              <p className="text-muted">
-                {t("dailyRate", { rate: Number(worker.dailyRate).toLocaleString(`${locale}-IN`) })}
-              </p>
-            )}
           </div>
         )}
 

@@ -1,17 +1,20 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useLocale } from "@/i18n/I18nProvider";
 import { classify } from "@/lib/api/errors";
+import { bookingMessagesApi } from "@/lib/api/messages";
 import type { BookingStatus, MyBookingDto } from "@/lib/api/types";
 import { useServices } from "@/lib/services";
+import { rupees } from "@/lib/money";
 import { useIsOnline } from "@/lib/useIsOnline";
 import { useSaved } from "@/lib/useSaved";
+import { BookingThread } from "./BookingThread";
 import { Loading } from "./Loading";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
-import { CalendarIcon, HouseIcon, RetryIcon } from "./ui/icons";
+import { CalendarIcon, ChatIcon, HouseIcon, RetryIcon } from "./ui/icons";
 import { Badge, Notice, type BadgeTone } from "./ui/Notice";
 import { BackLink, Screen, Title } from "./ui/Screen";
 
@@ -38,6 +41,9 @@ const ACTIONS = {
 } as const;
 
 type Move = { id: number; next: BookingStatus };
+
+// The server takes messages only on these (BookingMessageService).
+const TALKING: BookingStatus[] = ["PENDING", "CONFIRMED", "IN_PROGRESS"];
 type Failure = "changed" | "network" | "failed";
 
 /** Today's date in India, as the server reads a job's scheduled date. */
@@ -55,8 +61,11 @@ function failureOf(e: unknown): Failure {
  */
 export function MyBookings({ userId }: { userId: number }) {
   const t = useTranslations("bookings");
+  const tMessages = useTranslations("messages");
   const { locale } = useLocale();
   const { api, session } = useServices();
+  const messages = useMemo(() => bookingMessagesApi(api, userId), [api, userId]);
+  const [talking, setTalking] = useState<number | null>(null);
   const online = useIsOnline();
   const [reload, setReload] = useState(0);
   const { data, offline, answeredKey } = useSaved<MyBookingDto[]>(userId, PATH, reload);
@@ -163,6 +172,14 @@ export function MyBookings({ userId }: { userId: number }) {
               {booking.notes && (
                 <p className="border-s-4 border-line ps-3 text-muted whitespace-pre-wrap">{booking.notes}</p>
               )}
+              {booking.quotedTotal != null && booking.quotedDailyRate != null && (
+                <p className="font-semibold">
+                  {t("price", {
+                    total: rupees(booking.quotedTotal, locale),
+                    rate: rupees(booking.quotedDailyRate, locale),
+                  })}
+                </p>
+              )}
               {early && <Notice tone="waiting">{t("notYet", { date: date(booking.scheduledDate) })}</Notice>}
               {asking?.id === booking.id ? (
                 <section
@@ -199,6 +216,21 @@ export function MyBookings({ userId }: { userId: number }) {
                     ))}
                   </div>
                 )
+              )}
+              {/* Like the address, gone once the job is over: the customer keeps the thread. */}
+              {TALKING.includes(booking.status) && (
+                <Button
+                  variant="secondary"
+                  className="sm:justify-self-start"
+                  aria-expanded={talking === booking.id}
+                  onClick={() => setTalking(talking === booking.id ? null : booking.id)}
+                >
+                  <ChatIcon className="size-5 shrink-0" />
+                  {tMessages(talking === booking.id ? "hide" : "show")}
+                </Button>
+              )}
+              {talking === booking.id && TALKING.includes(booking.status) && (
+                <BookingThread client={messages} bookingId={booking.id} open />
               )}
             </Card>
           );

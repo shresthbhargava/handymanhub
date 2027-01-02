@@ -4,16 +4,18 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import { CustomerGate, Stars, useCustomer, useLoad, type Customer } from "@/components/customer/CustomerScreen";
 import { Loading } from "@/components/Loading";
+import { BookingThread } from "@/components/BookingThread";
 import { Button, TOGGLE } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { INPUT } from "@/components/ui/Field";
-import { CalendarIcon, HouseIcon, RetryIcon, StarIcon } from "@/components/ui/icons";
+import { CalendarIcon, ChatIcon, HouseIcon, RetryIcon, StarIcon } from "@/components/ui/icons";
 import { Badge, Notice, type BadgeTone } from "@/components/ui/Notice";
 import { BackLink, Screen, Title } from "@/components/ui/Screen";
 import { useLocale } from "@/i18n/I18nProvider";
 import { refusalOf, type CustomerApi, type CustomerBooking } from "@/lib/api/customer";
 import { classify } from "@/lib/api/errors";
 import type { BookingStatus } from "@/lib/api/types";
+import { rupees } from "@/lib/money";
 import { useIsOnline } from "@/lib/useIsOnline";
 
 /** The customer's bookings: cancel one not yet under way, review one that is done. */
@@ -40,6 +42,14 @@ const TONES: Record<BookingStatus, BadgeTone> = {
 
 // The server lets a customer cancel only these (BookingService.cancel).
 const CANCELLABLE: BookingStatus[] = ["PENDING", "CONFIRMED"];
+
+// The server takes messages only on these (BookingMessageService).
+const TALKING: BookingStatus[] = ["PENDING", "CONFIRMED", "IN_PROGRESS"];
+
+/** Waiting for worker → Accepted → Work started → Done, or declined by the worker, or cancelled. */
+function statusLabel(booking: CustomerBooking): "declined" | `status.${BookingStatus}` {
+  return booking.status === "CANCELLED" && booking.cancelledBy === "WORKER" ? "declined" : `status.${booking.status}`;
+}
 
 type Failure = "changed" | "offline" | "failed";
 
@@ -68,6 +78,7 @@ async function reviewsOf(client: CustomerApi, bookings: CustomerBooking[]) {
 function BookingsFor({ customer: { client, session } }: { customer: Customer }) {
   const t = useTranslations("customer.bookings");
   const tResults = useTranslations("results");
+  const tMessages = useTranslations("messages");
   const { locale } = useLocale();
   const online = useIsOnline();
   const customerId = session.customerId;
@@ -82,6 +93,7 @@ function BookingsFor({ customer: { client, session } }: { customer: Customer }) 
   const [rated, setRated] = useState<Record<number, number>>({});
   const [asking, setAsking] = useState<number | null>(null);
   const [reviewing, setReviewing] = useState<number | null>(null);
+  const [talking, setTalking] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -190,7 +202,7 @@ function BookingsFor({ customer: { client, session } }: { customer: Customer }) 
                   <strong className="block font-display text-lg leading-snug font-bold wrap-break-word">{name}</strong>
                   <p className="text-muted">{booking.skillName}</p>
                 </div>
-                <Badge tone={TONES[booking.status]}>{t(`status.${booking.status}`)}</Badge>
+                <Badge tone={TONES[booking.status]}>{t(statusLabel(booking))}</Badge>
               </div>
               <div className="grid gap-1.5">
                 <p className="flex items-start gap-2.5">
@@ -210,6 +222,15 @@ function BookingsFor({ customer: { client, session } }: { customer: Customer }) 
               </div>
               {booking.notes && (
                 <p className="border-s-4 border-line ps-3 text-muted whitespace-pre-wrap">{booking.notes}</p>
+              )}
+              {booking.quotedTotal != null && booking.quotedDailyRate != null && (
+                <p className="font-semibold">
+                  {t("price", {
+                    total: rupees(booking.quotedTotal, locale),
+                    rate: rupees(booking.quotedDailyRate, locale),
+                    count: booking.durationDays,
+                  })}
+                </p>
               )}
 
               {CANCELLABLE.includes(booking.status) &&
@@ -283,6 +304,23 @@ function BookingsFor({ customer: { client, session } }: { customer: Customer }) 
                     {t("review", { name })}
                   </Button>
                 ))}
+
+              {booking.workerId != null && (
+                <>
+                  <Button
+                    variant="secondary"
+                    className="sm:justify-self-start"
+                    aria-expanded={talking === booking.id}
+                    onClick={() => setTalking(talking === booking.id ? null : booking.id)}
+                  >
+                    <ChatIcon className="size-5 shrink-0" />
+                    {tMessages(talking === booking.id ? "hide" : "show")}
+                  </Button>
+                  {talking === booking.id && (
+                    <BookingThread client={client} bookingId={booking.id} open={TALKING.includes(booking.status)} />
+                  )}
+                </>
+              )}
             </Card>
           );
         })}

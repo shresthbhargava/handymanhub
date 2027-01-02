@@ -179,6 +179,24 @@ describe("find a worker", () => {
     expect(replace).toHaveBeenCalledWith("/customer/?skill=3&pincode=462001");
   });
 
+  it("eachCardShowsTheWorkersDailyRateOrThatItIsNotSet", async () => {
+    answers.set("GET /api/v1/skills", () => [
+      { id: 3, name: "Electrician", category: "Electrical", description: null, tradeId: null },
+    ]);
+    answers.set("GET /api/v1/workers/search?skillId=3&pincode=462001", () => [
+      match(5, "Ravi Kumar", { workerDailyRate: 1200 }),
+      match(6, "Sita Bai", { workerDailyRate: null }),
+    ]);
+    open(<FindPage />, "skill=3&pincode=462001");
+
+    const ravi = within((await screen.findByRole("heading", { name: "Ravi Kumar" })).closest("li")!);
+    const sita = within(screen.getByRole("heading", { name: "Sita Bai" }).closest("li")!);
+    expect(ravi.getByText(fill(t.worker.dailyRate, { rate: "₹1,200" }))).toBeDefined();
+    expect(sita.getByText(t.worker.noRate)).toBeDefined();
+    // Booking still works without a rate.
+    expect(sita.getByRole("link", { name: fill(t.worker.book, { name: "Sita Bai" }) })).toBeDefined();
+  });
+
   it("searchesAgainFromTheAddressAndSaysWhenNobodyIsThere", async () => {
     answers.set("GET /api/v1/skills", () => [
       { id: 3, name: "Electrician", category: "E", description: null, tradeId: null },
@@ -236,6 +254,17 @@ describe("a worker's profile", () => {
     );
     // The phone number is not shown: contact goes through the booking.
     expect(screen.queryByText("9876543210")).toBeNull();
+    expect(screen.getByText(fill(t.worker.dailyRate, { rate: "₹650" }))).toBeDefined();
+  });
+
+  it("saysWhenTheWorkersRateIsNotSet", async () => {
+    answers.set("GET /api/v1/workers/5", () => ({ id: 5, name: "Ravi Kumar", pincode: null, available: true }));
+    answers.set("GET /api/v1/workers/5/skills", () => [match(5, "Ravi Kumar")]);
+    open(<WorkerPage />, "id=5");
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Ravi Kumar" })).toBeDefined();
+    expect(screen.getByText(t.worker.noRate)).toBeDefined();
+    expect(screen.getByRole("link", { name: fill(t.worker.book, { name: "Ravi Kumar" }) })).toBeDefined();
   });
 
   it("saysSoWhenTheWorkerIsNotListed", async () => {
@@ -248,8 +277,14 @@ describe("a worker's profile", () => {
 });
 
 describe("booking", () => {
-  function listWorker() {
-    answers.set("GET /api/v1/workers/5", () => ({ id: 5, name: "Ravi Kumar", pincode: "462001", available: true }));
+  function listWorker(dailyRate: number | null = null) {
+    answers.set("GET /api/v1/workers/5", () => ({
+      id: 5,
+      name: "Ravi Kumar",
+      pincode: "462001",
+      available: true,
+      dailyRate,
+    }));
     answers.set("GET /api/v1/workers/5/skills", () => [
       match(5, "Ravi Kumar"),
       match(5, "Ravi Kumar", { skillId: 4, skillName: "Plumber" }),
@@ -314,6 +349,36 @@ describe("booking", () => {
     ]);
     // Each message is its own.
     expect(new Set(refusals.map(([, message]) => message)).size).toBe(refusals.length);
+  });
+
+  it("estimatesTheRateTimesTheDaysPaidInCash", async () => {
+    listWorker(700);
+    await fillTheForm();
+
+    expect(screen.getByText(fill(t.book.estimate, { total: "₹2,100" }))).toBeDefined();
+    expect(screen.getByText(`₹700 रोज़ × 3 दिन`)).toBeDefined();
+    expect(screen.getByText(t.book.cash)).toBeDefined();
+    fireEvent.change(field(t.book.days), { target: { value: "1" } });
+    expect(screen.getByText(fill(t.book.estimate, { total: "₹700" }))).toBeDefined();
+    // No estimate for a number of days the server would refuse.
+    fireEvent.change(field(t.book.days), { target: { value: "0" } });
+    expect(screen.queryByText(/अनुमानित कुल/)).toBeNull();
+  });
+
+  it("booksAWorkerWithNoRateWithNoEstimate", async () => {
+    listWorker(null);
+    answers.set("POST /api/v1/bookings", () => booking(12, "PENDING"));
+    await fillTheForm();
+
+    expect(screen.getByText(t.book.noEstimate)).toBeDefined();
+    expect(screen.getByText(t.book.cash)).toBeDefined();
+    expect(screen.queryByText(/अनुमानित कुल/)).toBeNull();
+    await act(async () => {
+      fireEvent.click(submit());
+    });
+    expect(await screen.findByText(fill(t.book.done, { name: "Ravi Kumar" }))).toBeDefined();
+    // Never a price: the server quotes it.
+    expect(Object.keys(sent("POST")[0][2] as object)).not.toContain("quotedTotal");
   });
 
   it("checksTheDateAndDaysBeforeAskingTheServer", async () => {
@@ -424,6 +489,92 @@ describe("my bookings", () => {
     });
     expect(sent("POST")).toEqual([["POST", "/api/v1/reviews", { bookingId: 4, rating: 5, comment: "Neat work" }]]);
     expect(await row(4).findByText(t.bookings.thanks)).toBeDefined();
+  });
+
+  it("saysWhereEachBookingIsAndWhoCancelledIt", async () => {
+    answers.set("GET /api/v1/bookings/customer/41?size=50", () => ({
+      content: [
+        booking(1, "PENDING"),
+        booking(2, "CONFIRMED"),
+        booking(3, "IN_PROGRESS"),
+        booking(4, "COMPLETED"),
+        booking(5, "CANCELLED", { cancelledBy: "WORKER" }),
+        booking(6, "CANCELLED", { cancelledBy: "CUSTOMER" }),
+        booking(7, "CANCELLED"),
+      ],
+    }));
+    answers.set("GET /api/v1/reviews/worker/104?size=50", () => ({ content: [] }));
+    open(<BookingsPage />);
+    await screen.findByText("Worker 7");
+
+    expect(row(1).getByText(t.bookings.status.PENDING)).toBeDefined();
+    expect(row(2).getByText(t.bookings.status.CONFIRMED)).toBeDefined();
+    expect(row(3).getByText(t.bookings.status.IN_PROGRESS)).toBeDefined();
+    expect(row(4).getByText(t.bookings.status.COMPLETED)).toBeDefined();
+    expect(row(5).getByText(t.bookings.declined)).toBeDefined();
+    expect(row(5).queryByText(t.bookings.status.CANCELLED)).toBeNull();
+    expect(row(6).getByText(t.bookings.status.CANCELLED)).toBeDefined();
+    expect(row(7).getByText(t.bookings.status.CANCELLED)).toBeDefined();
+  });
+
+  it("showsThePriceFixedWhenBooked", async () => {
+    answers.set("GET /api/v1/bookings/customer/41?size=50", () => ({
+      content: [booking(1, "PENDING", { quotedDailyRate: 650, quotedTotal: 1300 }), booking(2, "PENDING")],
+    }));
+    open(<BookingsPage />);
+    await screen.findByText("Worker 2");
+
+    expect(row(1).getByText("₹1,300 नकद (₹650 रोज़ × 2 दिन)")).toBeDefined();
+    expect(row(2).queryByText(/नकद/)).toBeNull();
+  });
+
+  it("opensTheBookingsMessagesAndSendsOne", async () => {
+    let thread = [
+      { id: 1, from: "CUSTOMER", mine: true, body: "Please bring a ladder", createdAt: "2027-01-14T10:00:00Z" },
+      { id: 2, from: "WORKER", mine: false, body: "I will", createdAt: "2027-01-14T10:05:00Z" },
+    ];
+    answers.set("GET /api/v1/bookings/customer/41?size=50", () => ({ content: [booking(1, "CONFIRMED")] }));
+    answers.set("GET /api/v1/bookings/1/messages", () => thread);
+    answers.set("POST /api/v1/bookings/1/messages", (body) => {
+      const sentMessage = { id: 3, from: "CUSTOMER", mine: true, body: (body as { body: string }).body, createdAt: "2027-01-14T11:00:00Z" };
+      thread = [...thread, sentMessage];
+      return sentMessage;
+    });
+    open(<BookingsPage />);
+    await screen.findByText("Worker 1");
+    expect(sent("GET").map(([, path]) => path)).not.toContain("/api/v1/bookings/1/messages");
+
+    const toggle = row(1).getByRole("button", { name: hi.messages.show });
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(await row(1).findByText("Please bring a ladder")).toBeDefined();
+    const items = row(1).getAllByRole("listitem");
+    expect(items.map((item) => item.textContent?.split(" · ")[0])).toEqual([hi.messages.you, hi.messages.WORKER]);
+    expect(row(1).getByText(hi.messages.warning)).toBeDefined();
+
+    const box = row(1).getByLabelText(hi.messages.label);
+    fireEvent.change(box, { target: { value: "  Come at 9  " } });
+    expect(row(1).getByText("13/500")).toBeDefined();
+    await act(async () => {
+      fireEvent.click(row(1).getByRole("button", { name: hi.messages.send }));
+    });
+    expect(sent("POST")).toEqual([["POST", "/api/v1/bookings/1/messages", { body: "Come at 9" }]]);
+    // Read again after sending: the newest at the bottom.
+    expect(await row(1).findByText("Come at 9")).toBeDefined();
+    expect(row(1).getAllByRole("listitem").at(-1)?.textContent).toContain("Come at 9");
+    expect((box as HTMLTextAreaElement).value).toBe("");
+  });
+
+  it("aFinishedBookingsMessagesAreReadOnly", async () => {
+    answers.set("GET /api/v1/bookings/customer/41?size=50", () => ({ content: [booking(1, "CANCELLED")] }));
+    answers.set("GET /api/v1/bookings/1/messages", () => []);
+    open(<BookingsPage />);
+    await screen.findByText("Worker 1");
+
+    fireEvent.click(row(1).getByRole("button", { name: hi.messages.show }));
+    expect(await row(1).findByText(hi.messages.empty)).toBeDefined();
+    expect(row(1).getByText(hi.messages.readOnly)).toBeDefined();
+    expect(row(1).queryByLabelText(hi.messages.label)).toBeNull();
   });
 
   it("asksAnOldSessionToLogInAgain", async () => {

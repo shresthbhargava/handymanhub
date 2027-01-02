@@ -92,9 +92,10 @@ describe("My bookings", () => {
     await open();
 
     const names = (id: number) => row(id).queryAllByRole("button").map((b) => b.textContent);
-    expect(names(1)).toEqual([hi.bookings.accept, hi.bookings.decline]);
-    expect(names(2)).toEqual([hi.bookings.start]);
-    expect(names(3)).toEqual([hi.bookings.complete]);
+    // Messages while the job is open; gone with the address once it is over.
+    expect(names(1)).toEqual([hi.bookings.accept, hi.bookings.decline, hi.messages.show]);
+    expect(names(2)).toEqual([hi.bookings.start, hi.messages.show]);
+    expect(names(3)).toEqual([hi.bookings.complete, hi.messages.show]);
     expect(names(4)).toEqual([]);
     expect(names(5)).toEqual([]);
     expect(row(1).getByText(hi.bookings.status.PENDING)).toBeDefined();

@@ -56,9 +56,9 @@ export function Select({ label, value, onChange, problems = [], children }: Sele
   );
 }
 
-type InputProps = InputHTMLAttributes<HTMLInputElement> & { label: string; problems?: Problem[] };
+type InputProps = InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string; problems?: Problem[] };
 
-export function Input({ label, problems = [], ...input }: InputProps) {
+export function Input({ label, hint, problems = [], ...input }: InputProps) {
   const id = useId();
   return (
     <div className={FIELD}>
@@ -66,7 +66,20 @@ export function Input({ label, problems = [], ...input }: InputProps) {
         {label}
       </label>
       {/* autoComplete off: these are other people's details, and their PINs. */}
-      <input id={id} type="text" autoComplete="off" aria-invalid={problems.length > 0} className={INPUT} {...input} />
+      <input
+        id={id}
+        type="text"
+        autoComplete="off"
+        aria-invalid={problems.length > 0}
+        aria-describedby={hint ? `${id}-hint` : undefined}
+        className={INPUT}
+        {...input}
+      />
+      {hint && (
+        <p id={`${id}-hint`} className="text-sm text-muted">
+          {hint}
+        </p>
+      )}
       <Alerts problems={problems} />
     </div>
   );

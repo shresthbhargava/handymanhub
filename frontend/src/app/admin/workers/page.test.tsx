@@ -160,3 +160,51 @@ describe("admin: record new consent", () => {
     expect(save()).toBeDefined();
   });
 });
+
+// Workers never type their rate: the admin sets it here, ₹100 to ₹20,000 or none.
+describe("admin: daily rate", () => {
+  const RATE = "PUT /api/v1/workers/211/daily-rate";
+
+  async function openRate() {
+    answers.set("GET /api/v1/workers/211", () => ({ id: 211, name: "Behind Worker", dailyRate: 650 }));
+    await open();
+    await act(async () => {
+      fireEvent.click(row("Behind Worker").getByRole("button", { name: hi.admin.setRate }));
+    });
+  }
+  const rateBox = () => screen.getByLabelText(hi.admin.dailyRate, { exact: true }) as HTMLInputElement;
+  const puts = () => services.api.request.mock.calls.filter(([method]) => method === "PUT");
+
+  it("showsTheCurrentRateAndSavesANewOne", async () => {
+    answers.set(RATE, () => ({ id: 211, dailyRate: 900 }));
+    await openRate();
+
+    expect(screen.getByText(hi.admin.rateNow.replace("{rate}", "₹650"))).toBeDefined();
+    expect(rateBox().value).toBe("650");
+    fireEvent.change(rateBox(), { target: { value: "900" } });
+    await act(async () => {
+      fireEvent.click(save());
+    });
+
+    expect(puts().map(([, path, body]) => [path, body])).toEqual([["/api/v1/workers/211/daily-rate", { dailyRate: 900 }]]);
+    expect(screen.getByText(hi.admin.rateSaved.replace("{name}", "Behind Worker"))).toBeDefined();
+  });
+
+  it("refusesARateOutOfRangeAndClearsOneLeftEmpty", async () => {
+    answers.set(RATE, () => ({ id: 211, dailyRate: null }));
+    await openRate();
+
+    for (const refused of ["99", "20001", "abc", "500.123"]) {
+      fireEvent.change(rateBox(), { target: { value: refused } });
+      fireEvent.click(save());
+      expect(screen.getByText(hi.admin.problems.dailyRate)).toBeDefined();
+    }
+    expect(puts()).toEqual([]);
+
+    fireEvent.change(rateBox(), { target: { value: "" } });
+    await act(async () => {
+      fireEvent.click(save());
+    });
+    expect(puts().map(([, , body]) => body)).toEqual([{ dailyRate: null }]);
+  });
+});
